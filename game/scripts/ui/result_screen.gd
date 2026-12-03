@@ -11,6 +11,15 @@ signal map_requested
 func show_result(victory: bool, detail: String = "") -> void:
     title_label.text = "胜利" if victory else "失败"
     detail_label.text = detail
+    restart_button.visible = true
+    map_button.visible = true
+    visible = true
+
+func show_connection_status(title: String, detail: String) -> void:
+    title_label.text = title
+    detail_label.text = detail
+    restart_button.visible = false
+    map_button.visible = false
     visible = true
 
 func _ready() -> void:

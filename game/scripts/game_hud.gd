@@ -6,10 +6,13 @@ extends CanvasLayer
 @onready var item_label: Label = $MarginContainer/TopBar/ItemLabel
 @onready var skill_bar: ProgressBar = $MarginContainer/SkillBar
 @onready var rage_bar: ProgressBar = $MarginContainer/RageBar
+@onready var talisman_bar: ProgressBar = $MarginContainer/TalismanBar
 @onready var objective_label: Label = $MarginContainer/ObjectiveLabel
+@onready var element_label: Label = $MarginContainer/ElementLabel
 @onready var network_label: Label = $MarginContainer/NetworkLabel
 
 var objective_manager: Node = null
+var point_general_platform: Node = null
 
 var item_count: int = 0
 var player: Node = null
@@ -62,11 +65,19 @@ func _on_player_owner_ready(is_local: bool, player_node: Node) -> void:
 
 func _update_network_label() -> void:
     if multiplayer.multiplayer_peer == null:
-        network_label.text = "离线模式"
+        var seed_value: int = GameState.run_seed if GameState != null else 0
+        network_label.text = "离线模式 | 种子 %d" % seed_value
         return
     var role := "房主" if NetworkManager.is_host else "客户端"
-    network_label.text = "%s | Peer %d | 在线 %d" % [
-        role, multiplayer.get_unique_id(), NetworkManager.connected_players.size()
+    var seed_value: int = GameState.run_seed if GameState != null else 0
+    var cycle_text := ""
+    if GameState.cycle_count > 0:
+        cycle_text = " | 轮回 %d（敌强度 +%d%%）" % [
+            GameState.cycle_count, GameState.cycle_count * 30
+        ]
+    network_label.text = "%s | Peer %d | 在线 %d | 种子 %d%s" % [
+        role, multiplayer.get_unique_id(), NetworkManager.connected_players.size(),
+        seed_value, cycle_text
     ]
 
 func _process(_delta: float) -> void:
@@ -81,12 +92,39 @@ func _process(_delta: float) -> void:
     _last_enemy_count = enemy_count
     if player != null and is_instance_valid(player) and player.has_method("get_skill_progress"):
         skill_bar.value = player.get_skill_progress() * 100.0
+    if player != null and is_instance_valid(player) and player.has_method("get_talisman_progress"):
+        talisman_bar.value = player.get_talisman_progress() * 100.0
+        if not player.talisman.is_empty():
+            talisman_bar.tooltip_text = "锦囊：%s（T 键）" % player.talisman.get("name", "")
+    if player != null and is_instance_valid(player) and player.get("_item_runtime") != null:
+        var runtime: Node = player.get("_item_runtime")
+        var sets: Dictionary = runtime.get_active_element_sets()
+        var active_names: Array[String] = []
+        for element in sets.keys():
+            if bool(sets[element]):
+                active_names.append(str(element))
+        if active_names.is_empty():
+            element_label.text = "五行：未激活"
+        else:
+            element_label.text = "五行：%s 三件套" % "、".join(active_names)
     if objective_manager != null and objective_manager.has_signal("objective_progress"):
         objective_label.text = objective_manager.get_progress_text()
+    if point_general_platform != null and is_instance_valid(point_general_platform):
+        if point_general_platform.is_completed:
+            objective_label.text = "点将完成，Boss 已现身"
+        else:
+            objective_label.text = "点将台充能 %.0f%%（站入圈内坚守）" % (
+                point_general_platform.progress / 18.0 * 100.0
+            )
 
 func setup_objective(manager: Node) -> void:
     objective_manager = manager
     manager.objective_progress.connect(_on_objective_progress)
+
+func show_point_general(platform: Node) -> void:
+    point_general_platform = platform
+    if platform == null:
+        objective_label.text = ""
 
 func _on_objective_progress(text: String) -> void:
     objective_label.text = text

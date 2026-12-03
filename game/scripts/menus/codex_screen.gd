@@ -1,0 +1,101 @@
+extends Control
+
+const ItemDatabase := preload("res://game/scripts/item_database.gd")
+const LevelDatabase := preload("res://game/scripts/campaign/level_database.gd")
+
+const CHALLENGES := [
+    {"id": "first_clear", "name": "首战告捷", "desc": "通关任意一章"},
+    {"id": "three_chapters", "name": "转战三章", "desc": "通关 3 个章节"},
+    {"id": "all_main_chapters", "name": "天下归心", "desc": "通关全部 5 个主线章节"},
+    {"id": "slayer_100", "name": "百人斩", "desc": "单局击杀 100 名敌人"},
+    {"id": "cycle_1", "name": "再入乱世", "desc": "进入轮回 1"},
+    {"id": "cycle_3", "name": "百战余生", "desc": "进入轮回 3"},
+    {"id": "curse_accepted", "name": "饮鸩止渴", "desc": "在血祭祭坛接受诅咒"},
+]
+
+@onready var summary_label: Label = $SummaryLabel
+@onready var items_box: VBoxContainer = $Scroll/Content/ItemsColumn/ItemsBox
+@onready var enemies_box: VBoxContainer = $Scroll/Content/EnemiesColumn/EnemiesBox
+@onready var challenges_box: VBoxContainer = $Scroll/Content/ChallengesColumn/ChallengesBox
+@onready var back_button: Button = $BackButton
+
+func _ready() -> void:
+    back_button.pressed.connect(_on_back_pressed)
+    summary_label.text = Progression.get_codex_summary()
+    _build_items()
+    _build_enemies()
+    _build_challenges()
+
+func _build_items() -> void:
+    var discovered: Array = Progression.discovered_items
+    var normal_total := 0
+    var normal_found := 0
+    for item in ItemDatabase.ITEMS:
+        if item.get("talisman", false):
+            continue
+        normal_total += 1
+        var item_id: String = item["id"]
+        var found: bool = discovered.has(item_id)
+        if found:
+            normal_found += 1
+        var label := Label.new()
+        if found:
+            label.text = "%s  %s [%s]" % [item_id, item["name"], item["element"]]
+        else:
+            label.text = "%s  ？？？ [未发现]" % item_id
+            label.modulate = Color(0.45, 0.45, 0.45)
+        items_box.add_child(label)
+    var header := Label.new()
+    header.text = "道具图鉴：%d / %d" % [normal_found, normal_total]
+    items_box.add_child(header)
+    items_box.move_child(header, 0)
+
+func _build_enemies() -> void:
+    var enemy_names := {
+        "enemy": "黄巾步兵",
+        "spearman": "黄巾枪兵",
+        "archer": "黄巾弓兵",
+        "general_enemy": "敌方将领",
+        "boss_zhangjiao": "张角"
+    }
+    var discovered: Array = Progression.discovered_enemies
+    var header := Label.new()
+    header.text = "敌将图鉴：%d / %d" % [discovered.size(), enemy_names.size()]
+    enemies_box.add_child(header)
+    for enemy_id in enemy_names.keys():
+        var label := Label.new()
+        if discovered.has(enemy_id):
+            label.text = enemy_names[enemy_id]
+        else:
+            label.text = "？？？（未遭遇）"
+            label.modulate = Color(0.45, 0.45, 0.45)
+        enemies_box.add_child(label)
+
+func _build_challenges() -> void:
+    var header := Label.new()
+    header.text = "挑战与记录"
+    challenges_box.add_child(header)
+    for challenge in CHALLENGES:
+        var label := Label.new()
+        var done: bool = Progression.has_challenge(challenge["id"])
+        label.text = "%s %s - %s" % [
+            "✔" if done else "○", challenge["name"], challenge["desc"]
+        ]
+        if not done:
+            label.modulate = Color(0.5, 0.5, 0.5)
+        challenges_box.add_child(label)
+    var record := Label.new()
+    record.text = "最高轮回：%d ｜ 最高单局击杀：%d ｜ 已通关章节：%d" % [
+        Progression.highest_cycle, Progression.best_kills, Progression.cleared_chapters.size()
+    ]
+    challenges_box.add_child(record)
+    var chapters := Label.new()
+    var names: Array[String] = []
+    for chapter_id in Progression.cleared_chapters:
+        var chapter: Dictionary = LevelDatabase.get_chapter(chapter_id)
+        names.append(str(chapter.get("name", chapter_id)))
+    chapters.text = "通关记录：%s" % ("、".join(names) if not names.is_empty() else "尚无")
+    challenges_box.add_child(chapters)
+
+func _on_back_pressed() -> void:
+    get_tree().change_scene_to_file("res://game/scenes/menus/main_menu.tscn")

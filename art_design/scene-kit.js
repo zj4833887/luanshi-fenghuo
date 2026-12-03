@@ -1,92 +1,251 @@
 /* ============================================================
-   乱世烽火 · SCENE KIT
-   生成 1920×1080 场景概念图（分层：天 / 远景 / 中景 / 地面 / 前景）
+   乱世烽火 · SCENE KIT  v2
+   场景概念图生成器（分层：天 → 远山 → 中景建筑 → 地面 → 前景）
+
+   v1 的问题：山是三角形、房是矩形加三角顶、地是几条直线，
+   整张图是色块剪贴画。v2 改为：
+
+   1. 山脊：真实起伏的脊线（多峰、有缓有陡），三层空气透视
+   2. 建筑：中式飞檐（檐角起翘）、瓦垄、斗拱、城墙垛口、砖缝
+   3. 地面：透视网格（水平线近疏远密 + 放射线收敛到灭点）+ 砂石纹理
+   4. 光照：统一的暖/冷主光 + 逆光轮廓 + 大气雾层
    ============================================================ */
 (function (global) {
   'use strict';
 
+  var W = 1920, H = 1080;
   var _uid = 0;
 
+  function n(v) { return Math.round(v * 10) / 10; }
+
   function svg(inner) {
-    return '<svg viewBox="0 0 1920 1080" fill="none" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">' + inner + '</svg>';
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" fill="none" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">' + inner + '</svg>';
   }
 
-  /* ---------- 通用：暗角 ---------- */
-  function vignette(uid) {
-    return '<rect width="1920" height="1080" fill="url(#' + uid + '-vig)"/>';
+  /* ---------- 折线 / 多边形 ---------- */
+  function poly(pts, close) {
+    var d = 'M' + n(pts[0][0]) + ' ' + n(pts[0][1]);
+    for (var i = 1; i < pts.length; i++) d += ' L' + n(pts[i][0]) + ' ' + n(pts[i][1]);
+    return d + (close ? ' Z' : '');
   }
 
-  /* ---------- 通用：地面透视网格 ---------- */
-  function groundGrid(uid, y0, color, op) {
-    return '<g stroke="' + color + '" stroke-width="1" opacity="' + (op || .13) + '">' +
-      '<path d="M0 1080 L560 ' + y0 + '"/><path d="M300 1080 L720 ' + y0 + '"/>' +
-      '<path d="M680 1080 L900 ' + y0 + '"/><path d="M1040 1080 L1060 ' + y0 + '"/>' +
-      '<path d="M1400 1080 L1220 ' + y0 + '"/><path d="M1740 1080 L1380 ' + y0 + '"/>' +
-      '<path d="M1920 1080 L1540 ' + y0 + '"/>' +
-      '<path d="M0 ' + (y0 + 80) + ' L1920 ' + (y0 + 80) + '"/>' +
-      '<path d="M0 ' + (y0 + 160) + ' L1920 ' + (y0 + 160) + '"/>' +
-      '<path d="M0 ' + (y0 + 250) + ' L1920 ' + (y0 + 250) + '"/>' +
-      '</g>';
+  /* ---------- 山脊：把顶点串成一条有厚度的山体 ---------- */
+  function ridge(pts, baseY, fill, opacity) {
+    var all = pts.concat([[W, baseY], [0, baseY]]);
+    return '<path d="' + poly(all, true) + '" fill="' + fill + '"' +
+      (opacity != null ? ' opacity="' + opacity + '"' : '') + '/>';
   }
 
-  /* ---------- 通用：士兵剪影 ---------- */
-  function soldier(x, y, s, col, flip) {
-    var t = flip ? ' transform="translate(' + (x * 2) + ',0) scale(-1,1)"' : '';
-    return '<g' + t + ' opacity=".9">' +
-      '<path d="M' + x + ' ' + y + ' L' + x + ' ' + (y - 34 * s) + ' C' + x + ' ' + (y - 46 * s) + ' ' + (x + 10 * s) + ' ' + (y - 54 * s) + ' ' + (x + 22 * s) + ' ' + (y - 54 * s) +
-      ' C' + (x + 34 * s) + ' ' + (y - 54 * s) + ' ' + (x + 44 * s) + ' ' + (y - 46 * s) + ' ' + (x + 44 * s) + ' ' + (y - 34 * s) + ' L' + (x + 44 * s) + ' ' + y + ' Z" fill="' + col + '"/>' +
-      '<path d="M' + (x + 22 * s) + ' ' + (y - 54 * s) + ' L' + (x + 22 * s) + ' ' + (y - 78 * s) + '" stroke="' + col + '" stroke-width="' + (3 * s) + '"/>' +
-      '<path d="M' + (x + 22 * s) + ' ' + (y - 74 * s) + ' L' + (x + 48 * s) + ' ' + (y - 64 * s) + ' L' + (x + 22 * s) + ' ' + (y - 56 * s) + ' Z" fill="' + col + '"/>' +
-      '<path d="M' + (x - 8 * s) + ' ' + y + ' L' + (x + 6 * s) + ' ' + (y - 60 * s) + ' L' + (x + 20 * s) + ' ' + y + ' Z" fill="' + col + '"/>' +
-      '</g>';
+  /* ---------- 山脊高光边（受光的一侧） ---------- */
+  function ridgeEdge(pts, stroke, w, opacity) {
+    return '<path d="' + poly(pts) + '" stroke="' + stroke + '" stroke-width="' + w +
+      '" opacity="' + opacity + '" fill="none" stroke-linejoin="round"/>';
   }
 
-  /* ---------- 通用：火星粒子 ---------- */
-  /* ---------- 通用：火焰舌（尖顶，可倾斜） ---------- */
-  function flame(x, y, w, h, col, op, lean) {
-    var hw = w / 2;
-    var lx = (lean || 0);
-    var tx = x + lx;
-    return '<path d="M' + (x - hw) + ' ' + y +
-      ' C' + (x - hw) + ' ' + (y - h * .22) +
-      ' ' + (x - hw * .92) + ' ' + (y - h * .46) +
-      ' ' + (x - hw * .50) + ' ' + (y - h * .66) +
-      ' C' + (x - hw * .26) + ' ' + (y - h * .78) +
-      ' ' + (x - hw * .12) + ' ' + (y - h * .88) +
-      ' ' + (tx - hw * .04) + ' ' + (y - h * .97) +
-      ' L' + tx + ' ' + (y - h) +
-      ' C' + (tx + hw * .10) + ' ' + (y - h * .92) +
-      ' ' + (x + hw * .30) + ' ' + (y - h * .82) +
-      ' ' + (x + hw * .52) + ' ' + (y - h * .62) +
-      ' C' + (x + hw * .82) + ' ' + (y - h * .42) +
-      ' ' + (x + hw * .94) + ' ' + (y - h * .20) +
-      ' ' + (x + hw) + ' ' + y + ' Z" fill="' + col + '" opacity="' + (op == null ? .85 : op) + '"/>';
+  /* ---------- 中式屋顶：飞檐起翘 + 瓦垄 ---------- */
+  /* cx 中心，topY 正脊高度，halfW 半宽，h 屋顶高，o: {body, tile, edge, ridgeCol, lift} */
+  function roof(cx, topY, halfW, h, o) {
+    var lift = o.lift == null ? 16 : o.lift;
+    var eaveY = topY + h;
+    var ridgeHalf = halfW * .40;
+    var out = [];
+
+    /* 屋顶主体：正脊 → 两侧斜下 → 檐角起翘 */
+    var body = [
+      [cx - halfW - 6, eaveY - lift],                 /* 左檐角（翘起） */
+      [cx - halfW * .74, eaveY - lift * .28],
+      [cx - ridgeHalf, topY],
+      [cx + ridgeHalf, topY],
+      [cx + halfW * .74, eaveY - lift * .28],
+      [cx + halfW + 6, eaveY - lift]                  /* 右檐角 */
+    ];
+    out.push('<path d="' + poly(body, true) + '" fill="' + o.body + '"/>');
+
+    /* 檐口厚度：沿檐线一条深色带 */
+    out.push('<path d="M' + n(cx - halfW - 6) + ' ' + n(eaveY - lift) +
+      ' Q' + n(cx) + ' ' + n(eaveY + lift * .55) + ' ' + n(cx + halfW + 6) + ' ' + n(eaveY - lift) +
+      ' L' + n(cx + halfW + 2) + ' ' + n(eaveY - lift + 10) +
+      ' Q' + n(cx) + ' ' + n(eaveY + lift * .55 + 10) + ' ' + n(cx - halfW - 2) + ' ' + n(eaveY - lift + 10) + ' Z" fill="' + o.edge + '"/>');
+
+    /* 瓦垄：从正脊向两侧放射的细线 */
+    var tiles = [];
+    for (var i = 1; i <= 9; i++) {
+      var t = i / 10;
+      var xTop = cx - ridgeHalf + ridgeHalf * 2 * t;
+      var xBot = cx - halfW * .74 + (halfW * 1.48) * t;
+      tiles.push('<path d="M' + n(xTop) + ' ' + n(topY + 4) + ' L' + n(xBot) + ' ' + n(eaveY - lift * .34) + '"/>');
+    }
+    out.push('<g stroke="' + o.tile + '" stroke-width="1.6" opacity=".5">' + tiles.join('') + '</g>');
+
+    /* 正脊：一条厚脊 + 两端鸱吻 */
+    out.push('<path d="M' + n(cx - ridgeHalf - 10) + ' ' + n(topY) + ' L' + n(cx + ridgeHalf + 10) + ' ' + n(topY) +
+      '" stroke="' + (o.ridgeCol || o.edge) + '" stroke-width="7" stroke-linecap="square"/>');
+    out.push('<path d="M' + n(cx - ridgeHalf - 14) + ' ' + n(topY - 4) + ' L' + n(cx - ridgeHalf - 6) + ' ' + n(topY - 14) +
+      ' L' + n(cx - ridgeHalf + 2) + ' ' + n(topY - 4) + ' Z" fill="' + (o.ridgeCol || o.edge) + '"/>');
+    out.push('<path d="M' + n(cx + ridgeHalf + 14) + ' ' + n(topY - 4) + ' L' + n(cx + ridgeHalf + 6) + ' ' + n(topY - 14) +
+      ' L' + n(cx + ridgeHalf - 2) + ' ' + n(topY - 4) + ' Z" fill="' + (o.ridgeCol || o.edge) + '"/>');
+
+    /* 受光面（左上） */
+    out.push('<path d="M' + n(cx - ridgeHalf) + ' ' + n(topY) + ' L' + n(cx - halfW * .74) + ' ' + n(eaveY - lift * .28) +
+      ' L' + n(cx - halfW * .30) + ' ' + n(eaveY - lift * .28) + ' L' + n(cx - ridgeHalf * .2) + ' ' + n(topY) + ' Z" fill="#ffffff" opacity=".06"/>');
+
+    return out.join('');
   }
 
-  /* ---------- 通用：火堆（多舌组合，高度错落） ---------- */
+  /* ---------- 城墙：墙体 + 砖缝 + 垛口 ---------- */
+  function wall(x0, x1, topY, botY, o) {
+    var out = [];
+    out.push('<path d="M' + x0 + ' ' + topY + ' L' + x1 + ' ' + topY + ' L' + x1 + ' ' + botY + ' L' + x0 + ' ' + botY + ' Z" fill="' + o.body + '"/>');
+    /* 砖缝 */
+    var lines = [];
+    var rows = Math.max(2, Math.round((botY - topY) / 26));
+    for (var r = 1; r < rows; r++) {
+      var y = topY + (botY - topY) * r / rows;
+      lines.push('M' + x0 + ' ' + n(y) + ' L' + x1 + ' ' + n(y));
+    }
+    for (var c = 0; c < (x1 - x0) / 46; c++) {
+      var x = x0 + c * 46 + (c % 2 ? 23 : 0);
+      for (var r2 = 0; r2 < rows; r2++) {
+        var ya = topY + (botY - topY) * r2 / rows;
+        var yb = topY + (botY - topY) * (r2 + 1) / rows;
+        lines.push('M' + n(x) + ' ' + n(ya) + ' L' + n(x) + ' ' + n(yb));
+      }
+    }
+    out.push('<g stroke="' + o.brick + '" stroke-width="1" opacity=".35">' + lines.join('') + '</g>');
+    /* 顶部受光 / 底部压暗 */
+    out.push('<path d="M' + x0 + ' ' + topY + ' L' + x1 + ' ' + topY + ' L' + x1 + ' ' + (topY + 26) + ' L' + x0 + ' ' + (topY + 26) + ' Z" fill="' + o.hi + '" opacity=".10"/>');
+    out.push('<path d="M' + x0 + ' ' + (botY - 40) + ' L' + x1 + ' ' + (botY - 40) + ' L' + x1 + ' ' + botY + ' L' + x0 + ' ' + botY + ' Z" fill="#000" opacity=".35"/>');
+    return out.join('');
+  }
+
+  /* ---------- 垛口 ---------- */
+  function merlons(x0, x1, y, h, w, gap, fill) {
+    var out = [];
+    for (var x = x0; x + w <= x1; x += w + gap) {
+      out.push('<path d="M' + x + ' ' + y + ' L' + (x + w) + ' ' + y + ' L' + (x + w) + ' ' + (y - h) + ' L' + x + ' ' + (y - h) + ' Z" fill="' + fill + '"/>');
+      /* 顶部高光 */
+      out.push('<path d="M' + x + ' ' + (y - h) + ' L' + (x + w) + ' ' + (y - h) + '" stroke="#ffffff" stroke-width="1.4" opacity=".12"/>');
+    }
+    return out.join('');
+  }
+
+  /* ---------- 地面透视网格 ---------- */
+  function groundGrid(y0, y1, vpx, color, op) {
+    var out = [];
+    var horiz = [];
+    for (var i = 0; i <= 9; i++) {
+      var t = i / 9;
+      var y = y0 + (y1 - y0) * Math.pow(t, 2.05);
+      horiz.push('M0 ' + n(y) + ' L' + W + ' ' + n(y));
+    }
+    var rad = [];
+    for (var k = -9; k <= 9; k++) {
+      rad.push('M' + vpx + ' ' + n(y0) + ' L' + n(vpx + k * 260) + ' ' + y1);
+    }
+    out.push('<g stroke="' + color + '" stroke-width="1" opacity="' + (op || .1) + '">' + horiz.join('') + '</g>');
+    out.push('<g stroke="' + color + '" stroke-width="1" opacity="' + (op || .1) * .7 + '">' + rad.join('') + '</g>');
+    return out.join('');
+  }
+
+  /* ---------- 地面砂石纹理 ---------- */
+  function groundTexture(y0, y1, color, count) {
+    var out = [];
+    for (var i = 0; i < count; i++) {
+      var t = (i * 37 % 100) / 100;
+      var y = y0 + (y1 - y0) * t * t;
+      var x = (i * 173 % 1920);
+      var w = 12 + (i % 7) * 14;
+      var op = .05 + (i % 5) * .02;
+      out.push('<path d="M' + n(x) + ' ' + n(y) + ' L' + n(x + w) + ' ' + n(y) + '" stroke="' + color +
+        '" stroke-width="' + (1 + (i % 3)) + '" opacity="' + op + '" stroke-linecap="round"/>');
+    }
+    return out.join('');
+  }
+
+  /* ---------- 雾带 ---------- */
+  function fogBand(y, h, color, op) {
+    return '<rect x="0" y="' + y + '" width="' + W + '" height="' + h + '" fill="' + color + '" opacity="' + op + '"/>';
+  }
+
+  /* ---------- 暗角 ---------- */
+  function vignette(uid, strength) {
+    return '<rect width="' + W + '" height="' + H + '" fill="url(#' + uid + '-vig)" opacity="' + (strength || 1) + '"/>';
+  }
+
+  /* ---------- 士兵剪影 ---------- */
+  function soldier(x, y, s, col, op) {
+    var out = [];
+    /* 腿 */
+    out.push('<path d="M' + n(x - 4 * s) + ' ' + n(y) + ' L' + n(x - 3 * s) + ' ' + n(y - 26 * s) +
+      ' L' + n(x + 3 * s) + ' ' + n(y - 26 * s) + ' L' + n(x + 4 * s) + ' ' + n(y) + ' Z" fill="' + col + '"/>');
+    /* 躯干 */
+    out.push('<path d="M' + n(x - 9 * s) + ' ' + n(y - 24 * s) + ' L' + n(x - 7 * s) + ' ' + n(y - 54 * s) +
+      ' L' + n(x + 7 * s) + ' ' + n(y - 54 * s) + ' L' + n(x + 9 * s) + ' ' + n(y - 24 * s) + ' Z" fill="' + col + '"/>');
+    /* 头 */
+    out.push('<circle cx="' + n(x) + '" cy="' + n(y - 60 * s) + '" r="' + n(6 * s) + '" fill="' + col + '"/>');
+    /* 头盔 */
+    out.push('<path d="M' + n(x - 7 * s) + ' ' + n(y - 62 * s) + ' L' + n(x) + ' ' + n(y - 70 * s) +
+      ' L' + n(x + 7 * s) + ' ' + n(y - 62 * s) + ' Z" fill="' + col + '"/>');
+    /* 长矛 */
+    out.push('<path d="M' + n(x + 11 * s) + ' ' + n(y) + ' L' + n(x + 13 * s) + ' ' + n(y - 96 * s) +
+      '" stroke="' + col + '" stroke-width="' + n(2.4 * s) + '"/>');
+    out.push('<path d="M' + n(x + 13 * s) + ' ' + n(y - 96 * s) + ' L' + n(x + 9 * s) + ' ' + n(y - 108 * s) +
+      ' L' + n(x + 13 * s) + ' ' + n(y - 104 * s) + ' L' + n(x + 17 * s) + ' ' + n(y - 108 * s) + ' Z" fill="' + col + '"/>');
+    return '<g opacity="' + (op == null ? .85 : op) + '">' + out.join('') + '</g>';
+  }
+
+  /* ---------- 火焰舌（可指定「分叉」与「摆动」，避免千篇一律） ---------- */
+  function flame(x, y, w, h, col, op, lean, fork) {
+    var hw = w / 2, lx = lean || 0, tx = x + lx;
+    var f = fork || 0;
+    return '<path d="M' + n(x - hw) + ' ' + n(y) +
+      ' C' + n(x - hw) + ' ' + n(y - h * .22) + ' ' + n(x - hw * .94) + ' ' + n(y - h * .44) + ' ' + n(x - hw * .58) + ' ' + n(y - h * .60) +
+      ' C' + n(x - hw * .30) + ' ' + n(y - h * .72) + ' ' + n(x - hw * .18 + f) + ' ' + n(y - h * .80) + ' ' + n(tx - hw * .10 + f) + ' ' + n(y - h * .88) +
+      ' C' + n(tx - hw * .02 + f) + ' ' + n(y - h * .93) + ' ' + n(tx - hw * .04) + ' ' + n(y - h * .97) + ' ' + n(tx) + ' ' + n(y - h) +
+      ' C' + n(tx + hw * .10) + ' ' + n(y - h * .93) + ' ' + n(x + hw * .26 + f * .4) + ' ' + n(y - h * .84) + ' ' + n(x + hw * .48) + ' ' + n(y - h * .62) +
+      ' C' + n(x + hw * .78) + ' ' + n(y - h * .44) + ' ' + n(x + hw * .92) + ' ' + n(y - h * .22) + ' ' + n(x + hw) + ' ' + n(y) + ' Z" fill="' + col +
+      '" opacity="' + (op == null ? .85 : op) + '"/>';
+  }
+
   function flameStack(x, y, w, h, outer, mid, core) {
     var hw = w / 2;
     return [
-      flame(x - hw * .44, y, w * .46, h * .48, outer, .40, -hw * .14),
-      flame(x + hw * .42, y, w * .42, h * .42, outer, .40, hw * .14),
-      flame(x - hw * .14, y, w * .48, h * .68, outer, .44, -hw * .08),
-      flame(x + hw * .12, y, w * .40, h * .58, outer, .42, hw * .06),
-      flame(x - hw * .02, y, w * .56, h, outer, .34, 0),
-      flame(x + hw * .02, y, w * .34, h * .64, mid || outer, .80, -hw * .05),
-      flame(x - hw * .20, y, w * .22, h * .40, mid || outer, .70, -hw * .03),
-      flame(x + hw * .04, y, w * .17, h * .34, core || '#fff2c0', .92, 0)
+      flame(x - hw * .46, y, w * .44, h * .46, outer, .34, -hw * .16, hw * .05),
+      flame(x + hw * .44, y, w * .40, h * .40, outer, .34, hw * .16, -hw * .05),
+      flame(x - hw * .16, y, w * .46, h * .66, outer, .38, -hw * .10, hw * .04),
+      flame(x + hw * .14, y, w * .38, h * .56, outer, .36, hw * .08, -hw * .04),
+      flame(x + hw * .04, y, w * .52, h, outer, .28, -hw * .02, hw * .07),
+      flame(x + hw * .02, y, w * .32, h * .62, mid || outer, .76, -hw * .06, hw * .03),
+      flame(x - hw * .22, y, w * .21, h * .38, mid || outer, .66, -hw * .02, 0),
+      flame(x + hw * .05, y, w * .16, h * .32, core || '#fff2c0', .9, 0, 0)
     ].join('');
   }
 
-  /* ---------- 通用：烟柱（柔和） ---------- */
-  function smoke(x, y, w, h, col, op) {
-    return '<g opacity="' + (op || .35) + '" filter="url(#__smokeblur__)">' +
-      '<ellipse cx="' + x + '" cy="' + (y - h * .18) + '" rx="' + (w * .5) + '" ry="' + (h * .22) + '" fill="' + col + '"/>' +
-      '<ellipse cx="' + (x - w * .18) + '" cy="' + (y - h * .48) + '" rx="' + (w * .42) + '" ry="' + (h * .26) + '" fill="' + col + '"/>' +
-      '<ellipse cx="' + (x + w * .14) + '" cy="' + (y - h * .76) + '" rx="' + (w * .34) + '" ry="' + (h * .24) + '" fill="' + col + '"/>' +
-      '<ellipse cx="' + (x + w * .04) + '" cy="' + (y - h * .98) + '" rx="' + (w * .22) + '" ry="' + (h * .18) + '" fill="' + col + '"/>' +
-      '</g>';
+  /* ---------- 烟柱：径向渐变雾团（柔和，无环纹） ---------- */
+  function smokeDefs(uid, col) {
+    return '<radialGradient id="' + uid + '-smoke" cx=".5" cy=".5" r=".5">' +
+      '<stop offset="0" stop-color="' + col + '" stop-opacity=".9"/>' +
+      '<stop offset=".45" stop-color="' + col + '" stop-opacity=".5"/>' +
+      '<stop offset=".78" stop-color="' + col + '" stop-opacity=".16"/>' +
+      '<stop offset="1" stop-color="' + col + '" stop-opacity="0"/>' +
+      '</radialGradient>';
   }
+
+  function smoke(x, y, w, h, gradId, op) {
+    var o = op == null ? .32 : op;
+    var puffs = [
+      [0, -.12, .52, .22],
+      [-.19, -.42, .44, .25],
+      [.15, -.70, .36, .23],
+      [.03, -.92, .24, .17],
+      [-.06, -.60, .30, .18]
+    ];
+    return '<g opacity="' + o + '">' + puffs.map(function (p) {
+      return '<ellipse cx="' + n(x + w * p[0]) + '" cy="' + n(y + h * p[1]) +
+        '" rx="' + n(w * p[2]) + '" ry="' + n(h * p[3]) + '" fill="url(#' + gradId + ')"/>';
+    }).join('') + '</g>';
+  }
+
   function embers(list, col) {
     return '<g fill="' + col + '">' + list.map(function (p) {
       return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + p[2] + '" opacity="' + p[3] + '"/>';
@@ -95,190 +254,252 @@
 
   /* ============================================================
      场景 1 · 虎牢关（黄昏攻城）
+     构图：城楼为竖向主视觉，占画面中右 2/5；
+          前景用攻城器械的大剪影压住下缘，制造纵深。
      ============================================================ */
   function hulao(uid) {
     var u = uid;
+    var WALL_TOP = 612, WALL_BOT = 828;
     return [
       '<defs>',
       '<linearGradient id="' + u + '-sky" x1="0" y1="0" x2="0" y2="1">',
-        '<stop offset="0" stop-color="#0a1a26"/><stop offset=".32" stop-color="#14384a"/>',
-        '<stop offset=".58" stop-color="#3d5a5e"/><stop offset=".74" stop-color="#8a6a4a"/>',
-        '<stop offset="1" stop-color="#1a1410"/>',
+        '<stop offset="0" stop-color="#060e17"/><stop offset=".22" stop-color="#0d2637"/>',
+        '<stop offset=".44" stop-color="#28495a"/><stop offset=".60" stop-color="#6e5648"/>',
+        '<stop offset=".72" stop-color="#c4804a"/><stop offset=".82" stop-color="#8a4a2a"/>',
+        '<stop offset="1" stop-color="#150e0c"/>',
       '</linearGradient>',
       '<radialGradient id="' + u + '-sun" cx=".5" cy=".5" r=".5">',
-        '<stop offset="0" stop-color="#ffd9a0" stop-opacity=".95"/>',
-        '<stop offset=".35" stop-color="#ff9a4a" stop-opacity=".55"/>',
+        '<stop offset="0" stop-color="#ffeac4" stop-opacity=".95"/>',
+        '<stop offset=".22" stop-color="#ffbe78" stop-opacity=".6"/>',
+        '<stop offset=".55" stop-color="#ff7a34" stop-opacity=".22"/>',
         '<stop offset="1" stop-color="#ff5a2a" stop-opacity="0"/>',
       '</radialGradient>',
-      '<linearGradient id="' + u + '-mtn" x1="0" y1="0" x2="0" y2="1">',
-        '<stop offset="0" stop-color="#1d3644"/><stop offset="1" stop-color="#0c1a24"/>',
+      '<linearGradient id="' + u + '-mtn1" x1="0" y1="0" x2="0" y2="1">',
+        '<stop offset="0" stop-color="#33505e"/><stop offset="1" stop-color="#1a2c36"/>',
       '</linearGradient>',
       '<linearGradient id="' + u + '-mtn2" x1="0" y1="0" x2="0" y2="1">',
-        '<stop offset="0" stop-color="#0e2029"/><stop offset="1" stop-color="#061017"/>',
+        '<stop offset="0" stop-color="#16272f"/><stop offset="1" stop-color="#0a141a"/>',
       '</linearGradient>',
       '<linearGradient id="' + u + '-wall" x1="0" y1="0" x2="0" y2="1">',
-        '<stop offset="0" stop-color="#2a3038"/><stop offset=".55" stop-color="#161b21"/><stop offset="1" stop-color="#080b0e"/>',
+        '<stop offset="0" stop-color="#414a54"/><stop offset=".35" stop-color="#232b33"/><stop offset="1" stop-color="#0b0f13"/>',
       '</linearGradient>',
       '<linearGradient id="' + u + '-grd" x1="0" y1="0" x2="0" y2="1">',
-        '<stop offset="0" stop-color="#241d18"/><stop offset=".3" stop-color="#161210"/><stop offset="1" stop-color="#07060a"/>',
-      '</linearGradient>',
-      '<linearGradient id="' + u + '-fog" x1="0" y1="0" x2="0" y2="1">',
-        '<stop offset="0" stop-color="#6fa8c0" stop-opacity="0"/>',
-        '<stop offset=".5" stop-color="#7fb8cc" stop-opacity=".18"/>',
-        '<stop offset="1" stop-color="#8ac6d8" stop-opacity="0"/>',
+        '<stop offset="0" stop-color="#4a3826"/><stop offset=".14" stop-color="#2e2418"/>',
+        '<stop offset=".46" stop-color="#1c1712"/><stop offset="1" stop-color="#0c0a0c"/>',
       '</linearGradient>',
       '<linearGradient id="' + u + '-beam" x1="0" y1="0" x2="1" y2="1">',
-        '<stop offset="0" stop-color="#ffd9a0" stop-opacity=".26"/>',
-        '<stop offset="1" stop-color="#ffd9a0" stop-opacity="0"/>',
+        '<stop offset="0" stop-color="#ffdca8" stop-opacity=".24"/>',
+        '<stop offset="1" stop-color="#ffdca8" stop-opacity="0"/>',
       '</linearGradient>',
-      '<radialGradient id="' + u + '-vig" cx=".5" cy=".46" r=".62">',
-        '<stop offset=".4" stop-color="#000" stop-opacity="0"/>',
+      '<radialGradient id="' + u + '-vig" cx=".5" cy=".44" r=".68">',
+        '<stop offset=".34" stop-color="#000" stop-opacity="0"/>',
         '<stop offset="1" stop-color="#000" stop-opacity=".82"/>',
       '</radialGradient>',
+      '<filter id="__smoke__" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="24"/></filter>',
       '</defs>',
 
       '<rect width="1920" height="1080" fill="url(#' + u + '-sky)"/>',
-      /* 星点 */
-      '<g fill="#bfe8ff" opacity=".5">' +
-        '<circle cx="220" cy="120" r="1.4"/><circle cx="410" cy="76" r="1"/>' +
-        '<circle cx="640" cy="150" r="1.2"/><circle cx="880" cy="90" r="1"/>' +
-        '<circle cx="1180" cy="130" r="1.3"/><circle cx="1420" cy="70" r="1"/>' +
-        '<circle cx="1660" cy="150" r="1.2"/><circle cx="300" cy="210" r=".9"/>' +
-        '<circle cx="1520" cy="210" r=".9"/></g>',
-      /* 落日 */
-      '<circle cx="1240" cy="470" r="300" fill="url(#' + u + '-sun)" opacity=".85"/>',
-      '<circle cx="1240" cy="470" r="88" fill="#ffd08a" opacity=".55"/>',
-      /* 薄雾横带 */
-      '<g opacity=".15"><ellipse cx="700" cy="300" rx="560" ry="7" fill="#c8e2ee"/>' +
-        '<ellipse cx="1520" cy="248" rx="440" ry="5" fill="#c8e2ee"/>' +
-        '<ellipse cx="1150" cy="372" rx="660" ry="8" fill="#c8e2ee"/>' +
-        '<ellipse cx="380" cy="200" rx="360" ry="5" fill="#c8e2ee"/></g>',
-      '<g opacity=".09"><ellipse cx="900" cy="430" rx="700" ry="10" fill="#e8f4fa"/>' +
-        '<ellipse cx="1600" cy="410" rx="480" ry="7" fill="#e8f4fa"/></g>',
+      /* 星 */
+      '<g fill="#cfe8ff" opacity=".42">',
+        '<circle cx="180" cy="80" r="1.4"/><circle cx="392" cy="56" r="1"/>',
+        '<circle cx="640" cy="104" r="1.2"/><circle cx="900" cy="66" r="1"/>',
+        '<circle cx="1180" cy="88" r="1.3"/><circle cx="1440" cy="48" r="1"/>',
+        '<circle cx="1700" cy="100" r="1.2"/><circle cx="286" cy="152" r=".9"/>',
+        '<circle cx="1540" cy="156" r=".9"/></g>',
+      /* 落日光晕（在城楼右后方） */
+      '<circle cx="1420" cy="452" r="360" fill="url(#' + u + '-sun)" opacity=".85"/>',
+      '<circle cx="1420" cy="452" r="76" fill="#ffe4b8" opacity=".55"/>',
+      /* 云：横向暖带，越靠太阳越亮 */
+      '<g opacity=".2">',
+        '<ellipse cx="620" cy="268" rx="540" ry="8" fill="#e8c8a8"/>',
+        '<ellipse cx="1480" cy="222" rx="450" ry="6" fill="#f0d8b8"/>',
+        '<ellipse cx="1080" cy="336" rx="640" ry="9" fill="#f4d8b4"/>',
+        '<ellipse cx="360" cy="182" rx="330" ry="5" fill="#d0b098"/>',
+      '</g>',
+      '<g opacity=".12">',
+        '<ellipse cx="920" cy="396" rx="720" ry="11" fill="#ffe8d0"/>',
+        '<ellipse cx="1640" cy="378" rx="450" ry="7" fill="#ffe8d0"/>',
+      '</g>',
 
-      /* 远山 */
-      '<path d="M0 560 L180 430 L320 520 L470 400 L640 540 L760 470 L900 570 L0 570 Z" fill="url(#' + u + '-mtn)" opacity=".85"/>',
-      '<path d="M980 570 L1140 430 L1290 530 L1450 420 L1620 540 L1780 460 L1920 560 L1920 600 L980 600 Z" fill="url(#' + u + '-mtn)" opacity=".8"/>',
-      '<path d="M0 640 L240 520 L400 610 L560 520 L720 640 L0 660 Z" fill="url(#' + u + '-mtn2)"/>',
-      '<path d="M1240 660 L1420 540 L1580 630 L1740 550 L1920 660 L1920 700 L1240 700 Z" fill="url(#' + u + '-mtn2)"/>',
+      /* ---- 远山（三层） ---- */
+      ridge([[0, 500], [130, 424], [250, 462], [356, 392], [470, 448], [566, 404], [700, 478], [820, 428],
+        [940, 492], [1060, 436], [1200, 480], [1340, 416], [1480, 470], [1620, 428], [1760, 480], [1920, 446]], 640, 'url(#' + u + '-mtn1)', .72),
+      ridgeEdge([[0, 500], [130, 424], [250, 462], [356, 392], [470, 448], [566, 404], [700, 478], [820, 428],
+        [940, 492], [1060, 436], [1200, 480], [1340, 416], [1480, 470], [1620, 428], [1760, 480], [1920, 446]], '#a8c8d8', 1.4, .28),
+      ridge([[0, 566], [180, 486], [330, 540], [470, 476], [620, 554], [760, 502], [900, 568], [1060, 506],
+        [1220, 560], [1380, 496], [1540, 558], [1700, 506], [1920, 566]], 700, 'url(#' + u + '-mtn2)', .9),
+      ridge([[0, 624], [220, 574], [420, 618], [600, 572], [800, 622], [1000, 580], [1200, 626],
+        [1400, 584], [1620, 628], [1820, 584], [1920, 612]], 760, '#050b10', .95),
 
-      /* 城墙 */
-      '<path d="M960 620 L1920 620 L1920 792 L960 792 Z" fill="url(#' + u + '-wall)"/>',
-      '<g stroke="#0a0f14" stroke-width="1.4" opacity=".55">' +
-        '<path d="M960 648 L1920 648"/><path d="M960 676 L1920 676"/>' +
-        '<path d="M960 704 L1920 704"/><path d="M960 732 L1920 732"/><path d="M960 760 L1920 760"/>' +
-        '<path d="M1010 620 L1010 648"/><path d="M1090 648 L1090 676"/><path d="M1170 620 L1170 648"/>' +
-        '<path d="M1250 676 L1250 704"/><path d="M1330 648 L1330 676"/><path d="M1410 704 L1410 732"/>' +
-        '<path d="M1490 648 L1490 676"/><path d="M1570 620 L1570 648"/><path d="M1650 676 L1650 704"/>' +
-        '<path d="M1730 648 L1730 676"/><path d="M1810 704 L1810 732"/><path d="M1870 620 L1870 648"/></g>',
-      '<path d="M960 620 L1920 620" stroke="#5c7d96" stroke-width="2" opacity=".55"/>',
-      '<path d="M960 620 L1920 620 L1920 700 L960 700 Z" fill="#8ab4cc" opacity=".07"/>',
-      /* 垛口 */
-      '<g fill="#1e2731">' +
-        '<path d="M1000 592 L1050 592 L1050 620 L1000 620 Z"/>' +
-        '<path d="M1080 592 L1130 592 L1130 620 L1080 620 Z"/>' +
-        '<path d="M1160 592 L1210 592 L1210 620 L1160 620 Z"/>' +
-        '<path d="M1560 592 L1610 592 L1610 620 L1560 620 Z"/>' +
-        '<path d="M1640 592 L1690 592 L1690 620 L1640 620 Z"/>' +
-        '<path d="M1720 592 L1770 592 L1770 620 L1720 620 Z"/>' +
-        '<path d="M1800 592 L1850 592 L1850 620 L1800 620 Z"/>' +
-        '<path d="M1870 592 L1910 592 L1910 620 L1870 620 Z"/></g>',
-      /* 城门 */
-      '<path d="M1300 792 L1300 668 C1300 640 1320 620 1352 620 C1384 620 1404 640 1404 668 L1404 792 Z" fill="#080b0e"/>',
-      '<path d="M1314 792 L1314 672 C1314 652 1328 638 1352 638 C1376 638 1390 652 1390 672 L1390 792 Z" fill="#030507"/>',
-      '<g fill="#3a2a18" opacity=".9">' +
-        '<circle cx="1328" cy="700" r="3"/><circle cx="1352" cy="700" r="3"/><circle cx="1376" cy="700" r="3"/>' +
-        '<circle cx="1328" cy="740" r="3"/><circle cx="1352" cy="740" r="3"/><circle cx="1376" cy="740" r="3"/></g>',
-      /* 城楼 */
-      '<path d="M1190 620 L1190 528 L1530 528 L1530 620 Z" fill="#1a2129"/>',
-      '<path d="M1190 528 L1530 528 L1530 540 L1190 540 Z" fill="#2a3441"/>',
-      '<g fill="#0e141a"><rect x="1206" y="540" width="12" height="80"/>' +
-        '<rect x="1502" y="540" width="12" height="80"/><rect x="1352" y="540" width="12" height="80"/></g>',
-      '<path d="M1166 528 L1554 528 L1508 486 L1212 486 Z" fill="#232c37"/>',
-      '<path d="M1166 528 L1554 528" stroke="#4a5f74" stroke-width="2" opacity=".6"/>',
-      '<path d="M1196 486 L1524 486 L1478 446 L1242 446 Z" fill="#2a3441"/>',
-      '<path d="M1196 486 L1524 486" stroke="#556c84" stroke-width="2" opacity=".55"/>',
-      '<path d="M1226 446 L1494 446 L1450 410 L1270 410 Z" fill="#313d4c"/>',
-      '<path d="M1226 446 L1494 446" stroke="#61798f" stroke-width="1.8" opacity=".5"/>',
-      '<path d="M1166 528 C1140 520 1118 506 1104 486 C1132 496 1150 510 1166 522 Z" fill="#2c3744"/>',
-      '<path d="M1554 528 C1580 520 1602 506 1616 486 C1588 496 1570 510 1554 522 Z" fill="#2c3744"/>',
-      '<path d="M1196 486 C1176 478 1160 466 1150 450 C1172 458 1186 470 1196 480 Z" fill="#333f4e"/>',
-      '<path d="M1524 486 C1544 478 1560 466 1570 450 C1548 458 1534 470 1524 480 Z" fill="#333f4e"/>',
-      /* 城楼窗 */
-      '<g fill="#ff9a3a" opacity=".9"><rect x="1246" y="556" width="24" height="30"/>' +
-        '<rect x="1448" y="556" width="24" height="30"/></g>',
-      '<g fill="#ffb45a" opacity=".75"><rect x="1286" y="556" width="24" height="30"/>' +
-        '<rect x="1408" y="556" width="24" height="30"/></g>',
-      '<g fill="#ffd9a0" opacity=".55"><rect x="1246" y="556" width="24" height="10"/>' +
-        '<rect x="1448" y="556" width="24" height="10"/></g>',
-      '<g stroke="#0a0f14" stroke-width="2.5" fill="none">' +
-        '<rect x="1246" y="556" width="24" height="30"/><rect x="1286" y="556" width="24" height="30"/>' +
-        '<rect x="1408" y="556" width="24" height="30"/><rect x="1448" y="556" width="24" height="30"/></g>',
-      /* 旗帜 */
-      '<path d="M1240 410 L1240 330" stroke="#0e1318" stroke-width="4"/>',
-      '<path d="M1240 336 L1312 352 L1240 374 Z" fill="#a81f2e"/>',
-      '<path d="M1240 336 L1312 352" stroke="#e8413a" stroke-width="2" opacity=".8"/>',
-      '<path d="M1480 410 L1480 336" stroke="#0e1318" stroke-width="4"/>',
-      '<path d="M1480 342 L1418 358 L1480 380 Z" fill="#a81f2e"/>',
-      /* 城墙火盆 */
-      '<path d="M1120 620 L1130 620 L1128 596 L1122 596 Z" fill="#1b2128"/>',
-      '<ellipse cx="1125" cy="588" rx="16" ry="20" fill="#ff8a3a" opacity=".85"/>',
-      '<ellipse cx="1125" cy="590" rx="8" ry="12" fill="#ffd9a0"/>',
-      '<path d="M1660 620 L1670 620 L1668 596 L1662 596 Z" fill="#1b2128"/>',
-      '<ellipse cx="1665" cy="588" rx="16" ry="20" fill="#ff8a3a" opacity=".85"/>',
-      '<ellipse cx="1665" cy="590" rx="8" ry="12" fill="#ffd9a0"/>',
-      /* 城墙上守军 */
-      soldier(1080, 620, .9, '#07090c'),
-      soldier(1140, 620, .85, '#07090c'),
-      soldier(1620, 620, .9, '#07090c', true),
+      /* ---- 城墙（右侧延伸，透视收窄） ---- */
+      wall(760, 1920, WALL_TOP, WALL_BOT, { body: 'url(#' + u + '-wall)', brick: '#03060a', hi: '#d0e4f0' }),
+      merlons(760, 1920, WALL_TOP, 34, 58, 36, '#39434e'),
+      '<path d="M760 612 L1920 612 L1920 626 L760 626 Z" fill="#cfe4f0" opacity=".22"/>',
+      /* 城墙在地面上的投影 */
+      '<path d="M760 828 L1920 828 L1920 890 L700 900 Z" fill="#000" opacity=".42"/>',
 
-      /* 地面 */
+      /* ---- 城门洞（贴着地面往下延伸，暗示可通行） ---- */
+      '<path d="M1230 860 L1230 690 C1230 656 1256 634 1298 634 C1340 634 1366 656 1366 690 L1366 860 Z" fill="#04060a"/>',
+      '<path d="M1248 860 L1248 694 C1248 670 1266 654 1298 654 C1330 654 1348 670 1348 694 L1348 860 Z" fill="#010203"/>',
+      '<g fill="#5a4028" opacity=".9">',
+        '<circle cx="1266" cy="712" r="3.6"/><circle cx="1298" cy="712" r="3.6"/><circle cx="1330" cy="712" r="3.6"/>',
+        '<circle cx="1266" cy="758" r="3.6"/><circle cx="1298" cy="758" r="3.6"/><circle cx="1330" cy="758" r="3.6"/>',
+      '</g>',
+      '<path d="M1260 828 L1260 698 C1260 678 1274 664 1298 664 C1322 664 1336 678 1336 698 L1336 828 Z" fill="#ff9a3a" opacity=".2"/>',
+
+      /* ---- 城楼：三层，占据 300–640 的竖向空间 ---- */
+      /* 底层墙体 */
+      '<path d="M1122 640 L1474 640 L1474 828 L1122 828 Z" fill="#141a21"/>',
+      '<g fill="#070b10">',
+        '<rect x="1132" y="640" width="18" height="188"/><rect x="1446" y="640" width="18" height="188"/>',
+        '<rect x="1214" y="640" width="14" height="188"/><rect x="1368" y="640" width="14" height="188"/>',
+      '</g>',
+      /* 底层窗 */
+      '<g fill="#ffa845" opacity=".9">',
+        '<rect x="1164" y="678" width="30" height="40"/><rect x="1400" y="678" width="30" height="40"/>',
+      '</g>',
+      '<g fill="#ffe0a8" opacity=".65">',
+        '<rect x="1164" y="678" width="30" height="12"/><rect x="1400" y="678" width="30" height="12"/>',
+      '</g>',
+      '<g stroke="#060a0e" stroke-width="2.6" fill="none">',
+        '<rect x="1164" y="678" width="30" height="40"/><rect x="1400" y="678" width="30" height="40"/>',
+      '</g>',
+      /* 一层檐（宽，压住墙体） */
+      roof(1298, 642, 226, 60, { body: '#242c35', edge: '#3c4752', tile: '#0a0e13', ridgeCol: '#5e6c78', lift: 18 }),
+      /* 二层墙 */
+      '<path d="M1196 584 L1400 584 L1400 632 L1196 632 Z" fill="#1a222a"/>',
+      '<g fill="#ffb45a" opacity=".75">',
+        '<rect x="1236" y="596" width="22" height="30"/><rect x="1338" y="596" width="22" height="30"/>',
+      '</g>',
+      /* 二层檐 */
+      roof(1298, 552, 160, 48, { body: '#2a333d', edge: '#46525e', tile: '#0b1016', ridgeCol: '#6a7884', lift: 15 }),
+      /* 三层（顶层小楼 + 檐） */
+      '<path d="M1246 508 L1350 508 L1350 548 L1246 548 Z" fill="#202832"/>',
+      roof(1298, 480, 110, 42, { body: '#303a45', edge: '#4e5c68', tile: '#0c1218', ridgeCol: '#78868f', lift: 13 }),
+      /* 顶饰 */
+      '<path d="M1298 438 L1298 480" stroke="#5e6c78" stroke-width="4"/>',
+      '<circle cx="1298" cy="434" r="7" fill="#8fa0aa"/>',
+
+      /* ---- 两侧角楼 ---- */
+      roof(940, 616, 92, 40, { body: '#1f272f', edge: '#303a44', tile: '#090d12', ridgeCol: '#48545f', lift: 12 }),
+      roof(1700, 608, 86, 38, { body: '#1f272f', edge: '#303a44', tile: '#090d12', ridgeCol: '#48545f', lift: 12 }),
+
+      /* ---- 旗（城楼两侧，随风向左） ---- */
+      '<path d="M1178 438 L1178 330" stroke="#0a0e13" stroke-width="4"/>',
+      '<path d="M1178 336 C1140 346 1102 356 1068 366 C1102 378 1140 388 1178 398 Z" fill="#a81f2e"/>',
+      '<path d="M1178 336 C1140 346 1102 356 1068 366" stroke="#e8413a" stroke-width="1.8" opacity=".7"/>',
+      '<path d="M1428 448 L1428 340" stroke="#0a0e13" stroke-width="4"/>',
+      '<path d="M1428 346 C1466 356 1504 366 1538 376 C1504 388 1466 398 1428 408 Z" fill="#a81f2e"/>',
+
+      /* ---- 城墙上火盆 ---- */
+      [[1010, 612], [1600, 612]].forEach(function (p) {
+        var x = p[0], y = p[1];
+        return null;
+      }),
+      '<path d="M1000 612 L1016 612 L1012 578 L1004 578 Z" fill="#161b21"/>',
+      '<ellipse cx="1008" cy="568" rx="20" ry="24" fill="#ff8a3a" opacity=".85"/>',
+      '<ellipse cx="1008" cy="572" rx="10" ry="14" fill="#ffe0a8"/>',
+      '<ellipse cx="1008" cy="570" rx="52" ry="54" fill="#ff8a3a" opacity=".1"/>',
+      '<path d="M1590 612 L1606 612 L1602 578 L1594 578 Z" fill="#161b21"/>',
+      '<ellipse cx="1598" cy="568" rx="20" ry="24" fill="#ff8a3a" opacity=".85"/>',
+      '<ellipse cx="1598" cy="572" rx="10" ry="14" fill="#ffe0a8"/>',
+      '<ellipse cx="1598" cy="570" rx="52" ry="54" fill="#ff8a3a" opacity=".1"/>',
+
+      /* 城墙守军 */
+      soldier(1080, 612, 1.0, '#04070a'),
+      soldier(1148, 612, .92, '#04070a'),
+      soldier(1660, 608, .96, '#04070a'),
+      soldier(1728, 608, .88, '#04070a'),
+
+      /* ---- 地面 ---- */
       '<path d="M0 700 L1920 700 L1920 1080 L0 1080 Z" fill="url(#' + u + '-grd)"/>',
-      '<path d="M960 700 L1920 700 L1920 792 L900 792 Z" fill="#03050a" opacity=".55"/>',
-      '<path d="M0 700 L1920 700" stroke="#4a7a8c" stroke-width="1.4" opacity=".30"/>',
-      groundGrid(u, 700, '#3fe4ff', .12),
+      '<path d="M0 700 L1920 700" stroke="#8ab4c8" stroke-width="1.8" opacity=".28"/>',
+      groundGrid(700, 1080, 1300, '#3fe4ff', .07),
+      groundTexture(700, 1080, '#7a6a50', 80),
 
-      /* 地面远景士兵 */
-      soldier(756, 700, .8, '#07090c'),
-      soldier(826, 700, .8, '#07090c'),
-      soldier(996, 700, .8, '#07090c'),
+      /* 地面士兵（中景） */
+      soldier(660, 706, .82, '#04070a', .85),
+      soldier(722, 706, .8, '#04070a', .85),
+      soldier(1000, 706, .8, '#04070a', .85),
+      soldier(1064, 706, .78, '#04070a', .8),
 
-      /* 旗帜 / 插地武器 */
-      '<path d="M240 700 L246 830 L254 830 L260 700 Z" fill="#0c0f13"/>',
-      '<path d="M254 706 L340 728 L254 756 Z" fill="#8f1a26"/>',
-      '<path d="M254 706 L340 728" stroke="#e8413a" stroke-width="2" opacity=".7"/>',
-      '<path d="M1660 700 L1666 826 L1674 826 L1680 700 Z" fill="#0c0f13"/>',
-      '<path d="M1666 706 L1580 728 L1666 756 Z" fill="#8f1a26"/>',
-      '<path d="M440 830 L446 736 L450 736 L456 830 Z" fill="#080a0d"/>',
-      '<path d="M446 738 L436 706 L452 712 L462 700 L458 740 Z" fill="#0a0d11"/>',
-      '<path d="M1470 862 L1476 780 L1480 780 L1486 862 Z" fill="#080a0d"/>',
-      '<path d="M1476 782 L1466 754 L1482 760 L1492 748 L1488 784 Z" fill="#0a0d11"/>',
+      /* ---- 前景：攻城器械大剪影（压住画面左右下角，不挡主视觉） ---- */
+      /* 左下：攻城云梯（斜靠的巨木 + 横档） */
+      '<g stroke="#04060a" stroke-width="15" stroke-linecap="round">',
+        '<path d="M-30 1080 L268 606"/>',
+        '<path d="M86 1080 L322 662"/>',
+      '</g>',
+      '<g stroke="#04060a" stroke-width="8">',
+        '<path d="M14 1014 L118 1022"/><path d="M46 954 L148 962"/><path d="M78 894 L178 902"/>',
+        '<path d="M110 834 L208 842"/><path d="M142 774 L238 782"/><path d="M174 714 L268 722"/>',
+        '<path d="M206 654 L298 662"/>',
+      '</g>',
+      /* 左下：破车轮 */
+      '<circle cx="70" cy="1018" r="56" stroke="#04060a" stroke-width="12" fill="none"/>',
+      '<g stroke="#04060a" stroke-width="6">',
+        '<path d="M70 962 L70 1074"/><path d="M14 1018 L126 1018"/>',
+        '<path d="M30 978 L110 1058"/><path d="M110 978 L30 1058"/>',
+      '</g>',
+      /* 左下：大旗（贴边，裁切一部分） */
+      '<path d="M196 1080 L206 760" stroke="#04060a" stroke-width="12"/>',
+      '<path d="M206 774 C258 792 310 810 352 824 C310 842 258 860 206 878 Z" fill="#8f1a26"/>',
+      '<path d="M206 774 C258 792 310 810 352 824" stroke="#e8413a" stroke-width="2.4" opacity=".5"/>',
+      '<path d="M212 780 C258 796 304 812 344 824" stroke="#000" stroke-width="2" opacity=".28" fill="none"/>',
 
-      /* 碎石 */
-      '<g fill="#0d0f13" opacity=".8">' +
-        '<ellipse cx="520" cy="820" rx="46" ry="9"/><ellipse cx="900" cy="900" rx="62" ry="11"/>' +
-        '<ellipse cx="1420" cy="850" rx="52" ry="10"/><ellipse cx="300" cy="960" rx="70" ry="12"/>' +
-        '<ellipse cx="1700" cy="940" rx="58" ry="10"/></g>',
-      '<g fill="#6d1418" opacity=".35">' +
-        '<ellipse cx="620" cy="880" rx="34" ry="6"/><ellipse cx="1180" cy="820" rx="26" ry="5"/>' +
-        '<ellipse cx="1560" cy="980" rx="40" ry="7"/></g>',
+      /* 右下：插地的刀枪丛 */
+      '<g stroke="#04060a">',
+        '<path d="M1584 1080 L1620 812" stroke-width="9"/>',
+        '<path d="M1620 818 L1606 776 L1628 790 L1644 768 L1634 824 Z" fill="#04060a" stroke="none"/>',
+        '<path d="M1660 1080 L1690 838" stroke-width="8"/>',
+        '<path d="M1690 844 L1678 806 L1698 818 L1712 800 L1704 850 Z" fill="#04060a" stroke="none"/>',
+        '<path d="M1734 1080 L1760 862" stroke-width="7"/>',
+        '<path d="M1760 868 L1750 834 L1768 844 L1780 828 L1774 874 Z" fill="#04060a" stroke="none"/>',
+      '</g>',
+      /* 右下：破损战车 */
+      '<path d="M1790 1080 L1804 950 L1920 950 L1920 1080 Z" fill="#04060a"/>',
+      '<circle cx="1832" cy="1006" r="42" stroke="#04060a" stroke-width="10" fill="none"/>',
+      '<circle cx="1898" cy="1006" r="42" stroke="#04060a" stroke-width="10" fill="none"/>',
 
-      /* 近景栅栏 */
-      '<g stroke="#0a0d11" stroke-width="6" opacity=".9">' +
-        '<path d="M120 1080 L140 900"/><path d="M200 1080 L216 900"/><path d="M280 1080 L296 900"/>' +
-        '<path d="M160 960 L300 940"/><path d="M170 1020 L310 1000"/>' +
-        '<path d="M1720 1080 L1704 900"/><path d="M1800 1080 L1784 900"/>' +
-        '<path d="M1740 960 L1660 940"/><path d="M1730 1020 L1650 1000"/></g>',
+      /* ---- 前景轮廓光：把剪影从暗地面里拉出来 ---- */
+      '<g stroke="#ffb06a" fill="none" opacity=".3" stroke-linecap="round">',
+        '<path d="M-30 1080 L268 606" stroke-width="2.2"/>',
+        '<path d="M86 1080 L322 662" stroke-width="1.8"/>',
+        '<path d="M206 774 C258 792 310 810 352 824" stroke-width="2"/>',
+        '<path d="M196 1080 L206 760" stroke-width="1.6"/>',
+        '<path d="M1584 1080 L1620 812" stroke-width="1.8"/>',
+        '<path d="M1660 1080 L1690 838" stroke-width="1.6"/>',
+      '</g>',
+      '<g stroke="#ffb06a" fill="none" opacity=".22">',
+        '<circle cx="70" cy="1018" r="56" stroke-width="2"/>',
+        '<circle cx="1832" cy="1006" r="42" stroke-width="1.8"/>',
+        '<circle cx="1898" cy="1006" r="42" stroke-width="1.8"/>',
+      '</g>',
 
-      /* 雾 / 光束 / 粒子 */
-      '<rect x="0" y="560" width="1920" height="240" fill="url(#' + u + '-fog)"/>',
-      '<path d="M1240 470 L1920 900 L1920 1080 L1600 1080 Z" fill="url(#' + u + '-beam)" opacity=".5"/>',
+      /* ---- 地面细节：通往城门的路 + 车辙 + 碎石 ---- */
+      '<path d="M1298 828 L1150 1080 L1470 1080 Z" fill="#3a2c1c" opacity=".28"/>',
+      '<g stroke="#0a0906" stroke-width="5" opacity=".5" fill="none">',
+        '<path d="M1240 840 C1200 920 1180 1000 1170 1080"/>',
+        '<path d="M1356 840 C1396 920 1416 1000 1426 1080"/>',
+      '</g>',
+      '<g fill="#0a0906" opacity=".7">',
+        '<ellipse cx="700" cy="880" rx="86" ry="13"/><ellipse cx="1180" cy="946" rx="104" ry="15"/>',
+        '<ellipse cx="1520" cy="864" rx="70" ry="11"/><ellipse cx="420" cy="1000" rx="90" ry="12"/>',
+      '</g>',
+      '<g fill="#5a1418" opacity=".2">',
+        '<ellipse cx="760" cy="920" rx="48" ry="8"/><ellipse cx="1300" cy="1000" rx="60" ry="9"/>',
+      '</g>',
+      /* 城门前的地面火光反射 */
+      '<ellipse cx="1298" cy="900" rx="230" ry="60" fill="#ff9a3a" opacity=".07"/>',
+
+      /* ---- 光束 / 雾 / 粒子 ---- */
+      '<path d="M1420 452 L1920 900 L1920 1080 L1560 1080 Z" fill="url(#' + u + '-beam)" opacity=".32"/>',
+      fogBand(660, 110, '#8ab4c8', .05),
       embers([
-        [700, 760, 2, .8], [860, 800, 1.4, .6], [1240, 740, 1.8, .7], [1380, 790, 1.2, .5],
-        [560, 880, 1.6, .6], [1620, 860, 1.4, .55], [1020, 920, 2.2, .65], [1800, 780, 1.3, .5],
-        [400, 820, 1.2, .45], [1120, 700, 1.6, .6]
+        [700, 800, 2.2, .7], [860, 840, 1.5, .5], [1240, 780, 2, .6], [1380, 830, 1.3, .4],
+        [560, 920, 1.7, .5], [1620, 900, 1.5, .45], [1020, 960, 2.4, .55], [1800, 820, 1.4, .4],
+        [400, 860, 1.3, .35], [1120, 740, 1.7, .5], [640, 1010, 1.6, .4], [1460, 1020, 1.8, .45]
       ], '#ff9a4a'),
-      embers([[940, 960, 1.6, .5], [1520, 920, 1.2, .4], [260, 880, 1.4, .45], [1740, 1000, 1.3, .4]], '#3fe4ff'),
+      embers([[940, 1000, 1.7, .4], [1520, 960, 1.3, .32], [260, 920, 1.5, .35], [1740, 1040, 1.4, .3]], '#3fe4ff'),
       vignette(u)
     ].join('');
   }
@@ -288,111 +509,152 @@
      ============================================================ */
   function altar(uid) {
     var u = uid;
-    return [
+    var rings = [
+      { rx: 470, ry: 66, cy: 902, fill: '#120a1a' },
+      { rx: 432, ry: 60, cy: 894, fill: '#1a0f24' },
+      { rx: 372, ry: 51, cy: 882, fill: '#221430' },
+      { rx: 314, ry: 43, cy: 870, fill: '#2a1a3a' },
+      { rx: 258, ry: 35, cy: 858, fill: '#332044' },
+      { rx: 208, ry: 28, cy: 848, fill: '#3c274e' }
+    ];
+    var ringSvg = rings.map(function (r, i) {
+      return '<ellipse cx="960" cy="' + r.cy + '" rx="' + r.rx + '" ry="' + r.ry + '" fill="' + r.fill + '"/>' +
+        '<ellipse cx="960" cy="' + (r.cy - 4) + '" rx="' + (r.rx * .96) + '" ry="' + (r.ry * .9) + '" fill="#b070d8" opacity="' + (.05 + i * .012) + '"/>' +
+        '<path d="M' + (960 - r.rx) + ' ' + r.cy + ' A' + r.rx + ' ' + r.ry + ' 0 0 0 ' + (960 + r.rx) + ' ' + r.cy +
+        '" stroke="#000" stroke-width="2.4" opacity=".5" fill="none"/>';
+    }).join('');
+    var pillarSvg = [[420, 900], [1480, 900]].map(function (p) {
+      var x = p[0], y = p[1];
+      var hw = 34;
+      return '<path d="M' + (x - hw) + ' ' + y + ' L' + (x - hw + 6) + ' 500 L' + (x + hw - 6) + ' 500 L' + (x + hw) + ' ' + y + ' Z" fill="url(#' + u + '-pillar)"/>' +
+        /* 柱身竖向凹槽 */
+        '<g stroke="#0a0512" stroke-width="2" opacity=".55">' +
+          '<path d="M' + (x - 16) + ' 528 L' + (x - 20) + ' ' + (y - 16) + '"/>' +
+          '<path d="M' + (x + 2) + ' 528 L' + (x + 2) + ' ' + (y - 16) + '"/>' +
+          '<path d="M' + (x + 18) + ' 528 L' + (x + 22) + ' ' + (y - 16) + '"/>' +
+        '</g>' +
+        /* 柱础（两层） */
+        '<path d="M' + (x - 46) + ' ' + y + ' L' + (x - 40) + ' 858 L' + (x + 40) + ' 858 L' + (x + 46) + ' ' + y + ' Z" fill="#2a1a3a"/>' +
+        '<path d="M' + (x - 40) + ' 858 L' + (x + 40) + ' 858 L' + (x + 38) + ' 846 L' + (x - 38) + ' 846 Z" fill="#3a2450"/>' +
+        '<path d="M' + (x - 46) + ' ' + y + ' L' + (x - 40) + ' 858" stroke="#b070d8" stroke-width="1.6" opacity=".3"/>' +
+        /* 柱头（斗拱意象） */
+        '<path d="M' + (x - 42) + ' 500 L' + (x + 42) + ' 500 L' + (x + 34) + ' 528 L' + (x - 34) + ' 528 Z" fill="#3a2450"/>' +
+        '<path d="M' + (x - 42) + ' 500 L' + (x + 42) + ' 500" stroke="#e0a8ff" stroke-width="2" opacity=".45"/>' +
+        /* 柱身受光边 */
+        '<path d="M' + (x - hw + 6) + ' 500 L' + (x - hw) + ' ' + y + '" stroke="#c070e8" stroke-width="2" opacity=".34"/>' +
+        flameStack(x, 500, 76, 140, '#8a2ab8', '#c060e8', '#f0c0ff');
+    }).join('');
+    var out = [
       '<defs>',
       '<linearGradient id="' + u + '-sky" x1="0" y1="0" x2="0" y2="1">',
-        '<stop offset="0" stop-color="#0a0612"/><stop offset=".38" stop-color="#1c0f28"/>',
-        '<stop offset=".68" stop-color="#3a1a44"/><stop offset="1" stop-color="#0a0510"/>',
+        '<stop offset="0" stop-color="#06040c"/><stop offset=".34" stop-color="#160d20"/>',
+        '<stop offset=".62" stop-color="#331a3e"/><stop offset=".84" stop-color="#4a2452"/><stop offset="1" stop-color="#0a0610"/>',
       '</linearGradient>',
       '<radialGradient id="' + u + '-glow" cx=".5" cy=".5" r=".5">',
-        '<stop offset="0" stop-color="#d888ff" stop-opacity=".55"/>',
-        '<stop offset=".4" stop-color="#a040c0" stop-opacity=".22"/>',
+        '<stop offset="0" stop-color="#e0a0ff" stop-opacity=".5"/>',
+        '<stop offset=".34" stop-color="#a050c8" stop-opacity=".2"/>',
         '<stop offset="1" stop-color="#601080" stop-opacity="0"/>',
       '</radialGradient>',
-      '<radialGradient id="' + u + '-vig" cx=".5" cy=".46" r=".62">',
-        '<stop offset=".38" stop-color="#000" stop-opacity="0"/>',
-        '<stop offset="1" stop-color="#000" stop-opacity=".86"/>',
-      '</radialGradient>',
       '<linearGradient id="' + u + '-grd" x1="0" y1="0" x2="0" y2="1">',
-        '<stop offset="0" stop-color="#1a0e24"/><stop offset="1" stop-color="#06030a"/>',
+        '<stop offset="0" stop-color="#33204a"/><stop offset=".3" stop-color="#1e1230"/><stop offset="1" stop-color="#0a0512"/>',
       '</linearGradient>',
+      '<linearGradient id="' + u + '-pillar" x1="0" y1="0" x2="1" y2="0">',
+        '<stop offset="0" stop-color="#3a2450"/><stop offset=".3" stop-color="#241634"/><stop offset="1" stop-color="#0e0816"/>',
+      '</linearGradient>',
+      '<radialGradient id="' + u + '-vig" cx=".5" cy=".46" r=".66">',
+        '<stop offset=".34" stop-color="#000" stop-opacity="0"/>',
+        '<stop offset="1" stop-color="#000" stop-opacity=".88"/>',
+      '</radialGradient>',
+      '<filter id="__smoke__" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="24"/></filter>',
       '</defs>',
+
       '<rect width="1920" height="1080" fill="url(#' + u + '-sky)"/>',
-      '<circle cx="960" cy="470" r="520" fill="url(#' + u + '-glow)"/>',
-      '<circle cx="960" cy="470" r="300" fill="url(#' + u + '-glow)" opacity=".7"/>',
+      '<circle cx="960" cy="500" r="540" fill="url(#' + u + '-glow)"/>',
+      '<circle cx="960" cy="500" r="300" fill="url(#' + u + '-glow)" opacity=".65"/>',
 
-      /* 远景山脊 */
-      '<path d="M0 620 L200 500 L360 590 L540 490 L760 620 L960 540 L1180 620 L0 640 Z" fill="#140a1c" opacity=".9"/>',
-      '<path d="M1100 640 L1320 520 L1500 610 L1700 530 L1920 640 L1920 680 L1100 680 Z" fill="#0e0614" opacity=".9"/>',
+      /* ---- 远景山脊 ---- */
+      ridge([[0, 640], [190, 546], [340, 604], [500, 530], [680, 618], [860, 560], [1040, 632],
+        [1220, 556], [1400, 620], [1580, 548], [1760, 618], [1920, 570]], 720, '#150c1e', .92),
+      ridgeEdge([[0, 640], [190, 546], [340, 604], [500, 530], [680, 618], [860, 560], [1040, 632],
+        [1220, 556], [1400, 620], [1580, 548], [1760, 618], [1920, 570]], '#8a5ab0', 1.4, .22),
 
-      /* 祭坛台基（多层圆台，收进画面内） */
-      '<g opacity=".95">',
-        '<ellipse cx="960" cy="900" rx="480" ry="70" fill="#140a1c"/>',
-        '<ellipse cx="960" cy="892" rx="450" ry="64" fill="#1c1028"/>',
-        '<ellipse cx="960" cy="878" rx="390" ry="55" fill="#241434"/>',
-        '<ellipse cx="960" cy="866" rx="335" ry="46" fill="#2c1a3e"/>',
-        '<ellipse cx="960" cy="854" rx="280" ry="38" fill="#362048"/>',
-        '<ellipse cx="960" cy="844" rx="232" ry="31" fill="#402850"/>',
-      '</g>',
-      /* 台基发光边 */
-      '<g stroke="#c060e0" fill="none" opacity=".5">',
-        '<ellipse cx="960" cy="892" rx="450" ry="64"/>',
-        '<ellipse cx="960" cy="866" rx="335" ry="46"/>',
-        '<ellipse cx="960" cy="844" rx="232" ry="31"/>',
+      /* ---- 台基 ---- */
+      ringSvg,
+      /* 台缘发光 */
+      '<g stroke="#c070e8" fill="none" opacity=".42">',
+        '<ellipse cx="960" cy="894" rx="432" ry="60"/>',
+        '<ellipse cx="960" cy="870" rx="314" ry="43"/>',
+        '<ellipse cx="960" cy="848" rx="208" ry="28"/>',
       '</g>',
 
-      /* 中央祭台 */
-      '<path d="M880 844 L880 736 L1040 736 L1040 844 Z" fill="#2a1838"/>',
-      '<path d="M880 736 L1040 736 L1022 722 L898 722 Z" fill="#3a2248"/>',
-      '<path d="M880 736 L1040 736" stroke="#e0a0ff" stroke-width="1.6" opacity=".55"/>',
-      '<path d="M880 844 L1040 844" stroke="#c060e0" stroke-width="1.2" opacity=".4"/>',
-      /* 祭台符文 */
-      '<g stroke="#e0a0ff" fill="none" opacity=".65">',
-        '<path d="M912 760 L1008 760"/><path d="M912 778 L1008 778"/>',
-        '<circle cx="960" cy="806" r="16"/><circle cx="960" cy="806" r="7"/>',
-        '<path d="M960 786 L960 826"/><path d="M940 806 L980 806"/>',
+      /* ---- 中央祭台：三级台阶 + 方台 ---- */
+      /* 台阶 */
+      '<path d="M792 848 L1128 848 L1108 820 L812 820 Z" fill="#2a1838"/>',
+      '<path d="M812 820 L1108 820 L1092 794 L828 794 Z" fill="#321e42"/>',
+      '<path d="M828 794 L1092 794 L1080 770 L840 770 Z" fill="#3a2450"/>',
+      '<g stroke="#c070e8" stroke-width="1.4" opacity=".4" fill="none">',
+        '<path d="M792 848 L1128 848"/><path d="M812 820 L1108 820"/><path d="M828 794 L1092 794"/>',
+      '</g>',
+      /* 台身 */
+      '<path d="M852 770 L1068 770 L1068 690 L852 690 Z" fill="#2c1a3c"/>',
+      '<path d="M852 690 L1068 690 L1052 676 L868 676 Z" fill="#3e2656"/>',
+      /* 台身受光面（左） */
+      '<path d="M852 690 L876 690 L876 770 L852 770 Z" fill="#d0a0f0" opacity=".13"/>',
+      /* 台身顶部亮边 */
+      '<path d="M852 690 L1068 690" stroke="#f0c0ff" stroke-width="2" opacity=".55"/>',
+      /* 台身符文 */
+      '<g stroke="#f0c0ff" fill="none" opacity=".55">',
+        '<path d="M884 712 L1036 712"/><path d="M884 728 L1036 728"/>',
+        '<circle cx="960" cy="748" r="15"/><circle cx="960" cy="748" r="6"/>',
+        '<path d="M960 730 L960 766"/><path d="M942 748 L978 748"/>',
+      '</g>',
+      /* 台上：三个悬浮的紫焰（一主两辅，不要糊成一片） */
+      flameStack(960, 686, 96, 132, '#8a2ab8', '#c060e8', '#f4d0ff'),
+      flameStack(898, 688, 46, 66, '#7a22a8', '#b050d8', '#e8c0ff'),
+      flameStack(1022, 688, 46, 66, '#7a22a8', '#b050d8', '#e8c0ff'),
+
+      /* ---- 石柱 ---- */
+      pillarSvg,
+
+      /* ---- 悬浮符文环 ---- */
+      '<g stroke="#c070e8" fill="none" opacity=".3">',
+        '<ellipse cx="960" cy="600" rx="300" ry="96"/>',
+        '<ellipse cx="960" cy="600" rx="232" ry="74"/>',
+        '<ellipse cx="960" cy="600" rx="164" ry="52"/>',
+      '</g>',
+      '<g stroke="#e0a8ff" fill="none" opacity=".2">',
+        '<ellipse cx="960" cy="600" rx="266" ry="85" stroke-dasharray="7 16"/>',
+        '<ellipse cx="960" cy="600" rx="198" ry="63" stroke-dasharray="5 12"/>',
       '</g>',
 
-      /* 四根石柱 */
-      '<g>',
-        '<path d="M430 866 L430 520 L474 520 L474 866 Z" fill="#1e1228"/>',
-        '<path d="M430 520 L474 520 L474 534 L430 534 Z" fill="#2e1c3c"/>',
-        '<path d="M422 534 L482 534 L482 550 L422 550 Z" fill="#3a2248"/>',
-        '<path d="M1446 866 L1446 520 L1490 520 L1490 866 Z" fill="#1e1228"/>',
-        '<path d="M1446 520 L1490 520 L1490 534 L1446 534 Z" fill="#2e1c3c"/>',
-        '<path d="M1438 534 L1498 534 L1498 550 L1438 550 Z" fill="#3a2248"/>',
-      '</g>',
-      /* 柱上紫焰 */
-      flameStack(452, 516, 70, 110, '#a040c0', '#c060e0', '#f0c0ff'),
-      flameStack(1468, 516, 70, 110, '#a040c0', '#c060e0', '#f0c0ff'),
+      /* ---- 悬浮粒子 ---- */
+      embers([
+        [720, 340, 2.6, .7], [1200, 310, 2.4, .6], [1300, 566, 2.2, .55], [640, 596, 2.4, .6],
+        [1080, 260, 2, .5], [830, 280, 1.8, .45], [1390, 436, 2.2, .5], [540, 466, 1.8, .4],
+        [960, 386, 2, .45], [760, 626, 1.6, .4]
+      ], '#e0a8ff'),
+      embers([[790, 466, 1.4, .45], [1150, 446, 1.2, .35], [900, 296, 1.6, .4], [1320, 666, 1.2, .3]], '#ffd0ff'),
 
-      /* 环形符文圈（收进画面） */
-      '<g stroke="#c060e0" fill="none" opacity=".34">',
-        '<circle cx="960" cy="600" r="228"/><circle cx="960" cy="600" r="176"/>',
-        '<circle cx="960" cy="600" r="124"/>',
-      '</g>',
-      '<g stroke="#e0a0ff" fill="none" opacity=".24">',
-        '<circle cx="960" cy="600" r="202" stroke-dasharray="6 14"/>',
-        '<circle cx="960" cy="600" r="150" stroke-dasharray="4 10"/>',
-      '</g>',
-
-      /* 悬浮符文 */
-      '<g fill="#e0a0ff" opacity=".8">' +
-        '<circle cx="720" cy="330" r="2.6"/><circle cx="1200" cy="300" r="2.4"/>' +
-        '<circle cx="1300" cy="560" r="2.2"/><circle cx="640" cy="590" r="2.4"/>' +
-        '<circle cx="1080" cy="250" r="2"/><circle cx="830" cy="270" r="1.8"/>' +
-        '<circle cx="1390" cy="430" r="2.2"/><circle cx="540" cy="460" r="1.8"/>' +
-        '<circle cx="960" cy="380" r="2"/><circle cx="760" cy="620" r="1.6"/></g>',
-      '<g fill="#ffd0ff" opacity=".55">' +
-        '<circle cx="790" cy="460" r="1.4"/><circle cx="1150" cy="440" r="1.2"/>' +
-        '<circle cx="900" cy="290" r="1.6"/><circle cx="1320" cy="660" r="1.2"/></g>',
-
-      /* 地面 */
+      /* ---- 地面 ---- */
       '<path d="M0 900 L1920 900 L1920 1080 L0 1080 Z" fill="url(#' + u + '-grd)"/>',
-      '<path d="M0 900 L1920 900" stroke="#c060e0" stroke-width="1.2" opacity=".25"/>',
-      groundGrid(u, 900, '#c060e0', .08),
+      '<path d="M0 900 L1920 900" stroke="#a050c8" stroke-width="1.4" opacity=".22"/>',
+      groundGrid(900, 1080, 960, '#c070e8', .06),
+      groundTexture(900, 1080, '#5a2a70', 50),
 
       /* 地面血纹 */
-      '<g stroke="#a030c0" fill="none" opacity=".28">',
-        '<path d="M300 990 C420 962 520 1000 640 980 S860 952 980 990"/>',
-        '<path d="M960 1028 C1080 1000 1200 1038 1320 1010 S1520 980 1640 1018"/>',
+      '<g stroke="#8a2aa0" fill="none" opacity=".26">',
+        '<path d="M280 992 C420 964 520 1002 640 982 S860 954 980 992"/>',
+        '<path d="M960 1030 C1080 1002 1200 1040 1320 1012 S1520 982 1640 1020"/>',
       '</g>',
+      /* 中央地面光池 */
+      '<ellipse cx="960" cy="880" rx="240" ry="46" fill="#c070e8" opacity=".1"/>',
       embers([
-        [420, 720, 2.2, .7], [1480, 700, 2, .6], [700, 880, 1.8, .55], [1250, 860, 2, .6],
-        [900, 660, 1.6, .5], [1120, 740, 1.4, .45], [560, 950, 1.8, .5], [1600, 920, 1.6, .45]
-      ], '#e0a0ff'),
+        [420, 720, 2.2, .6], [1480, 700, 2, .5], [700, 880, 1.8, .45], [1250, 860, 2, .5],
+        [900, 660, 1.6, .4], [1120, 740, 1.4, .35], [560, 950, 1.8, .4], [1600, 920, 1.6, .35]
+      ], '#e0a8ff'),
       vignette(u)
-    ].join('');
+    ];
+    return out.join('');
   }
 
   /* ============================================================
@@ -400,137 +662,201 @@
      ============================================================ */
   function guandu(uid) {
     var u = uid;
-    return [
+
+    /* 一座营帐：脊线 + 两坡 + 门帘 + 灯火 */
+    function tent(cx, baseY, halfW, h, lit, dim) {
+      var out = [];
+      var topY = baseY - h;
+      var k = dim == null ? 1 : dim;
+      /* 帐身（梯形） */
+      out.push('<path d="M' + n(cx - halfW) + ' ' + baseY + ' L' + n(cx - halfW * .52) + ' ' + topY +
+        ' L' + n(cx + halfW * .52) + ' ' + topY + ' L' + n(cx + halfW) + ' ' + baseY + ' Z" fill="#132a36"/>');
+      /* 受光面（左上） */
+      out.push('<path d="M' + n(cx - halfW) + ' ' + baseY + ' L' + n(cx - halfW * .52) + ' ' + topY +
+        ' L' + n(cx - halfW * .06) + ' ' + topY + ' L' + n(cx - halfW * .10) + ' ' + baseY + ' Z" fill="#2e5868" opacity="' + (.55 * k) + '"/>');
+      /* 右坡暗面 */
+      out.push('<path d="M' + n(cx + halfW * .52) + ' ' + topY + ' L' + n(cx + halfW) + ' ' + baseY +
+        ' L' + n(cx + halfW * .30) + ' ' + baseY + ' L' + n(cx + halfW * .16) + ' ' + topY + ' Z" fill="#04090d" opacity=".55"/>');
+      /* 帐布褶 */
+      out.push('<g stroke="#08161e" stroke-width="1.8" opacity=".6">',
+        '<path d="M' + n(cx - halfW * .46) + ' ' + n(topY + 12) + ' L' + n(cx - halfW * .62) + ' ' + baseY + '"/>',
+        '<path d="M' + n(cx - halfW * .20) + ' ' + n(topY + 12) + ' L' + n(cx - halfW * .26) + ' ' + baseY + '"/>',
+        '<path d="M' + n(cx + halfW * .24) + ' ' + n(topY + 12) + ' L' + n(cx + halfW * .36) + ' ' + baseY + '"/>',
+        '</g>');
+      /* 门帘（开口，透出内部暖光） */
+      out.push('<path d="M' + n(cx - halfW * .17) + ' ' + baseY + ' L' + n(cx - halfW * .11) + ' ' + n(topY + 26) +
+        ' L' + n(cx + halfW * .11) + ' ' + n(topY + 26) + ' L' + n(cx + halfW * .17) + ' ' + baseY + ' Z" fill="#050c11"/>');
+      if (lit) {
+        /* 门内的灯火（小、集中，不要散成光球） */
+        out.push('<path d="M' + n(cx - halfW * .10) + ' ' + baseY + ' L' + n(cx - halfW * .07) + ' ' + n(topY + 34) +
+          ' L' + n(cx + halfW * .07) + ' ' + n(topY + 34) + ' L' + n(cx + halfW * .10) + ' ' + baseY + ' Z" fill="#ffb45a" opacity="' + (.92 * k) + '"/>');
+        out.push('<path d="M' + n(cx - halfW * .06) + ' ' + baseY + ' L' + n(cx - halfW * .04) + ' ' + n(topY + 42) +
+          ' L' + n(cx + halfW * .04) + ' ' + n(topY + 42) + ' L' + n(cx + halfW * .06) + ' ' + baseY + ' Z" fill="#ffe8c0" opacity="' + (.8 * k) + '"/>');
+        /* 门口地面的一小片光 */
+        out.push('<ellipse cx="' + n(cx) + '" cy="' + n(baseY + 6) + '" rx="' + n(halfW * .34) + '" ry="' + n(halfW * .10) + '" fill="#ffb45a" opacity="' + (.2 * k) + '"/>');
+      }
+      /* 帐顶脊 + 旗 */
+      out.push('<path d="M' + n(cx - halfW * .56) + ' ' + n(topY) + ' L' + n(cx + halfW * .56) + ' ' + n(topY) +
+        '" stroke="#0c1e26" stroke-width="4"/>');
+      out.push('<path d="M' + n(cx) + ' ' + n(topY) + ' L' + n(cx) + ' ' + n(topY - 20) + '" stroke="#0c1e26" stroke-width="2.2"/>');
+      out.push('<path d="M' + n(cx) + ' ' + n(topY - 20) + ' L' + n(cx + 15) + ' ' + n(topY - 14) + ' L' + n(cx) + ' ' + n(topY - 8) + ' Z" fill="#a81f2e" opacity="' + (.7 * k) + '"/>');
+      return out.join('');
+    }
+
+    var out = [
       '<defs>',
       '<linearGradient id="' + u + '-sky" x1="0" y1="0" x2="0" y2="1">',
-        '<stop offset="0" stop-color="#040c14"/><stop offset=".34" stop-color="#0a2030"/>',
-        '<stop offset=".64" stop-color="#1a4050"/><stop offset="1" stop-color="#050c12"/>',
+        '<stop offset="0" stop-color="#030a11"/><stop offset=".3" stop-color="#081c2a"/>',
+        '<stop offset=".6" stop-color="#123646"/><stop offset=".82" stop-color="#1c4c5c"/><stop offset="1" stop-color="#050c12"/>',
       '</linearGradient>',
       '<radialGradient id="' + u + '-moon" cx=".5" cy=".5" r=".5">',
-        '<stop offset="0" stop-color="#d8f4ff" stop-opacity=".85"/>',
-        '<stop offset=".3" stop-color="#8dd8f0" stop-opacity=".28"/>',
+        '<stop offset="0" stop-color="#e0f4ff" stop-opacity=".9"/>',
+        '<stop offset=".22" stop-color="#9ce0f4" stop-opacity=".3"/>',
         '<stop offset="1" stop-color="#3fa8c8" stop-opacity="0"/>',
       '</radialGradient>',
       '<linearGradient id="' + u + '-mtn" x1="0" y1="0" x2="0" y2="1">',
-        '<stop offset="0" stop-color="#0a1c28"/><stop offset="1" stop-color="#040c14"/>',
+        '<stop offset="0" stop-color="#0c202c"/><stop offset="1" stop-color="#050d14"/>',
       '</linearGradient>',
       '<linearGradient id="' + u + '-grd" x1="0" y1="0" x2="0" y2="1">',
-        '<stop offset="0" stop-color="#0a1822"/><stop offset="1" stop-color="#03070c"/>',
+        '<stop offset="0" stop-color="#0b1a24"/><stop offset="1" stop-color="#03070c"/>',
       '</linearGradient>',
-      '<radialGradient id="' + u + '-vig" cx=".5" cy=".46" r=".62">',
-        '<stop offset=".38" stop-color="#000" stop-opacity="0"/>',
-        '<stop offset="1" stop-color="#000" stop-opacity=".86"/>',
+      '<radialGradient id="' + u + '-vig" cx=".5" cy=".46" r=".66">',
+        '<stop offset=".36" stop-color="#000" stop-opacity="0"/>',
+        '<stop offset="1" stop-color="#000" stop-opacity=".88"/>',
       '</radialGradient>',
+      '<filter id="__smoke__" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="24"/></filter>',
       '</defs>',
+
       '<rect width="1920" height="1080" fill="url(#' + u + '-sky)"/>',
       /* 月亮 */
-      '<circle cx="1420" cy="240" r="240" fill="url(#' + u + '-moon)"/>',
-      '<circle cx="1420" cy="240" r="62" fill="#e8f8ff" opacity=".75"/>',
-      '<circle cx="1400" cy="226" r="14" fill="#c0e4f0" opacity=".5"/>',
-      '<circle cx="1436" cy="256" r="9" fill="#c0e4f0" opacity=".45"/>',
+      '<circle cx="1440" cy="226" r="230" fill="url(#' + u + '-moon)"/>',
+      '<circle cx="1440" cy="226" r="58" fill="#eafaff" opacity=".8"/>',
+      '<circle cx="1422" cy="212" r="13" fill="#c4e4f0" opacity=".4"/>',
+      '<circle cx="1456" cy="242" r="8" fill="#c4e4f0" opacity=".35"/>',
+      '<circle cx="1436" cy="250" r="5" fill="#c4e4f0" opacity=".3"/>',
       /* 星 */
-      '<g fill="#dff2ff" opacity=".7">' +
-        '<circle cx="240" cy="120" r="1.6"/><circle cx="420" cy="200" r="1.2"/>' +
-        '<circle cx="620" cy="100" r="1.4"/><circle cx="860" cy="180" r="1.1"/>' +
-        '<circle cx="1080" cy="90" r="1.5"/><circle cx="1680" cy="150" r="1.3"/>' +
-        '<circle cx="1820" cy="280" r="1.1"/><circle cx="300" cy="320" r="1"/></g>',
+      '<g fill="#e0f4ff" opacity=".65">',
+        '<circle cx="220" cy="112" r="1.6"/><circle cx="408" cy="190" r="1.2"/>',
+        '<circle cx="612" cy="94" r="1.4"/><circle cx="848" cy="172" r="1.1"/>',
+        '<circle cx="1064" cy="84" r="1.5"/><circle cx="1690" cy="142" r="1.3"/>',
+        '<circle cx="1826" cy="272" r="1.1"/><circle cx="296" cy="312" r="1"/>',
+      '</g>',
       /* 薄云 */
-      '<g opacity=".12"><ellipse cx="700" cy="300" rx="480" ry="8" fill="#a8d8ec"/>' +
-        '<ellipse cx="1500" cy="400" rx="520" ry="9" fill="#a8d8ec"/></g>',
-
-      /* 远山 */
-      '<path d="M0 640 L200 520 L380 610 L560 500 L780 640 L0 660 Z" fill="url(#' + u + '-mtn)"/>',
-      '<path d="M1080 660 L1280 530 L1480 620 L1680 520 L1920 660 L1920 700 L1080 700 Z" fill="url(#' + u + '-mtn)"/>',
-
-      /* 营寨栅栏 */
-      '<g stroke="#0a141c" stroke-width="9" opacity=".95">',
-        '<path d="M0 760 L0 640"/><path d="M60 760 L60 640"/><path d="M120 760 L120 640"/>' +
-        '<path d="M180 760 L180 640"/><path d="M240 760 L240 640"/><path d="M300 760 L300 640"/>',
-        '<path d="M1620 760 L1620 640"/><path d="M1680 760 L1680 640"/><path d="M1740 760 L1740 640"/>' +
-        '<path d="M1800 760 L1800 640"/><path d="M1860 760 L1860 640"/><path d="M1920 760 L1920 640"/>',
-      '</g>',
-      '<g stroke="#14222e" stroke-width="7">' +
-        '<path d="M-10 690 L320 680"/><path d="M-10 730 L320 720"/>' +
-        '<path d="M1600 690 L1930 680"/><path d="M1600 730 L1930 720"/></g>',
-
-      /* 中景营帐（更矮、更亮、带受光面） */
-      '<g>',
-        /* 帐 A */
-        '<path d="M400 760 L500 640 L600 760 Z" fill="#1e3a48"/>',
-        '<path d="M500 640 L600 760 L500 760 Z" fill="#142a36"/>',
-        '<path d="M500 640 L500 760" stroke="#3a6a80" stroke-width="1.6" opacity=".5"/>',
-        '<path d="M455 760 L500 690 L545 760 Z" fill="#0a1820"/>',
-        '<path d="M455 760 L500 690" stroke="#ffb45a" stroke-width="1.4" opacity=".4"/>',
-        /* 帐 B */
-        '<path d="M660 760 L760 646 L860 760 Z" fill="#1e3a48"/>',
-        '<path d="M760 646 L860 760 L760 760 Z" fill="#142a36"/>',
-        '<path d="M760 646 L760 760" stroke="#3a6a80" stroke-width="1.6" opacity=".5"/>',
-        '<path d="M715 760 L760 696 L805 760 Z" fill="#0a1820"/>',
-        /* 帐 C */
-        '<path d="M1040 760 L1140 640 L1240 760 Z" fill="#1e3a48"/>',
-        '<path d="M1140 640 L1240 760 L1140 760 Z" fill="#142a36"/>',
-        '<path d="M1140 640 L1140 760" stroke="#3a6a80" stroke-width="1.6" opacity=".5"/>',
-        '<path d="M1095 760 L1140 690 L1185 760 Z" fill="#0a1820"/>',
-        /* 帐 D */
-        '<path d="M1300 760 L1400 656 L1500 760 Z" fill="#1e3a48"/>',
-        '<path d="M1400 656 L1500 760 L1400 760 Z" fill="#142a36"/>',
-        '<path d="M1400 656 L1400 760" stroke="#3a6a80" stroke-width="1.6" opacity=".5"/>',
-        '<path d="M1355 760 L1400 700 L1445 760 Z" fill="#0a1820"/>',
-      '</g>',
-      /* 帐顶尖旗 */
-      '<g stroke="#1a2c38" stroke-width="2">' +
-        '<path d="M500 640 L500 610"/><path d="M760 646 L760 616"/>' +
-        '<path d="M1140 640 L1140 610"/><path d="M1400 656 L1400 626"/></g>',
-      '<g fill="#a81f2e" opacity=".85">' +
-        '<path d="M500 612 L520 620 L500 628 Z"/><path d="M1140 612 L1160 620 L1140 628 Z"/></g>',
-      /* 帐篷灯火 */
-      '<g fill="#ffb45a" opacity=".9">' +
-        '<ellipse cx="500" cy="716" rx="9" ry="13"/><ellipse cx="760" cy="722" rx="8" ry="12"/>' +
-        '<ellipse cx="1140" cy="716" rx="9" ry="13"/><ellipse cx="1400" cy="726" rx="8" ry="12"/></g>',
-      '<g fill="#ffe8c0" opacity=".7">' +
-        '<ellipse cx="500" cy="720" rx="4" ry="7"/><ellipse cx="1140" cy="720" rx="4" ry="7"/></g>',
-
-      /* 望楼 */
-      '<g>',
-        '<path d="M700 620 L700 400 L740 400 L740 620 Z" fill="#0a1620"/>',
-        '<path d="M680 400 L760 400 L740 380 L700 380 Z" fill="#16262f"/>',
-        '<path d="M690 460 L750 460 L750 470 L690 470 Z" fill="#0e1c24"/>',
-        '<path d="M700 380 L700 340" stroke="#0a1620" stroke-width="3"/>',
-        '<path d="M700 344 L740 356 L700 368 Z" fill="#a81f2e"/>',
+      '<g opacity=".1">',
+        '<ellipse cx="700" cy="290" rx="470" ry="8" fill="#b8dcec"/>',
+        '<ellipse cx="1520" cy="392" rx="500" ry="9" fill="#b8dcec"/>',
       '</g>',
 
-      /* 地面 */
-      '<path d="M0 760 L1920 760 L1920 1080 L0 1080 Z" fill="url(#' + u + '-grd)"/>',
-      '<path d="M0 760 L1920 760" stroke="#3fa8c8" stroke-width="1.4" opacity=".28"/>',
-      groundGrid(u, 760, '#3fe4ff', .12),
+      /* ---- 远山 ---- */
+      ridge([[0, 656], [200, 542], [372, 618], [548, 524], [742, 648], [930, 570], [1120, 650],
+        [1300, 560], [1500, 646], [1690, 552], [1920, 656]], 720, 'url(#' + u + '-mtn)', .95),
+      ridgeEdge([[0, 656], [200, 542], [372, 618], [548, 524], [742, 648], [930, 570], [1120, 650],
+        [1300, 560], [1500, 646], [1690, 552], [1920, 656]], '#6fb8d8', 1.5, .3),
+      ridge([[0, 706], [240, 660], [470, 700], [700, 656], [940, 706], [1180, 664],
+        [1420, 706], [1660, 660], [1920, 700]], 760, '#040a10', .9),
 
-      /* 地面士兵 */
-      soldier(340, 760, .95, '#050a10'),
-      soldier(1080, 760, .9, '#050a10'),
-      soldier(1540, 760, .95, '#050a10', true),
+      /* ---- 中景营帐：分三层纵深，不是一条平线 ---- */
+      /* 远排（小、暗） */
+      tent(300, 726, 58, 64, false, .45),
+      tent(620, 726, 54, 60, true, .4),
+      tent(1000, 726, 58, 64, false, .45),
+      tent(1300, 726, 54, 60, true, .4),
+      tent(1580, 726, 56, 62, false, .45),
+      /* 中排 */
+      tent(470, 772, 92, 112, true, .85),
+      tent(760, 772, 84, 100, true, .8),
+      tent(1120, 772, 92, 110, true, .85),
+      tent(1420, 772, 80, 96, false, .7),
+      tent(1680, 772, 72, 86, true, .6),
+      /* 近排（大，压住地面） */
+      tent(200, 848, 132, 168, true, 1),
+      tent(560, 848, 118, 148, false, .9),
+      tent(1760, 848, 120, 152, true, .85),
 
-      /* 火把 */
-      '<g>' +
-        '<path d="M240 800 L246 720 L254 720 L260 800 Z" fill="#0a0d11"/>' +
-        '<ellipse cx="250" cy="706" rx="16" ry="24" fill="#ff8a3a" opacity=".85"/>' +
-        '<ellipse cx="250" cy="710" rx="8" ry="14" fill="#ffd9a0"/>' +
-        '<path d="M1660 800 L1666 720 L1674 720 L1680 800 Z" fill="#0a0d11"/>' +
-        '<ellipse cx="1670" cy="706" rx="16" ry="24" fill="#ff8a3a" opacity=".85"/>' +
-        '<ellipse cx="1670" cy="710" rx="8" ry="14" fill="#ffd9a0"/>' +
+      /* ---- 望楼 ---- */
+      '<path d="M690 640 L700 400 L716 400 L726 640 Z" fill="#08141c"/>',
+      '<path d="M694 640 L702 400 L706 400 L712 640 Z" fill="#12242e" opacity=".6"/>',
+      /* 楼台 */
+      '<path d="M662 400 L754 400 L744 376 L672 376 Z" fill="#16262f"/>',
+      '<path d="M672 376 L744 376 L738 362 L678 362 Z" fill="#1e3038"/>',
+      '<path d="M662 400 L754 400" stroke="#4a7a90" stroke-width="1.6" opacity=".45"/>',
+      /* 栏 */
+      '<g stroke="#0a1820" stroke-width="2">',
+        '<path d="M666 388 L750 388"/><path d="M670 378 L746 378"/>',
+      '</g>',
+      /* 旗 */
+      '<path d="M708 362 L708 322" stroke="#0a1820" stroke-width="3"/>',
+      '<path d="M708 326 L740 336 L708 348 Z" fill="#a81f2e"/>',
+
+      /* ---- 栅栏 ---- */
+      '<g stroke="#08141c" stroke-width="9" opacity=".95">',
+        '<path d="M0 764 L0 646"/><path d="M58 764 L58 646"/><path d="M116 764 L116 646"/>',
+        '<path d="M174 764 L174 646"/><path d="M232 764 L232 646"/><path d="M290 764 L290 646"/>',
+        '<path d="M1630 764 L1630 646"/><path d="M1688 764 L1688 646"/><path d="M1746 764 L1746 646"/>',
+        '<path d="M1804 764 L1804 646"/><path d="M1862 764 L1862 646"/><path d="M1920 764 L1920 646"/>',
+      '</g>',
+      '<g stroke="#142430" stroke-width="7">',
+        '<path d="M-10 692 L312 682"/><path d="M-10 734 L312 724"/>',
+        '<path d="M1612 692 L1930 682"/><path d="M1612 734 L1930 724"/>',
       '</g>',
 
-      /* 碎石 */
-      '<g fill="#060c12" opacity=".85">' +
-        '<ellipse cx="600" cy="880" rx="54" ry="10"/><ellipse cx="1100" cy="940" rx="70" ry="12"/>' +
-        '<ellipse cx="1560" cy="860" rx="48" ry="9"/><ellipse cx="300" cy="1000" rx="64" ry="11"/></g>',
+      /* ---- 地面 ---- */
+      '<path d="M0 764 L1920 764 L1920 1080 L0 1080 Z" fill="url(#' + u + '-grd)"/>',
+      '<path d="M0 764 L1920 764" stroke="#3fa8c8" stroke-width="1.5" opacity=".26"/>',
+      groundGrid(764, 1080, 960, '#3fe4ff', .085),
+      groundTexture(764, 1080, '#2a4a5c', 60),
+      /* 月光在地面的光带 */
+      '<path d="M1260 764 L1920 1080 L980 1080 L1140 764 Z" fill="#8dd8f0" opacity=".045"/>',
+
+      /* ---- 地面士兵 ---- */
+      soldier(348, 766, .95, '#04080c'),
+      soldier(1086, 766, .9, '#04080c'),
+      soldier(1532, 766, .95, '#04080c'),
+
+      /* ---- 前景：贴边的营帐与旗杆，把画面下缘压住 ---- */
+      /* 左下大帐（只露一角） */
+      '<path d="M-40 1080 L60 880 L300 880 L400 1080 Z" fill="#040a0e"/>',
+      '<path d="M60 880 L300 880" stroke="#0d1e28" stroke-width="6"/>',
+      '<path d="M170 880 L170 828" stroke="#040a0e" stroke-width="5"/>',
+      '<path d="M170 830 L204 844 L170 858 Z" fill="#8f1a26" opacity=".8"/>',
+      '<path d="M-40 1080 L60 880" stroke="#4a8ea8" stroke-width="2" opacity=".16" fill="none"/>',
+      /* 右下大帐（只露一角） */
+      '<path d="M1540 1080 L1640 890 L1900 890 L1990 1080 Z" fill="#040a0e"/>',
+      '<path d="M1640 890 L1900 890" stroke="#0d1e28" stroke-width="6"/>',
+      '<path d="M1770 890 L1770 838" stroke="#040a0e" stroke-width="5"/>',
+      '<path d="M1770 840 L1804 854 L1770 868 Z" fill="#8f1a26" opacity=".8"/>',
+      '<path d="M1990 1080 L1900 890" stroke="#4a8ea8" stroke-width="2" opacity=".14" fill="none"/>',
+      /* 前景火把（挂在帐边） */
+      '<path d="M470 1080 L486 962 L502 962 L518 1080 Z" fill="#050a0e"/>',
+      '<path d="M494 966 L494 938" stroke="#3a2a18" stroke-width="7"/>',
+      flameStack(494, 938, 44, 74, '#ff6a22', '#ffb45a', '#ffe8c0'),
+      '<ellipse cx="494" cy="948" rx="54" ry="58" fill="#ff8a3a" opacity=".07"/>',
+      '<path d="M1430 1080 L1414 962 L1398 962 L1382 1080 Z" fill="#050a0e"/>',
+      '<path d="M1406 966 L1406 938" stroke="#3a2a18" stroke-width="7"/>',
+      flameStack(1406, 938, 44, 74, '#ff6a22', '#ffb45a', '#ffe8c0'),
+      '<ellipse cx="1406" cy="948" rx="54" ry="58" fill="#ff8a3a" opacity=".07"/>',
+      /* 前景地面：踩踏出的土路 + 车辙 */
+      '<path d="M700 800 C660 900 640 990 620 1080 L1420 1080 C1390 990 1360 900 1330 800 Z" fill="#22404e" opacity=".18"/>',
+      '<g stroke="#0a1a24" stroke-width="5" opacity=".4" fill="none">',
+        '<path d="M760 812 C720 906 700 994 686 1080"/>',
+        '<path d="M1280 812 C1320 906 1340 994 1354 1080"/>',
+      '</g>',
+
+      /* ---- 碎石 ---- */
+      '<g fill="#050c12" opacity=".8">',
+        '<ellipse cx="600" cy="884" rx="56" ry="10"/><ellipse cx="1100" cy="944" rx="72" ry="12"/>',
+        '<ellipse cx="1560" cy="864" rx="50" ry="9"/><ellipse cx="300" cy="1004" rx="66" ry="11"/>',
+      '</g>',
 
       embers([
-        [300, 780, 1.6, .55], [900, 820, 1.4, .45], [1300, 800, 1.6, .5],
-        [1600, 900, 1.3, .4], [700, 960, 1.8, .5], [1200, 1000, 1.5, .45]
+        [300, 784, 1.6, .5], [900, 824, 1.4, .4], [1300, 804, 1.6, .45],
+        [1600, 904, 1.3, .35], [700, 964, 1.8, .45], [1200, 1004, 1.5, .4]
       ], '#ff9a4a'),
-      embers([[500, 700, 1.4, .5], [1450, 680, 1.2, .4], [1000, 760, 1.6, .45]], '#8df2ff'),
+      embers([[500, 704, 1.4, .45], [1450, 684, 1.2, .35], [1000, 764, 1.6, .4]], '#8df2ff'),
+      fogBand(700, 140, '#8dd8f0', .05),
       vignette(u)
-    ].join('');
+    ];
+    return out.join('');
   }
 
   /* ============================================================
@@ -538,111 +864,145 @@
      ============================================================ */
   function luoyang(uid) {
     var u = uid;
-    return [
+
+    /* 一座燃烧的楼阁：多层飞檐 + 窗 + 火焰 */
+    function pavilion(cx, baseY, halfW, floors, fire) {
+      var out = [];
+      var y = baseY;
+      for (var f = 0; f < floors; f++) {
+        var w = halfW * (1 - f * 0.14);
+        var h = 62 - f * 4;
+        /* 墙体 */
+        out.push('<path d="M' + n(cx - w) + ' ' + n(y) + ' L' + n(cx - w) + ' ' + n(y - h) +
+          ' L' + n(cx + w) + ' ' + n(y - h) + ' L' + n(cx + w) + ' ' + n(y) + ' Z" fill="#1c0a06"/>');
+        /* 左侧受火光面 */
+        out.push('<path d="M' + n(cx - w) + ' ' + n(y) + ' L' + n(cx - w) + ' ' + n(y - h) +
+          ' L' + n(cx - w * .55) + ' ' + n(y - h) + ' L' + n(cx - w * .55) + ' ' + n(y) + ' Z" fill="#ff7a2a" opacity=".14"/>');
+        /* 窗 */
+        var nWin = Math.max(2, Math.round(w / 30));
+        for (var i = 0; i < nWin; i++) {
+          var wx = cx - w * .74 + (w * 1.48) * (i / Math.max(1, nWin - 1));
+          out.push('<rect x="' + n(wx - 9) + '" y="' + n(y - h + 14) + '" width="18" height="30" fill="#ffb45a" opacity=".85"/>');
+          out.push('<rect x="' + n(wx - 9) + '" y="' + n(y - h + 14) + '" width="18" height="9" fill="#ffe8c0" opacity=".6"/>');
+        }
+        /* 檐 */
+        out.push(roof(cx, y - h - 34, w + 34, 34, {
+          body: '#2a0e08', edge: '#3c160c', tile: '#160705', ridgeCol: '#4a1c10', lift: 11
+        }));
+        y = y - h - 34;
+      }
+      /* 火焰：从每层檐口窜出 */
+      if (fire) {
+        out.push(flameStack(cx - halfW * .52, y + 40, halfW * .6, 150, '#ff5a1a', '#ff9a3a', '#ffd9a0'));
+        out.push(flameStack(cx + halfW * .46, y + 44, halfW * .52, 130, '#ff5a1a', '#ff9a3a', '#ffd9a0'));
+        out.push(flameStack(cx, y + 10, halfW * .78, 210, '#ff6a22', '#ffb45a', '#ffe8c0'));
+      }
+      return out.join('');
+    }
+
+    var out = [
       '<defs>',
       '<linearGradient id="' + u + '-sky" x1="0" y1="0" x2="0" y2="1">',
-        '<stop offset="0" stop-color="#1a0806"/><stop offset=".30" stop-color="#4a1a0c"/>',
-        '<stop offset=".58" stop-color="#9a4418"/>',
-        '<stop offset=".76" stop-color="#d07828"/><stop offset="1" stop-color="#2a0e06"/>',
+        '<stop offset="0" stop-color="#160604"/><stop offset=".24" stop-color="#3e1408"/>',
+        '<stop offset=".50" stop-color="#8a3812"/><stop offset=".70" stop-color="#c06820"/>',
+        '<stop offset=".86" stop-color="#7a2c0c"/><stop offset="1" stop-color="#1a0704"/>',
       '</linearGradient>',
       '<radialGradient id="' + u + '-fire" cx=".5" cy=".5" r=".5">',
-        '<stop offset="0" stop-color="#ffd08a" stop-opacity=".9"/>',
-        '<stop offset=".34" stop-color="#ff8a3a" stop-opacity=".45"/>',
+        '<stop offset="0" stop-color="#ffd08a" stop-opacity=".85"/>',
+        '<stop offset=".3" stop-color="#ff8a3a" stop-opacity=".42"/>',
         '<stop offset="1" stop-color="#c03010" stop-opacity="0"/>',
       '</radialGradient>',
       '<linearGradient id="' + u + '-grd" x1="0" y1="0" x2="0" y2="1">',
-        '<stop offset="0" stop-color="#2a1008"/><stop offset="1" stop-color="#080302"/>',
+        '<stop offset="0" stop-color="#2e1208"/><stop offset=".4" stop-color="#180804"/><stop offset="1" stop-color="#080302"/>',
       '</linearGradient>',
-      '<radialGradient id="' + u + '-vig" cx=".5" cy=".5" r=".62">',
-        '<stop offset=".36" stop-color="#000" stop-opacity="0"/>',
-        '<stop offset="1" stop-color="#000" stop-opacity=".84"/>',
+      '<radialGradient id="' + u + '-vig" cx=".5" cy=".5" r=".66">',
+        '<stop offset=".34" stop-color="#000" stop-opacity="0"/>',
+        '<stop offset="1" stop-color="#000" stop-opacity=".85"/>',
       '</radialGradient>',
+      smokeDefs(u, '#1a0806'),
+      smokeDefs(u + '2', '#3a1a0c'),
       '</defs>',
+
       '<rect width="1920" height="1080" fill="url(#' + u + '-sky)"/>',
-      '<defs><filter id="__smokeblur__" x="-40%" y="-40%" width="180%" height="180%">' +
-        '<feGaussianBlur stdDeviation="26"/></filter></defs>',
-      '<circle cx="960" cy="600" r="620" fill="url(#' + u + '-fire)"/>',
+      '<circle cx="960" cy="620" r="640" fill="url(#' + u + '-fire)"/>',
 
       /* 烟柱 */
-      smoke(340, 660, 260, 420, '#1a0a08', .42),
-      smoke(980, 660, 320, 520, '#1a0a08', .48),
-      smoke(1520, 660, 260, 440, '#1a0a08', .42),
-      smoke(700, 620, 180, 320, '#2a1008', .30),
-      smoke(1260, 620, 200, 340, '#2a1008', .30),
+      smoke(300, 690, 340, 520, u + '-smoke', .85),
+      smoke(940, 690, 420, 640, u + '-smoke', .9),
+      smoke(1560, 690, 330, 540, u + '-smoke', .85),
+      smoke(640, 650, 240, 400, u + '-smoke2', .6),
+      smoke(1240, 650, 260, 420, u + '-smoke2', .6),
 
       /* 远处城墙剪影 */
-      '<path d="M0 660 L1920 660 L1920 700 L0 700 Z" fill="#180806" opacity=".9"/>',
-      '<g fill="#180806" opacity=".9">',
-        '<path d="M120 660 L120 610 L160 610 L160 660 Z"/>',
-        '<path d="M280 660 L280 600 L330 600 L330 660 Z"/>',
-        '<path d="M1580 660 L1580 606 L1626 606 L1626 660 Z"/>',
-        '<path d="M1740 660 L1740 616 L1780 616 L1780 660 Z"/>',
-      '</g>',
+      '<path d="M0 690 L1920 690 L1920 726 L0 726 Z" fill="#160705" opacity=".92"/>',
+      merlons(80, 1900, 690, 22, 44, 28, '#1c0906'),
 
-      /* 燃烧的楼阁（主体） */
-      '<g>',
-        '<path d="M700 700 L700 560 L980 560 L980 700 Z" fill="#1e0a06"/>',
-        '<path d="M676 560 L1004 560 L960 516 L720 516 Z" fill="#2a0e08"/>',
-        '<path d="M712 516 L968 516 L924 476 L756 476 Z" fill="#321208"/>',
-        '<path d="M676 560 C650 552 628 538 614 518 C642 528 660 542 676 554 Z" fill="#2a0e08"/>',
-        '<path d="M1004 560 C1030 552 1052 538 1066 518 C1038 528 1020 542 1004 554 Z" fill="#2a0e08"/>',
-        '<g fill="#ffb45a" opacity=".9"><rect x="740" y="590" width="26" height="36"/>' +
-          '<rect x="800" y="590" width="26" height="36"/><rect x="860" y="590" width="26" height="36"/>' +
-          '<rect x="920" y="590" width="26" height="36"/></g>',
-        '<g stroke="#0a0302" stroke-width="2.5" fill="none">' +
-          '<rect x="740" y="590" width="26" height="36"/><rect x="800" y="590" width="26" height="36"/>' +
-          '<rect x="860" y="590" width="26" height="36"/><rect x="920" y="590" width="26" height="36"/></g>',
-      '</g>',
-      /* 楼阁火焰 */
-      flameStack(716, 566, 210, 210, '#ff5a1a', '#ff9a3a', '#ffd9a0'),
-      flameStack(846, 520, 250, 250, '#ff6a22', '#ffb45a', '#ffe8c0'),
-      flameStack(962, 566, 200, 200, '#ff5a1a', '#ff9a3a', '#ffd9a0'),
+      /* ---- 主楼 ---- */
+      pavilion(880, 700, 140, 2, true),
+      /* ---- 侧楼 ---- */
+      pavilion(1480, 700, 88, 2, true),
+      pavilion(300, 700, 70, 1, true),
 
-      /* 侧翼燃烧塔 */
-      '<g>',
-        '<path d="M1400 700 L1400 600 L1560 600 L1560 700 Z" fill="#1e0a06"/>',
-        '<path d="M1382 600 L1578 600 L1544 566 L1416 566 Z" fill="#2a0e08"/>',
-        '<path d="M1416 566 L1544 566 L1512 538 L1448 538 Z" fill="#321208"/>',
-        '<g fill="#ffb45a" opacity=".85"><rect x="1440" y="626" width="22" height="30"/>' +
-          '<rect x="1500" y="626" width="22" height="30"/></g>',
-      '</g>',
-      flameStack(1408, 600, 90, 150, '#ff5a1a', '#ff9a3a', '#ffd9a0'),
-      flameStack(1552, 600, 90, 150, '#ff5a1a', '#ff9a3a', '#ffd9a0'),
-      flameStack(1480, 538, 80, 130, '#ff8a3a', '#ffc070', '#fff2c0'),
-
-      /* 地面 */
+      /* ---- 地面 ---- */
       '<path d="M0 700 L1920 700 L1920 1080 L0 1080 Z" fill="url(#' + u + '-grd)"/>',
-      '<path d="M0 700 L1920 700" stroke="#ff8a3a" stroke-width="1.6" opacity=".30"/>',
-      groundGrid(u, 700, '#ffb45a', .10),
+      '<path d="M0 700 L1920 700" stroke="#ff8a3a" stroke-width="1.8" opacity=".3"/>',
+      groundGrid(700, 1080, 960, '#ffb45a', .07),
+      groundTexture(700, 1080, '#8a3a12', 70),
+      /* 地面火光反射 */
+      '<ellipse cx="880" cy="860" rx="420" ry="90" fill="#ff8a3a" opacity=".08"/>',
+      '<ellipse cx="1480" cy="880" rx="260" ry="60" fill="#ff8a3a" opacity=".06"/>',
 
-      /* 地面火焰 */
-      '<g>',
-        flameStack(250, 800, 100, 150, '#ff5a1a', '#ff9a3a', '#ffd9a0'),
-        flameStack(1670, 820, 100, 150, '#ff5a1a', '#ff9a3a', '#ffd9a0'),
-        flameStack(500, 880, 70, 110, '#ff6a22', '#ffb45a', '#ffe8c0'),
-        flameStack(1450, 900, 70, 110, '#ff6a22', '#ffb45a', '#ffe8c0'),
-        flameStack(120, 940, 60, 90, '#ff5a1a', '#ff9a3a', '#ffd9a0'),
-        flameStack(1820, 960, 60, 90, '#ff5a1a', '#ff9a3a', '#ffd9a0'),
+      /* ---- 地面火焰 ---- */
+      flameStack(230, 812, 108, 168, '#ff5a1a', '#ff9a3a', '#ffd9a0'),
+      flameStack(1680, 832, 108, 168, '#ff5a1a', '#ff9a3a', '#ffd9a0'),
+      flameStack(520, 892, 76, 120, '#ff6a22', '#ffb45a', '#ffe8c0'),
+      flameStack(1430, 908, 76, 120, '#ff6a22', '#ffb45a', '#ffe8c0'),
+      flameStack(120, 950, 66, 100, '#ff5a1a', '#ff9a3a', '#ffd9a0'),
+      flameStack(1830, 968, 66, 100, '#ff5a1a', '#ff9a3a', '#ffd9a0'),
+      /* 地面火光在焦土上的反照 */
+      '<ellipse cx="230" cy="860" rx="150" ry="34" fill="#ff8a3a" opacity=".1"/>',
+      '<ellipse cx="1680" cy="880" rx="150" ry="34" fill="#ff8a3a" opacity=".1"/>',
+
+      /* ---- 前景：倒塌的梁柱与残墙（压住画面下缘，制造纵深） ---- */
+      /* 左下：烧塌的巨梁（粗，斜插，占满左下角） */
+      '<path d="M-60 1080 L420 760 L470 830 L-20 1080 Z" fill="#050201"/>',
+      '<path d="M-60 1080 L420 760" stroke="#ff8a3a" stroke-width="3" opacity=".3"/>',
+      '<path d="M60 1080 L330 916 L352 954 L90 1080 Z" fill="#050201"/>',
+      /* 左下：残墙 + 断裂的斗拱 */
+      '<path d="M-20 1080 L-20 884 L170 884 L170 928 L246 928 L246 1080 Z" fill="#080302"/>',
+      '<path d="M-20 884 L170 884" stroke="#ff9a3a" stroke-width="2.6" opacity=".28"/>',
+      '<path d="M170 928 L246 928" stroke="#ff9a3a" stroke-width="2.2" opacity=".22"/>',
+      '<path d="M170 884 L170 928" stroke="#ff9a3a" stroke-width="1.8" opacity=".18"/>',
+      /* 右下：倒塌的檐角（大块剪影） */
+      '<path d="M1470 1080 L1540 906 L1920 906 L1920 1080 Z" fill="#060201"/>',
+      '<path d="M1500 906 L1960 852 L1920 906 L1540 906 Z" fill="#060201"/>',
+      '<path d="M1500 906 L1960 852" stroke="#ff9a3a" stroke-width="3" opacity=".32"/>',
+      '<path d="M1540 906 L1920 906" stroke="#ff8a3a" stroke-width="2" opacity=".2"/>',
+      /* 右下：焦黑的柱子 */
+      '<path d="M1690 1080 L1706 884 L1742 884 L1758 1080 Z" fill="#040101"/>',
+      '<path d="M1706 884 L1742 884" stroke="#ff8a3a" stroke-width="2.2" opacity=".24"/>',
+
+      /* ---- 焦土 ---- */
+      '<g fill="#180804" opacity=".85">',
+        '<ellipse cx="600" cy="884" rx="60" ry="11"/><ellipse cx="1200" cy="944" rx="74" ry="13"/>',
+        '<ellipse cx="1600" cy="864" rx="52" ry="10"/>',
       '</g>',
 
-      /* 地面余烬 */
-      '<g fill="#2a0e06" opacity=".8">' +
-        '<ellipse cx="600" cy="880" rx="58" ry="11"/><ellipse cx="1200" cy="940" rx="72" ry="13"/>' +
-        '<ellipse cx="1600" cy="860" rx="50" ry="10"/></g>',
-
-      /* 飘散火星（大量） */
+      /* ---- 飘散火星 ---- */
       embers([
-        [320, 620, 2.4, .85], [480, 540, 2, .7], [700, 460, 2.6, .8], [860, 400, 2, .65],
-        [1020, 480, 2.4, .8], [1180, 380, 1.8, .6], [1340, 520, 2.2, .75], [1500, 440, 2, .7],
-        [1640, 560, 2.4, .8], [1800, 480, 1.8, .6], [400, 760, 1.8, .55], [900, 820, 2, .6],
-        [1300, 780, 1.8, .55], [1700, 860, 2, .6], [560, 900, 1.6, .5], [1120, 1000, 1.8, .5]
+        [320, 620, 2.4, .8], [480, 540, 2, .65], [700, 460, 2.6, .75], [860, 400, 2, .6],
+        [1020, 480, 2.4, .75], [1180, 380, 1.8, .55], [1340, 520, 2.2, .7], [1500, 440, 2, .65],
+        [1640, 560, 2.4, .75], [1800, 480, 1.8, .55], [400, 760, 1.8, .5], [900, 820, 2, .55],
+        [1300, 780, 1.8, .5], [1700, 860, 2, .55], [560, 900, 1.6, .45], [1120, 1000, 1.8, .45]
       ], '#ffb45a'),
       embers([
-        [380, 660, 1.4, .5], [780, 500, 1.2, .4], [1260, 600, 1.4, .45],
-        [1560, 700, 1.2, .4], [980, 900, 1.4, .45]
+        [380, 660, 1.4, .45], [780, 500, 1.2, .35], [1260, 600, 1.4, .4],
+        [1560, 700, 1.2, .35], [980, 900, 1.4, .4]
       ], '#ffe3a0'),
+      fogBand(620, 200, '#ff8a3a', .05),
       vignette(u)
-    ].join('');
+    ];
+    return out.join('');
   }
 
   var SCENES = { hulao: hulao, altar: altar, guandu: guandu, luoyang: luoyang };

@@ -6,6 +6,7 @@ const NETWORK_LOBBY_SCENE := preload("res://game/scenes/network/network_lobby.ts
 @onready var single_player_button: Button = $CenterContainer/MenuBox/SinglePlayerButton
 @onready var address_input: LineEdit = $CenterContainer/MenuBox/AddressInput
 @onready var join_button: Button = $CenterContainer/MenuBox/JoinButton
+@onready var codex_button: Button = $CenterContainer/MenuBox/CodexButton
 @onready var status_label: Label = $CenterContainer/MenuBox/StatusLabel
 
 var last_address: String = "127.0.0.1"
@@ -14,9 +15,13 @@ func _ready() -> void:
     host_button.pressed.connect(_on_host_pressed)
     single_player_button.pressed.connect(_on_single_player_pressed)
     join_button.pressed.connect(_on_join_pressed)
+    codex_button.pressed.connect(_on_codex_pressed)
     NetworkManager.connection_failed.connect(_on_connection_failed)
     NetworkManager.connected.connect(_on_connected)
     NetworkManager.disconnected_from_host.connect(_on_disconnected_from_host)
+    NetworkManager.reconnecting.connect(_on_reconnecting)
+    NetworkManager.reconnect_succeeded.connect(_on_reconnect_succeeded)
+    NetworkManager.reconnect_failed.connect(_on_reconnect_failed)
 
 func _on_host_pressed() -> void:
     var result := NetworkManager.host_game()
@@ -40,13 +45,29 @@ func _on_join_pressed() -> void:
         status_label.text = "正在连接 %s ..." % address
 
 func _on_connection_failed() -> void:
+    if NetworkManager.is_reconnecting:
+        return
     status_label.text = "连接失败或已断开"
 
 func _on_disconnected_from_host() -> void:
     if get_tree().current_scene == null:
         return
     get_tree().change_scene_to_file(scene_file_path)
-    status_label.text = "与主机断开，可重新加入 %s" % last_address
+    status_label.text = "与主机断开，正在尝试自动重连 %s …" % last_address
+
+func _on_reconnecting(attempt: int, max_attempts: int) -> void:
+    if get_tree().current_scene != self:
+        get_tree().change_scene_to_file(scene_file_path)
+    status_label.text = "正在重连 %s（%d/%d）…" % [last_address, attempt, max_attempts]
+
+func _on_reconnect_failed() -> void:
+    status_label.text = "自动重连失败，可手动重新加入 %s" % last_address
+
+func _on_reconnect_succeeded() -> void:
+    status_label.text = "已重新连接 %s" % last_address
 
 func _on_connected() -> void:
     get_tree().change_scene_to_packed(NETWORK_LOBBY_SCENE)
+
+func _on_codex_pressed() -> void:
+    get_tree().change_scene_to_file("res://game/scenes/menus/codex_screen.tscn")

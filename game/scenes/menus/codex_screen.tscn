@@ -1,0 +1,105 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/scripts/menus/codex_screen.gd" id="1_codex"]
+
+[node name="CodexScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("1_codex")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.929412, 0.894118, 0.815686, 1)
+
+[node name="Title" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 36.0
+offset_bottom = 100.0
+theme_override_font_sizes/font_size = 42
+text = "图鉴"
+horizontal_alignment = 1
+
+[node name="SummaryLabel" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 104.0
+offset_bottom = 140.0
+horizontal_alignment = 1
+
+[node name="Scroll" type="ScrollContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 80.0
+offset_top = 150.0
+offset_right = -80.0
+offset_bottom = -110.0
+
+[node name="Content" type="HBoxContainer" parent="Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 40
+
+[node name="ItemsColumn" type="VBoxContainer" parent="Scroll/Content"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="ItemsTitle" type="Label" parent="Scroll/Content/ItemsColumn"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "道具"
+
+[node name="ItemsBox" type="VBoxContainer" parent="Scroll/Content/ItemsColumn"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="EnemiesColumn" type="VBoxContainer" parent="Scroll/Content"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="EnemiesTitle" type="Label" parent="Scroll/Content/EnemiesColumn"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "敌将"
+
+[node name="EnemiesBox" type="VBoxContainer" parent="Scroll/Content/EnemiesColumn"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="ChallengesColumn" type="VBoxContainer" parent="Scroll/Content"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="ChallengesTitle" type="Label" parent="Scroll/Content/ChallengesColumn"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "挑战"
+
+[node name="ChallengesBox" type="VBoxContainer" parent="Scroll/Content/ChallengesColumn"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="BackButton" type="Button" parent="."]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -120.0
+offset_top = -84.0
+offset_right = 120.0
+offset_bottom = -36.0
+text = "返回主菜单"

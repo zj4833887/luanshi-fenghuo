@@ -8,6 +8,7 @@ func _ready() -> void:
     attack_range = 60.0
     coin_count = 10
     current_health = maximum_health
+    super._ready()
 
 func _physics_process(delta: float) -> void:
     if not BattleAuthority.is_authority:

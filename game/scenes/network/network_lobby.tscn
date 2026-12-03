@@ -40,6 +40,9 @@ horizontal_alignment = 1
 text = "在线玩家 (1/4)"
 horizontal_alignment = 1
 
+[node name="SeedInput" type="LineEdit" parent="UILayer/LobbyBox"]
+placeholder_text = "随机种子（房主可编辑）"
+
 [node name="StartButton" type="Button" parent="UILayer/LobbyBox"]
 text = "开始战斗"
 

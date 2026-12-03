@@ -15,14 +15,18 @@ var attack_timer: float = 0.0
 var target: Node2D
 var gravity: float = ProjectSettings.get_setting("physics/2d/default_gravity")
 var network_enemy_id: int = 0
+var _last_hit_attacker: Node = null
 
 const DEATH_EFFECT_SCENE := preload("res://game/scenes/vfx/death_effect.tscn")
 const COIN_SCENE := preload("res://game/scenes/objects/coin.tscn")
 
 @onready var sprite: Sprite2D = $Sprite2D
+@onready var visual: Polygon2D = get_node_or_null("Visual")
 
 func _ready() -> void:
     current_health = maximum_health
+    if Progression != null:
+        Progression.discover_enemy(str(get_meta("enemy_id", scene_file_path.get_file().get_basename())))
 
 func _draw() -> void:
     if current_health <= 0 or current_health >= maximum_health:
@@ -55,6 +59,9 @@ func _physics_process(delta: float) -> void:
     _sync_network_position()
 
 func take_damage(amount: int, source_position: Vector2 = global_position) -> void:
+    var attacker := BattleAuthority.find_local_player()
+    if attacker != null:
+        _last_hit_attacker = attacker
     BattleAuthority.request_enemy_damage(self, amount, source_position)
 
 func receive_authority_damage(amount: int, source_position: Vector2) -> void:
@@ -74,8 +81,19 @@ func receive_authority_damage(amount: int, source_position: Vector2) -> void:
             if NetworkManager.is_network_active():
                 _sync_death_to_clients()
             _spawn_death_rewards(global_position)
+            var kill_event := {
+                "target": self,
+                "target_id": int(get_instance_id()),
+                "position": global_position,
+                "coin_count": coin_count
+            }
+            _emit_kill_event.call_deferred(kill_event)
             died.emit()
             queue_free()
+
+func _emit_kill_event(event_payload: Dictionary) -> void:
+    if CombatEventBus != null:
+        CombatEventBus.emit_event("kill", _last_hit_attacker, event_payload)
 
 func apply_remote_health(current: int, maximum: int) -> void:
     maximum_health = maximum
@@ -126,6 +144,29 @@ func apply_difficulty_tier(tier: int) -> void:
     current_health = maximum_health
     attack_damage = int(attack_damage * damage_scale)
     coin_count = 1 + int(tier / 3.0)
+
+func apply_cycle_scale(cycle: int) -> void:
+    if cycle <= 0:
+        return
+    var health_scale := 1.0 + 0.30 * float(cycle)
+    var damage_scale := 1.0 + 0.18 * float(cycle)
+    maximum_health = int(maximum_health * health_scale)
+    current_health = maximum_health
+    attack_damage = int(attack_damage * damage_scale)
+    coin_count += cycle
+
+func refresh_affix_visual() -> void:
+    if visual == null:
+        return
+    match str(get_meta("affix_id", "")):
+        "shielded":
+            visual.color = Color(0.55, 0.62, 0.72)
+        "frenzied":
+            visual.color = Color(0.62, 0.18, 0.18)
+        "summoner":
+            visual.color = Color(0.38, 0.24, 0.52)
+        "fire_arrows":
+            visual.color = Color(0.66, 0.36, 0.14)
 
 @rpc("authority", "call_remote", "reliable")
 func sync_network_state(position_value: Vector2, max_health: int, damage: int, coins: int) -> void:

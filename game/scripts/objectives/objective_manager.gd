@@ -163,3 +163,44 @@ func _sync_capture_progress(progress_value: float) -> void:
         return
     _capture_progress = progress_value
     _set_progress_text("夺旗 %.0f%%（占领区域）" % (_capture_progress / capture_duration * 100.0))
+
+func sync_full_state_to_peer(peer_id: int) -> void:
+    if not BattleAuthority.is_authority or not NetworkManager.is_network_active():
+        return
+    if peer_id == multiplayer.get_unique_id():
+        return
+    _sync_objective_state.rpc_id(
+        peer_id,
+        objective_type,
+        _elapsed,
+        _capture_progress,
+        defend_gate_health,
+        defend_gate_max_health,
+        _completed,
+        _failed,
+        _progress_text
+    )
+
+@rpc("authority", "call_remote", "reliable")
+func _sync_objective_state(
+    type_value: int,
+    elapsed_value: float,
+    capture_value: float,
+    gate_health: int,
+    gate_max_health: int,
+    completed: bool,
+    failed: bool,
+    text: String
+) -> void:
+    if BattleAuthority.is_authority:
+        return
+    objective_type = type_value as ObjectiveType
+    _elapsed = elapsed_value
+    _capture_progress = capture_value
+    defend_gate_health = gate_health
+    defend_gate_max_health = gate_max_health
+    _completed = completed
+    _failed = failed
+    if text != "":
+        _progress_text = text
+        objective_progress.emit(text)

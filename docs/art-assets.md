@@ -4,6 +4,35 @@
 > 使用原则：M1–M3 用占位与低成本素材验证玩法；确认好玩后再投入正式美术。  
 > 配套数据：`data/art-assets.csv` 按优先级与任务状态跟踪素材。
 
+## 0. 素材归档与同步
+
+正式素材统一存放在 `D:\deepseek\game`，不要直接散落在仓库根目录。仓库内只保留可运行副本：
+
+```text
+D:\deepseek\game\art\characters      -> game/assets/characters
+D:\deepseek\game\art\enemies         -> game/assets/enemies
+D:\deepseek\game\art\bosses          -> game/assets/bosses
+D:\deepseek\game\art\items           -> game/assets/items
+D:\deepseek\game\art\environments    -> game/assets/environments
+D:\deepseek\game\art\ui              -> game/assets/ui
+D:\deepseek\game\art\vfx             -> game/assets/vfx
+D:\deepseek\game\audio\sfx           -> game/assets/audio/sfx
+D:\deepseek\game\audio\music         -> game/assets/audio/music
+D:\deepseek\game\licenses            -> game/assets/licenses
+```
+
+同步命令：
+
+```powershell
+# 先预览，不写文件
+pwsh -NoProfile -File tools\sync_assets.ps1 -WhatIf
+
+# 确认后同步
+pwsh -NoProfile -File tools\sync_assets.ps1
+```
+
+脚本只复制文件，不删除源目录，也不会清理 `game/assets` 中已有文件。授权记录放在 `D:\deepseek\game\licenses`，随素材一起同步。
+
 ## 1. 技术规范
 
 ### 1.1 基础分辨率与缩放

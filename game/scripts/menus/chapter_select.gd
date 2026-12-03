@@ -22,8 +22,16 @@ func _ready() -> void:
 
 func _on_chapter_selected(chapter_id: String) -> void:
     GameState.selected_chapter = chapter_id
+    if NetworkManager.is_network_active():
+        if not NetworkManager.is_host:
+            status_label.text = "只有房主可以选择章节"
+            return
+        NetworkManager.broadcast_chapter_selection(chapter_id)
     var map := CAMPAIGN_MAP_SCENE.instantiate()
-    map.set("chapter_id", chapter_id)
+    if map.has_method("set_chapter"):
+        map.set_chapter(chapter_id)
+    else:
+        map.set("chapter_id", chapter_id)
     get_tree().root.add_child(map)
     get_tree().current_scene.queue_free()
     get_tree().current_scene = map

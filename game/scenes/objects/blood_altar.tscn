@@ -1,0 +1,30 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://game/scripts/objects/blood_altar.gd" id="1_blood"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_blood"]
+size = Vector2(88, 72)
+
+[node name="BloodAltar" type="Area2D"]
+collision_layer = 0
+collision_mask = 2
+script = ExtResource("1_blood")
+
+[node name="Visual" type="Polygon2D" parent="."]
+color = Color(0.478431, 0.101961, 0.101961, 1)
+polygon = PackedVector2Array(-44, -36, 44, -36, 44, 36, -44, 36)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_blood")
+
+[node name="Label" type="Label" parent="."]
+offset_left = -150.0
+offset_top = 44.0
+offset_right = 150.0
+offset_bottom = 70.0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0.101961, 0.101961, 0.101961, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 16
+text = "血祭坛"
+horizontal_alignment = 1

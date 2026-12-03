@@ -6,14 +6,15 @@ const ItemDatabase := preload("res://game/scripts/item_database.gd")
 @export var item_count: int = 2
 
 var _opened: bool = false
+var _requested: bool = false
 
 func _ready() -> void:
     body_entered.connect(_on_body_entered)
 
 func _on_body_entered(body: Node2D) -> void:
-    if _opened or not body.is_in_group("players") or not body.is_local_player:
+    if _opened or _requested or not body.is_in_group("players") or not body.is_local_player:
         return
-    _opened = true
+    _requested = true
     if NetworkManager.is_network_active() and not multiplayer.is_server():
         _request_open.rpc_id(1)
         return
@@ -27,8 +28,15 @@ func _open() -> void:
     var items: Array = []
     var pickup_ids: Array = []
     var base_id: int = get_instance_id() * 100
+    var used_ids: Dictionary = {}
     for item_index in item_count:
-        items.append(ItemDatabase.get_random_normal_item())
+        var rolled := ItemDatabase.get_random_normal_item()
+        var attempts := 0
+        while used_ids.has(str(rolled.get("id", ""))) and attempts < 8:
+            rolled = ItemDatabase.get_random_normal_item()
+            attempts += 1
+        used_ids[str(rolled.get("id", ""))] = true
+        items.append(rolled)
         pickup_ids.append(base_id + item_index)
     if NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(self, "_spawn_pickups", [items, pickup_ids, global_position], true)

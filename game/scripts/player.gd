@@ -1,6 +1,8 @@
 extends CharacterBody2D
 
 const ItemDatabase := preload("res://game/scripts/item_database.gd")
+const ItemRuntime := preload("res://game/scripts/combat/item_runtime.gd")
+const CharacterDatabase := preload("res://game/scripts/characters/character_database.gd")
 
 signal health_changed(current: int, maximum: int)
 signal died
@@ -61,10 +63,20 @@ var character_role: String = "近战重型"
 var network_owner_id: int = 1
 var is_local_player: bool = false
 var _position_sync_timer: float = 0.0
+var _active_attack_id: int = 0
+var _active_proc: float = 1.0
+var _item_runtime: Node
+var talisman: Dictionary = {}
+var talisman_ready_at: float = 0.0
+var _syncing_item_snapshot: bool = false
 
 func _ready() -> void:
     current_health = maximum_health
     health_changed.emit(current_health, maximum_health)
+    _item_runtime = ItemRuntime.new()
+    _item_runtime.name = "ItemRuntime"
+    add_child(_item_runtime)
+    _item_runtime.setup(self)
 
 func setup_network_owner(owner_id: int, local: bool) -> void:
     network_owner_id = owner_id
@@ -121,6 +133,8 @@ func _physics_process(delta: float) -> void:
 
     if Input.is_action_just_pressed("ultimate") and rage >= ultimate_rage_cost and not is_ultimate_active:
         _use_ultimate()
+    if Input.is_action_just_pressed("talisman") and not talisman.is_empty():
+        _use_talisman()
 
     if Input.is_action_just_pressed("dash") and can_dash:
         _start_dash()
@@ -131,7 +145,11 @@ func _physics_process(delta: float) -> void:
 
     move_and_slide()
     _position_sync_timer -= delta
-    if _position_sync_timer <= 0.0 and NetworkManager.is_network_active():
+    if (
+        _position_sync_timer <= 0.0
+        and NetworkManager.is_network_active()
+        and NetworkManager.is_connection_ready()
+    ):
         _position_sync_timer = 0.05
         var controller := get_parent()
         if controller != null and controller.has_method("broadcast_player_position"):
@@ -146,11 +164,13 @@ func _process(delta: float) -> void:
 
 func _attack() -> void:
     can_attack = false
-    _deal_damage()
+    _active_attack_id = BattleAuthority.begin_attack()
+    _active_proc = 1.0
+    _deal_damage("basic")
     await get_tree().create_timer(attack_cooldown).timeout
     can_attack = true
 
-func _deal_damage() -> void:
+func _deal_damage(attack_kind: String = "basic") -> void:
     var hit_any: bool = false
     for body in attack_area.get_overlapping_bodies():
         if body == self:
@@ -159,11 +179,49 @@ func _deal_damage() -> void:
             body.take_damage(attack_damage, global_position)
             _spawn_hit_effect(body.global_position)
             _spawn_damage_number(body.global_position, attack_damage)
+            _emit_hit_event(body, attack_damage, attack_kind)
             hit_any = true
     if hit_any:
         _shake_camera()
         _start_hit_stop()
     add_rage(3)
+
+func _emit_hit_event(target: Node, amount: int, attack_kind: String) -> void:
+    if CombatEventBus == null:
+        return
+    var target_id := int(target.get_instance_id())
+    var is_crit := attack_kind == "skill" and character_id == "huangzhong"
+    if BattleAuthority.is_authority:
+        CombatEventBus.emit_event("hit", self, {
+            "target": target,
+            "target_id": target_id,
+            "amount": amount,
+            "attack_kind": attack_kind,
+            "attack_id": _active_attack_id,
+            "proc": _active_proc,
+            "crit": is_crit,
+            "position": target.global_position
+        })
+        if is_crit:
+            CombatEventBus.emit_event("crit", self, {
+                "target": target,
+                "target_id": target_id,
+                "amount": amount,
+                "attack_kind": attack_kind,
+                "attack_id": _active_attack_id,
+                "proc": _active_proc,
+                "position": target.global_position
+            })
+    else:
+        BattleAuthority.request_hit_event(
+            network_owner_id,
+            str(target.get_path()),
+            amount,
+            attack_kind,
+            _active_attack_id,
+            _active_proc,
+            is_crit
+        )
 
 func add_rage(amount: int) -> void:
     rage = clampi(rage + amount, 0, 100)
@@ -205,6 +263,9 @@ func _use_skill() -> void:
     can_skill = false
     _skill_timer = skill_cooldown
     var hit_any: bool = false
+    _active_attack_id = BattleAuthority.begin_attack()
+    _active_proc = 0.8
+    _emit_skill_cast("skill")
     match character_id:
         "guanyu":
             var slash := SKILL_SLASH_SCENE.instantiate()
@@ -219,6 +280,7 @@ func _use_skill() -> void:
                     body.take_damage(skill_damage, global_position)
                     _spawn_hit_effect(body.global_position)
                     _spawn_damage_number(body.global_position, skill_damage)
+                    _emit_hit_event(body, skill_damage, "skill")
                     hit_any = true
         "zhaoyun":
             var pierce_width := 40.0
@@ -231,6 +293,7 @@ func _use_skill() -> void:
                     body.take_damage(skill_damage, global_position)
                     _spawn_hit_effect(body.global_position)
                     _spawn_damage_number(body.global_position, skill_damage)
+                    _emit_hit_event(body, skill_damage, "skill")
                     hit_any = true
         "zhangfei":
             var roar_radius := 140.0
@@ -240,6 +303,7 @@ func _use_skill() -> void:
                     body.take_damage(skill_damage, global_position)
                     _spawn_hit_effect(body.global_position)
                     _spawn_damage_number(body.global_position, skill_damage)
+                    _emit_hit_event(body, skill_damage, "skill")
                     hit_any = true
         "huangzhong":
             var arrow_width := 36.0
@@ -252,6 +316,7 @@ func _use_skill() -> void:
                     body.take_damage(skill_damage, global_position)
                     _spawn_hit_effect(body.global_position)
                     _spawn_damage_number(body.global_position, skill_damage)
+                    _emit_hit_event(body, skill_damage, "skill")
                     hit_any = true
         "zhugeliang":
             var burn_radius := 110.0
@@ -261,6 +326,7 @@ func _use_skill() -> void:
                     body.take_damage(skill_damage, global_position)
                     _spawn_hit_effect(body.global_position)
                     _spawn_damage_number(body.global_position, skill_damage)
+                    _emit_hit_event(body, skill_damage, "skill")
                     hit_any = true
         "huatuo":
             var heal_radius := 120.0
@@ -270,6 +336,7 @@ func _use_skill() -> void:
                 if offset.length() <= heal_radius:
                     body.take_damage(int(skill_damage * 0.3), global_position)
                     _spawn_hit_effect(body.global_position)
+                    _emit_hit_event(body, int(skill_damage * 0.3), "skill")
                     hit_any = true
 
     if hit_any:
@@ -287,6 +354,9 @@ func get_skill_progress() -> float:
 
 func _use_ultimate() -> void:
     is_ultimate_active = true
+    _active_attack_id = BattleAuthority.begin_attack()
+    _active_proc = 1.0
+    _emit_skill_cast("ultimate")
     rage -= ultimate_rage_cost
     rage_changed.emit(rage, 100)
     ultimate_used.emit()
@@ -307,6 +377,7 @@ func _use_ultimate() -> void:
                 body.take_damage(ultimate_damage, global_position)
                 _spawn_hit_effect(body.global_position)
                 _spawn_damage_number(body.global_position, ultimate_damage)
+                _emit_hit_event(body, ultimate_damage, "ultimate")
                 hit_any = true
         if hit_any:
             _shake_camera()
@@ -314,7 +385,14 @@ func _use_ultimate() -> void:
 
     is_ultimate_active = false
 
+func _emit_skill_cast(skill_name: String) -> void:
+    BattleAuthority.request_skill_cast(
+        network_owner_id, character_id, skill_name, global_position
+    )
+
 func take_damage(amount: int, source_position: Vector2 = global_position) -> void:
+    if _syncing_item_snapshot:
+        return
     BattleAuthority.request_player_damage(network_owner_id, amount, source_position)
 
 func receive_authority_player_damage(amount: int, source_position: Vector2) -> void:
@@ -325,6 +403,12 @@ func receive_authority_player_damage(amount: int, source_position: Vector2) -> v
     var knockback_direction := signf(global_position.x - source_position.x)
     velocity.x += knockback_direction * 160.0
     add_rage(4)
+    if CombatEventBus != null:
+        CombatEventBus.emit_event("hurt", self, {
+            "amount": amount,
+            "current_health": current_health,
+            "position": global_position
+        })
     BattleAuthority.broadcast_player_health(network_owner_id, current_health, maximum_health)
     if current_health == 0:
         died.emit()
@@ -359,6 +443,86 @@ func apply_item(item: Dictionary) -> void:
 func receive_authority_item(item: Dictionary) -> void:
     var item_id: String = item["id"]
     var item_name: String = item["name"]
+    if Progression != null:
+        Progression.discover_item(item_id)
+    if item.get("talisman", false):
+        talisman = item.duplicate()
+        talisman_ready_at = 0.0
+        item_acquired.emit(item_id, item_name)
+        return
+    var accepted: bool = true
+    if _item_runtime != null and is_instance_valid(_item_runtime):
+        accepted = _item_runtime.add_item(item)
+    if not accepted:
+        return
     items.append(item_id)
     ItemDatabase.apply_item_effects(self, item)
     item_acquired.emit(item_id, item_name)
+
+func sync_item_snapshot(item_ids: Array, talisman_item: Dictionary) -> void:
+    var character := CharacterDatabase.get_character(character_id)
+    apply_character_data(character)
+    items.clear()
+    talisman = talisman_item.duplicate()
+    talisman_ready_at = 0.0
+    if _item_runtime != null and is_instance_valid(_item_runtime):
+        _item_runtime.clear()
+    _syncing_item_snapshot = true
+    for raw_id in item_ids:
+        var item_id := str(raw_id)
+        var item := ItemDatabase.get_item(item_id)
+        if item.is_empty():
+            continue
+        items.append(item_id)
+        if _item_runtime != null and is_instance_valid(_item_runtime):
+            _item_runtime.add_item(item)
+        ItemDatabase.apply_item_effects(self, item)
+    _syncing_item_snapshot = false
+    health_changed.emit(current_health, maximum_health)
+
+func _use_talisman() -> void:
+    if talisman.is_empty():
+        return
+    var now := Time.get_ticks_msec() / 1000.0
+    if now < talisman_ready_at:
+        return
+    BattleAuthority.request_talisman_cast(
+        network_owner_id, str(talisman.get("id", "")), global_position, facing
+    )
+    talisman_ready_at = now + float(talisman.get("cooldown", 15.0))
+
+func get_talisman_progress() -> float:
+    if talisman.is_empty():
+        return 0.0
+    var now := Time.get_ticks_msec() / 1000.0
+    if now >= talisman_ready_at:
+        return 1.0
+    var cooldown := maxf(float(talisman.get("cooldown", 15.0)), 0.1)
+    return clampf(1.0 - (talisman_ready_at - now) / cooldown, 0.0, 1.0)
+
+func receive_authority_talisman_effect(item_id: String, position_value: Vector2, direction: int) -> void:
+    var data := ItemDatabase.get_talisman(item_id)
+    if data.is_empty():
+        return
+    match str(data.get("effect_type", "")):
+        "talisman_heal":
+            BattleAuthority.request_heal(network_owner_id, int(data.get("value", 150)))
+        "talisman_fire":
+            _spawn_talisman_burst(position_value, direction, int(data.get("value", 70)))
+        "talisman_dash":
+            _talisman_dash(direction, float(data.get("value", 260)))
+
+func _spawn_talisman_burst(position_value: Vector2, direction: int, damage: int) -> void:
+    for enemy in get_tree().get_nodes_in_group("enemies"):
+        var offset: Vector2 = enemy.global_position - position_value
+        if offset.x * direction < -80.0:
+            continue
+        if absf(offset.x) <= 260.0 and absf(offset.y) <= 140.0:
+            BattleAuthority.request_enemy_damage(enemy, damage, position_value)
+
+func _talisman_dash(direction: int, distance: float) -> void:
+    var target_position := global_position + Vector2(direction * distance, 0.0)
+    global_position = target_position
+    var controller := get_parent()
+    if controller != null and controller.has_method("broadcast_player_position"):
+        controller.broadcast_player_position(network_owner_id, global_position)

@@ -9,13 +9,44 @@ signal disconnected_from_host
 signal return_to_map_requested
 signal restart_requested
 signal battle_ready(peer_id: int)
+signal run_seed_synced(seed_value: int, cycle_count: int)
+signal level_selected(config: Dictionary)
+signal chapter_selected(chapter_id: String)
+signal chapter_progress_synced(chapter_id: String, layer: int)
+signal reconnecting(attempt: int, max_attempts: int)
+signal reconnect_succeeded
+signal reconnect_failed
+signal battle_ready_requested
+signal battle_ready_timeout(peer_ids: Array)
+signal session_reconnected(old_peer_id: int, new_peer_id: int)
 
 const DEFAULT_PORT := 24565
 const MAX_PLAYERS := 4
+const RECONNECT_MAX_ATTEMPTS := 5
+const RECONNECT_DELAY_SECONDS := 2.0
+const BATTLE_READY_GRACE_SECONDS := 10.0
 
 var is_host: bool = false
 var connected_players: Array[int] = []
 var battle_ready_peers: Array[int] = []
+var last_server_address: String = ""
+var last_server_port: int = DEFAULT_PORT
+var auto_reconnect_enabled: bool = true
+var is_reconnecting: bool = false
+var local_session_id: String = ""
+var peer_sessions: Dictionary = {}
+var battle_ready_timed_out: bool = false
+var _reconnect_attempt: int = 0
+var _reconnect_token: int = 0
+var _reconnect_attempt_active: bool = false
+var _was_peer_closed_locally: bool = false
+var _battle_ready_started_msec: int = 0
+var _battle_ready_timeout_warned: bool = false
+var _last_peer_for_session: Dictionary = {}
+
+func _trace(message: String) -> void:
+    if OS.get_environment("KAPIAO_NET_TRACE") == "1":
+        print("NET_TRACE %s" % message)
 
 func is_network_active() -> bool:
     return multiplayer.multiplayer_peer != null
@@ -34,10 +65,16 @@ func host_game(port: int = DEFAULT_PORT) -> Error:
         multiplayer.peer_connected.connect(_on_peer_connected)
     if not multiplayer.peer_disconnected.is_connected(_on_peer_disconnected):
         multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+    _trace("host port=%d" % port)
     connected.emit()
     return OK
 
 func join_game(address: String = "127.0.0.1", port: int = DEFAULT_PORT) -> Error:
+    last_server_address = address
+    last_server_port = port
+    _cancel_reconnect()
+    if local_session_id == "":
+        local_session_id = "%d-%d" % [Time.get_ticks_usec(), randi()]
     var peer := ENetMultiplayerPeer.new()
     var error := peer.create_client(address, port)
     if error != OK:
@@ -52,15 +89,19 @@ func join_game(address: String = "127.0.0.1", port: int = DEFAULT_PORT) -> Error
         multiplayer.connection_failed.connect(_on_connection_failed)
     if not multiplayer.server_disconnected.is_connected(_on_server_disconnected):
         multiplayer.server_disconnected.connect(_on_server_disconnected)
+    _trace("join address=%s port=%d" % [address, port])
     return OK
 
 func leave_game() -> void:
+    _trace("leave_game")
+    _cancel_reconnect()
     if multiplayer.multiplayer_peer != null:
         multiplayer.multiplayer_peer.close()
     multiplayer.multiplayer_peer = null
     is_host = false
     connected_players.clear()
     battle_ready_peers.clear()
+    peer_sessions.clear()
     BattleAuthority.setup_auto()
 
 func notify_battle_ready() -> void:
@@ -69,12 +110,24 @@ func notify_battle_ready() -> void:
     if multiplayer.is_server():
         _register_battle_ready(multiplayer.get_unique_id())
     elif multiplayer.get_unique_id() != 1 and _is_peer_connected():
+        _trace("notify_battle_ready peer=%d" % multiplayer.get_unique_id())
         _server_battle_ready.rpc_id(1)
+
+func notify_battle_leave() -> void:
+    if not is_network_active():
+        return
+    if multiplayer.is_server():
+        _reset_battle_ready()
+    elif _is_peer_connected():
+        _server_battle_leave.rpc_id(1)
 
 func _is_peer_connected() -> bool:
     if multiplayer.multiplayer_peer == null:
         return false
     return multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+
+func is_connection_ready() -> bool:
+    return _is_peer_connected()
 
 @rpc("any_peer", "call_remote", "reliable")
 func _server_battle_ready() -> void:
@@ -82,19 +135,39 @@ func _server_battle_ready() -> void:
         return
     _register_battle_ready(multiplayer.get_remote_sender_id())
 
+@rpc("any_peer", "call_remote", "reliable")
+func _server_battle_leave() -> void:
+    if not multiplayer.is_server():
+        return
+    battle_ready_peers.erase(multiplayer.get_remote_sender_id())
+
 func _register_battle_ready(peer_id: int) -> void:
     if battle_ready_peers.has(peer_id):
         return
+    _trace("battle_ready peer=%d" % peer_id)
     battle_ready_peers.append(peer_id)
     battle_ready.emit(peer_id)
 
 func are_all_clients_ready() -> bool:
     if not is_network_active() or not multiplayer.is_server():
         return true
+    var missing: Array[int] = []
     for peer_id in connected_players:
         if peer_id != 1 and not battle_ready_peers.has(peer_id):
-            return false
-    return true
+            missing.append(peer_id)
+    if missing.is_empty():
+        return true
+    var elapsed_msec := Time.get_ticks_msec() - _battle_ready_started_msec
+    if _battle_ready_started_msec > 0 and elapsed_msec >= int(BATTLE_READY_GRACE_SECONDS * 1000.0):
+        for peer_id in missing:
+            _register_battle_ready(peer_id)
+        if not _battle_ready_timeout_warned:
+            _battle_ready_timeout_warned = true
+            battle_ready_timed_out = true
+            push_warning("Battle ready timeout; continuing with peers: %s" % str(missing))
+            battle_ready_timeout.emit(missing)
+        return true
+    return false
 
 func is_peer_battle_ready(peer_id: int) -> bool:
     if not is_network_active() or not multiplayer.is_server():
@@ -104,10 +177,13 @@ func is_peer_battle_ready(peer_id: int) -> bool:
 func broadcast_to_ready(node: Node, method: String, args: Array = [], include_local: bool = false) -> void:
     if not is_network_active() or not multiplayer.is_server():
         return
+    var live_peers := multiplayer.get_peers()
     if include_local:
         node.callv(method, args)
     for peer_id in connected_players:
         if peer_id == 1 or not battle_ready_peers.has(peer_id):
+            continue
+        if not live_peers.has(peer_id):
             continue
         node.callv("rpc_id", [peer_id, method] + args)
 
@@ -115,6 +191,9 @@ func _reset_battle_ready() -> void:
     battle_ready_peers.clear()
     if is_network_active() and multiplayer.is_server():
         battle_ready_peers.append(1)
+    _battle_ready_started_msec = Time.get_ticks_msec()
+    _battle_ready_timeout_warned = false
+    battle_ready_timed_out = false
 
 func _register_player(peer_id: int) -> void:
     if not connected_players.has(peer_id):
@@ -122,39 +201,185 @@ func _register_player(peer_id: int) -> void:
     player_registered.emit(peer_id)
 
 func _on_peer_connected(peer_id: int) -> void:
+    _trace("peer_connected peer=%d" % peer_id)
     battle_ready_peers.erase(peer_id)
     _register_player(peer_id)
     _broadcast_player_list()
 
 func _on_peer_disconnected(peer_id: int) -> void:
+    _trace("peer_disconnected peer=%d" % peer_id)
+    var session_id := str(peer_sessions.get(peer_id, ""))
+    if session_id != "":
+        _last_peer_for_session[session_id] = peer_id
+    peer_sessions.erase(peer_id)
     battle_ready_peers.erase(peer_id)
     connected_players.erase(peer_id)
     player_removed.emit(peer_id)
     _broadcast_player_list()
 
 func _on_connected_to_server() -> void:
+    _trace("connected_to_server reconnecting=%s" % str(is_reconnecting))
+    if is_reconnecting:
+        _finish_reconnect_success()
+        return
     _register_player(1)
     _register_player(multiplayer.get_unique_id())
+    _send_session_registration()
     connected.emit()
-    _request_player_list.rpc_id(1)
+    if _is_peer_connected():
+        _request_player_list.rpc_id(1)
+
+func _send_session_registration() -> void:
+    _register_session.rpc_id(1, local_session_id)
+    await get_tree().create_timer(1.0).timeout
+    if not is_network_active() or multiplayer.is_server():
+        return
+    if _is_peer_connected():
+        _register_session.rpc_id(1, local_session_id)
 
 func _on_connection_failed() -> void:
+    _trace("connection_failed reconnecting=%s" % str(is_reconnecting))
+    if _is_peer_connected():
+        _trace("connection_failed stale signal ignored")
+        return
+    if is_reconnecting:
+        if not _reconnect_attempt_active:
+            return
+        _reconnect_attempt_active = false
+        if multiplayer.multiplayer_peer != null:
+            multiplayer.multiplayer_peer.close()
+        multiplayer.multiplayer_peer = null
+        _attempt_reconnect(_reconnect_token)
+        return
     connection_failed.emit()
-    leave_game()
+    _close_peer_only()
+    if auto_reconnect_enabled and last_server_address != "" and not is_host:
+        _start_auto_reconnect()
 
 func _on_server_disconnected() -> void:
+    _trace("server_disconnected reconnecting=%s" % str(is_reconnecting))
+    if _is_peer_connected():
+        _trace("server_disconnected stale signal ignored")
+        return
+    if _was_peer_closed_locally:
+        _was_peer_closed_locally = false
+        _trace("server_disconnected local close ignored")
+        return
+    if is_reconnecting:
+        return
     connected_players.clear()
     disconnected_from_host.emit()
     connection_failed.emit()
-    leave_game()
+    _close_peer_only()
+    if auto_reconnect_enabled and last_server_address != "" and not is_host:
+        _start_auto_reconnect()
+
+func _close_peer_only() -> void:
+    _trace("close_peer_only")
+    _was_peer_closed_locally = true
+    if multiplayer.multiplayer_peer != null:
+        multiplayer.multiplayer_peer.close()
+    multiplayer.multiplayer_peer = null
+    connected_players.clear()
+    battle_ready_peers.clear()
+
+func _cancel_reconnect() -> void:
+    _reconnect_token += 1
+    is_reconnecting = false
+    _reconnect_attempt = 0
+    _reconnect_attempt_active = false
+
+func _start_auto_reconnect() -> void:
+    if is_reconnecting:
+        return
+    is_reconnecting = true
+    _reconnect_attempt = 0
+    _reconnect_attempt_active = false
+    _reconnect_token += 1
+    _trace("start_auto_reconnect token=%d" % _reconnect_token)
+    _attempt_reconnect(_reconnect_token)
+
+func _attempt_reconnect(token: int) -> void:
+    if token != _reconnect_token or _reconnect_attempt_active:
+        return
+    while token == _reconnect_token and _reconnect_attempt < RECONNECT_MAX_ATTEMPTS:
+        _reconnect_attempt += 1
+        _trace("reconnect_attempt %d/%d" % [_reconnect_attempt, RECONNECT_MAX_ATTEMPTS])
+        reconnecting.emit(_reconnect_attempt, RECONNECT_MAX_ATTEMPTS)
+        await get_tree().create_timer(RECONNECT_DELAY_SECONDS).timeout
+        if token != _reconnect_token:
+            return
+        if not is_inside_tree():
+            return
+        var peer := ENetMultiplayerPeer.new()
+        var error := peer.create_client(last_server_address, last_server_port)
+        if error != OK:
+            continue
+        _reconnect_attempt_active = true
+        multiplayer.multiplayer_peer = peer
+        is_host = false
+        BattleAuthority.setup_client()
+        _wait_reconnect_result(token)
+        return
+    if token == _reconnect_token:
+        is_reconnecting = false
+        _reconnect_attempt_active = false
+        _trace("reconnect_exhausted")
+        reconnect_failed.emit()
+
+func _wait_reconnect_result(token: int) -> void:
+    var waited := 0.0
+    while waited < 6.0 and token == _reconnect_token and _reconnect_attempt_active:
+        if _is_peer_connected():
+            return
+        await get_tree().create_timer(0.1).timeout
+        waited += 0.1
+    if token == _reconnect_token and _reconnect_attempt_active:
+        _reconnect_attempt_active = false
+        if multiplayer.multiplayer_peer != null:
+            multiplayer.multiplayer_peer.close()
+        multiplayer.multiplayer_peer = null
+        _attempt_reconnect(token)
+
+func _finish_reconnect_success() -> void:
+    if not is_reconnecting:
+        return
+    is_reconnecting = false
+    _reconnect_attempt_active = false
+    _reconnect_attempt = 0
+    _trace("reconnect_succeeded peer=%d" % multiplayer.get_unique_id())
+    _register_player(1)
+    _register_player(multiplayer.get_unique_id())
+    _send_session_registration()
+    connected.emit()
+    _request_player_list.rpc_id(1)
+    reconnect_succeeded.emit()
 
 func start_game(scene_path: String) -> void:
+    if multiplayer.is_server():
+        _sync_run_seed.rpc(GameState.run_seed, GameState.cycle_count)
     _start_game.rpc(scene_path)
+
+func sync_run_seed(seed_value: int, cycle_count: int) -> void:
+    if not is_network_active():
+        GameState.run_seed = seed_value
+        GameState.cycle_count = cycle_count
+        return
+    if multiplayer.is_server():
+        _sync_run_seed.rpc(seed_value, cycle_count)
+
+@rpc("authority", "call_local", "reliable")
+func _sync_run_seed(seed_value: int, cycle_count: int) -> void:
+    GameState.run_seed = seed_value
+    GameState.cycle_count = cycle_count
+    run_seed_synced.emit(seed_value, cycle_count)
 
 func request_return_to_map() -> void:
     if multiplayer.multiplayer_peer == null:
+        return_to_map_requested.emit()
         return
     if multiplayer.is_server():
+        _return_to_map()
         _return_to_map.rpc()
     else:
         _server_return_to_map.rpc_id(1)
@@ -166,6 +391,45 @@ func request_restart() -> void:
         _restart_battle.rpc()
     else:
         _server_restart_battle.rpc_id(1)
+
+func broadcast_level_selection(config: Dictionary) -> void:
+    if not is_network_active() or not multiplayer.is_server():
+        return
+    GameState.run_seed = int(config.get("run_seed", GameState.run_seed))
+    GameState.cycle_count = int(config.get("cycle_count", GameState.cycle_count))
+    GameState.selected_chapter = str(config.get("chapter_id", GameState.selected_chapter))
+    _sync_level_selection.rpc(config)
+
+@rpc("authority", "call_remote", "reliable")
+func _sync_level_selection(config: Dictionary) -> void:
+    GameState.run_seed = int(config.get("run_seed", GameState.run_seed))
+    GameState.cycle_count = int(config.get("cycle_count", GameState.cycle_count))
+    GameState.selected_chapter = str(config.get("chapter_id", GameState.selected_chapter))
+    level_selected.emit(config)
+
+func broadcast_chapter_selection(chapter_id: String) -> void:
+    if not is_network_active() or not multiplayer.is_server():
+        return
+    GameState.selected_chapter = chapter_id
+    _sync_chapter_selection.rpc(chapter_id)
+    chapter_selected.emit(chapter_id)
+
+@rpc("authority", "call_remote", "reliable")
+func _sync_chapter_selection(chapter_id: String) -> void:
+    GameState.selected_chapter = chapter_id
+    chapter_selected.emit(chapter_id)
+
+func sync_chapter_progress(chapter_id: String, layer: int) -> void:
+    if not is_network_active() or not multiplayer.is_server():
+        return
+    Progression.chapter_layer_progress[chapter_id] = layer
+    _sync_chapter_progress.rpc(chapter_id, layer)
+    chapter_progress_synced.emit(chapter_id, layer)
+
+@rpc("authority", "call_remote", "reliable")
+func _sync_chapter_progress(chapter_id: String, layer: int) -> void:
+    Progression.chapter_layer_progress[chapter_id] = layer
+    chapter_progress_synced.emit(chapter_id, layer)
 
 @rpc("any_peer", "call_remote", "reliable")
 func _server_restart_battle() -> void:
@@ -182,9 +446,10 @@ func _restart_battle() -> void:
 func _server_return_to_map() -> void:
     if not multiplayer.is_server():
         return
+    _return_to_map()
     _return_to_map.rpc()
 
-@rpc("authority", "call_local", "reliable")
+@rpc("authority", "call_remote", "reliable")
 func _return_to_map() -> void:
     return_to_map_requested.emit()
 
@@ -214,5 +479,50 @@ func _request_player_list() -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _start_game(scene_path: String) -> void:
+    _trace("start_game scene=%s" % scene_path)
     _reset_battle_ready()
     game_started.emit(scene_path)
+    if multiplayer.is_server():
+        _request_ready_after_scene_load()
+
+func _request_ready_after_scene_load() -> void:
+    await get_tree().create_timer(0.75).timeout
+    if not is_network_active() or not multiplayer.is_server():
+        return
+    _request_battle_ready.rpc()
+    await get_tree().create_timer(2.0).timeout
+    if is_network_active() and multiplayer.is_server():
+        _request_battle_ready.rpc()
+
+@rpc("authority", "call_remote", "reliable")
+func _request_battle_ready() -> void:
+    _trace("battle_ready_requested")
+    battle_ready_requested.emit()
+
+@rpc("any_peer", "call_remote", "reliable")
+func _register_session(session_id: String) -> void:
+    if not multiplayer.is_server() or session_id == "":
+        return
+    var peer_id := multiplayer.get_remote_sender_id()
+    var previous_peer := int(_last_peer_for_session.get(session_id, 0))
+    if previous_peer == peer_id:
+        peer_sessions[peer_id] = session_id
+        return
+    peer_sessions[peer_id] = session_id
+    _last_peer_for_session[session_id] = peer_id
+    if previous_peer > 0 and previous_peer != peer_id:
+        _trace("session_reconnected old=%d new=%d" % [previous_peer, peer_id])
+        session_reconnected.emit(previous_peer, peer_id)
+
+func get_session_for_peer(peer_id: int) -> String:
+    return str(peer_sessions.get(peer_id, ""))
+
+func has_pending_session(session_id: String) -> bool:
+    return session_id != "" and int(_last_peer_for_session.get(session_id, 0)) > 0
+
+func consume_pending_session(session_id: String) -> int:
+    if session_id == "":
+        return 0
+    var previous_peer := int(_last_peer_for_session.get(session_id, 0))
+    _last_peer_for_session.erase(session_id)
+    return previous_peer

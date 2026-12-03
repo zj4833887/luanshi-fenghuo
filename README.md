@@ -10,19 +10,6 @@
 - [美术素材清单](docs/art-assets.md)
 - [UI 设计稿与组件规范](docs/ui-design.md)
 
-## 美术设计图
-
-风格化 · 东方硬核 · 赛博青焰。人物 6 张 + 场景 4 张，均为 1920 × 1080。
-
-- [设计图总览](art_design/overview.png)
-- [交互式画册](art_design/index.html)（`←` `→` 切换，可筛选人物 / 场景）
-- 说明与规范见 [art_design/README.md](art_design/README.md)
-
-| 人物 | 场景 |
-| ---- | ---- |
-| [关羽](art_design/01-guanyu.png) · [赵云](art_design/02-zhaoyun.png) · [张飞](art_design/03-zhangfei.png) | [虎牢关](art_design/07-hulao.png) |
-| [黄忠](art_design/04-huangzhong.png) · [诸葛亮](art_design/05-zhugeliang.png) · [华雄](art_design/06-huaxiong.png) | [血祭祭坛](art_design/08-altar.png) · [官渡营寨](art_design/09-guandu.png) · [洛阳焚城](art_design/10-luoyang.png) |
-
 ## 当前目标
 
 1. 确认引擎选型、团队规模与首版时间目标。
@@ -70,5 +57,15 @@
 - **夺旗目标**：第 3 章官渡营寨新增夺旗；站入旗区累积进度，离开缓慢回退，满进度胜利；主机权威同步。
 - **局域网实测收尾**：断线后恢复离线权威、HUD 显示联机身份与人数；敌人/金币/道具改走稳定 ID 或名字同步，消除节点释放后的残包；重试与返回地图改为主机广播。测试清单见 [docs/lan-test-checklist.md](docs/lan-test-checklist.md)。
 - **祭坛额外奖励**：接受诅咒后全队生效，并在玩家旁生成一个免费宝箱（含 2 件道具）。
-- **UI 设计稿**：9 张 1920×1080 界面稿与一套水墨组件规范已完成；仓库内入口见 [docs/ui-design.md](docs/ui-design.md)，本机另同步归档到 `D:\deepseek\game\UI设计图`；尚未替换游戏内默认控件。
+- **UI 设计稿**：9 张 1920×1080 界面稿与一套水墨组件规范已完成；仓库内入口见 [docs/ui-design.md](docs/ui-design.md)；尚未替换游戏内默认控件。
 - 状态与差距报告见 [docs/status-report.md](docs/status-report.md)（最新：难度选择、章节解锁联动、诅咒道具、联机大厅/断线处理均已实现）。
+
+## 多进程联机回归
+
+测试场景与脚本位于 `tests/`，测试日志写入 `tests/artifacts/`（不入库）。先确保 `godot_console.exe` 在 `PATH` 中：
+
+```powershell
+pwsh -NoProfile -File tests\run_pair.ps1 -HostScene lobby_host -ClientScene lobby_client -Prefix lobby_local -TimeoutSeconds 60
+pwsh -NoProfile -File tests\run_pair.ps1 -HostScene combat_host -ClientScene combat_client -Prefix combat_local -TimeoutSeconds 60
+pwsh -NoProfile -File tests\run_pair.ps1 -HostScene reconnect_host -ClientScene reconnect_client -Prefix reconnect_local -TimeoutSeconds 55
+```

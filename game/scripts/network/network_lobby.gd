@@ -1,13 +1,15 @@
 extends Node2D
 
 const NETWORK_PLAYER_SCENE := preload("res://game/scenes/network/network_player.tscn")
-const BATTLE_SCENE_PATH := "res://game/scenes/environment/test_plain.tscn"
+const BATTLE_SCENE_PATH := "res://game/scenes/menus/campaign_map.tscn"
+const CAMPAIGN_MAP_SCENE := preload("res://game/scenes/menus/campaign_map.tscn")
 
 @export var spawn_points: Array[Node2D] = []
 
 @onready var players_label: Label = $UILayer/LobbyBox/PlayersLabel
 @onready var start_button: Button = $UILayer/LobbyBox/StartButton
 @onready var status_label: Label = $UILayer/LobbyBox/StatusLabel
+@onready var seed_input: LineEdit = $UILayer/LobbyBox/SeedInput
 
 func _ready() -> void:
     for child in get_children():
@@ -21,10 +23,15 @@ func _ready() -> void:
         _spawn_player(peer_id)
     start_button.pressed.connect(_on_start_pressed)
     NetworkManager.game_started.connect(_on_game_started)
+    NetworkManager.reconnect_succeeded.connect(_on_reconnect_succeeded)
     _refresh_players()
     if multiplayer.multiplayer_peer != null:
         var role := "房主" if NetworkManager.is_host else "客户端"
         status_label.text = "你是%s | Peer ID: %d" % [role, multiplayer.get_unique_id()]
+    if GameState.run_seed == 0:
+        GameState.begin_run()
+    seed_input.text = str(GameState.run_seed)
+    seed_input.editable = NetworkManager.is_host
 
 func _on_player_registered(peer_id: int) -> void:
     _spawn_player(peer_id)
@@ -61,7 +68,29 @@ func _on_start_pressed() -> void:
     if not NetworkManager.is_host:
         status_label.text = "只有房主可以开始游戏"
         return
+    var seed_text := seed_input.text.strip_edges()
+    var seed_value := int(seed_text) if seed_text.is_valid_int() else 0
+    GameState.begin_run(seed_value)
+    NetworkManager.sync_run_seed(GameState.run_seed, GameState.cycle_count)
     NetworkManager.start_game(BATTLE_SCENE_PATH)
 
 func _on_game_started(scene_path: String) -> void:
+    if scene_path == BATTLE_SCENE_PATH:
+        var map := CAMPAIGN_MAP_SCENE.instantiate()
+        if map.has_method("set_chapter"):
+            map.set_chapter(GameState.selected_chapter)
+        else:
+            map.set("chapter_id", GameState.selected_chapter)
+        get_tree().root.add_child(map)
+        get_tree().current_scene.queue_free()
+        get_tree().current_scene = map
+        return
     get_tree().change_scene_to_file(scene_path)
+
+func _on_reconnect_succeeded() -> void:
+    if NetworkManager.is_host:
+        return
+    _refresh_players()
+    for peer_id in NetworkManager.connected_players:
+        _spawn_player(peer_id)
+    status_label.text = "已重新连接房主"

@@ -69,7 +69,7 @@
 ### 重新导出
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+pwsh -NoProfile -File .\art_design\build.ps1
 ```
 
 需要本机安装 Chrome（脚本使用 `--headless=new --screenshot` 渲染）。

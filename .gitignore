@@ -1,9 +1,20 @@
+# Godot cache and editor state
 .godot/
 *.tmp
+
+# Local tooling / browser profiles
 tools_*.gd
 .cp*/
 .chromeprof*/
 .edgeprof*/
+
+# Local scratch tests and output
 _tmp_mp_test/
+tests/**/artifacts/
 *.log
 *.err
+
+# Archives and reference-only material
+*.zip
+ref-zcool/
+UI设计图/

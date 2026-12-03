@@ -19,6 +19,83 @@ var is_authority: bool:
 func can_request() -> bool:
     return is_authority or NetworkManager.is_network_active()
 
+func begin_attack() -> int:
+    if is_authority:
+        return CombatEventBus.begin_attack()
+    return int(Time.get_ticks_usec() ^ randi())
+
+func request_skill_cast(
+    owner_id: int, character_id: String, skill_name: String, cast_position: Vector2
+) -> void:
+    if is_authority:
+        _emit_skill_cast_for(owner_id, character_id, skill_name, cast_position)
+    elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
+        _server_skill_cast.rpc_id(
+            1, owner_id, character_id, skill_name, cast_position
+        )
+
+@rpc("any_peer", "call_remote", "reliable")
+func _server_skill_cast(
+    owner_id: int, character_id: String, skill_name: String, cast_position: Vector2
+) -> void:
+    if multiplayer.get_unique_id() != 1:
+        return
+    if owner_id != multiplayer.get_remote_sender_id():
+        return
+    _emit_skill_cast_for(owner_id, character_id, skill_name, cast_position)
+
+func _emit_skill_cast_for(
+    owner_id: int, character_id: String, skill_name: String, cast_position: Vector2
+) -> void:
+    var caster := find_player_by_owner(owner_id)
+    if caster == null:
+        return
+    CombatEventBus.emit_event("skill_cast", caster, {
+        "character_id": character_id,
+        "skill": skill_name,
+        "position": cast_position
+    })
+
+func request_talisman_cast(
+    owner_id: int, item_id: String, cast_position: Vector2, direction: int
+) -> void:
+    if item_id == "":
+        return
+    if is_authority:
+        _apply_talisman(owner_id, item_id, cast_position, direction)
+    elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
+        _server_talisman_cast.rpc_id(1, owner_id, item_id, cast_position, direction)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _server_talisman_cast(
+    owner_id: int, item_id: String, cast_position: Vector2, direction: int
+) -> void:
+    if multiplayer.get_unique_id() != 1:
+        return
+    if owner_id != multiplayer.get_remote_sender_id():
+        return
+    _apply_talisman(owner_id, item_id, cast_position, direction)
+
+func _apply_talisman(
+    owner_id: int, item_id: String, cast_position: Vector2, direction: int
+) -> void:
+    var target := find_player_by_owner(owner_id)
+    if target == null or not target.has_method("receive_authority_talisman_effect"):
+        return
+    target.receive_authority_talisman_effect(item_id, cast_position, direction)
+    if NetworkManager.is_network_active():
+        NetworkManager.broadcast_to_ready(
+            self, "_client_talisman_effect", [owner_id, item_id, cast_position, direction]
+        )
+
+@rpc("authority", "call_remote", "reliable")
+func _client_talisman_effect(
+    owner_id: int, item_id: String, cast_position: Vector2, direction: int
+) -> void:
+    var target := find_player_by_owner(owner_id)
+    if target != null and target.has_method("receive_authority_talisman_effect"):
+        target.receive_authority_talisman_effect(item_id, cast_position, direction)
+
 func setup_host() -> void:
     _authority_mode = MODE_HOST
 
@@ -32,20 +109,87 @@ func request_enemy_damage(enemy: Node, amount: int, source_position: Vector2) ->
     var enemy_path := str(enemy.get_path())
     if is_authority:
         _apply_enemy_damage(enemy_path, amount, source_position)
-    elif NetworkManager.is_network_active():
-        _server_enemy_damage.rpc_id(1, enemy_path, amount, source_position)
+    elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
+        _server_enemy_damage.rpc_id(
+            1, enemy_path, amount, source_position, multiplayer.get_unique_id()
+        )
 
 @rpc("any_peer", "call_remote", "reliable")
-func _server_enemy_damage(enemy_path: String, amount: int, source_position: Vector2) -> void:
+func _server_enemy_damage(
+    enemy_path: String, amount: int, source_position: Vector2, owner_id: int = 0
+) -> void:
     if multiplayer.get_unique_id() != 1:
         return
-    _apply_enemy_damage(enemy_path, amount, source_position)
+    _apply_enemy_damage(enemy_path, amount, source_position, owner_id)
 
-func _apply_enemy_damage(enemy_path: String, amount: int, source_position: Vector2) -> void:
+func _apply_enemy_damage(
+    enemy_path: String, amount: int, source_position: Vector2, owner_id: int = 0
+) -> void:
     var target := get_node_or_null(NodePath(enemy_path))
     if target == null or not target.has_method("receive_authority_damage"):
         return
+    if owner_id > 0:
+        var attacker := find_player_by_owner(owner_id)
+        if attacker != null:
+            target.set("_last_hit_attacker", attacker)
     target.receive_authority_damage(amount, source_position)
+
+func request_hit_event(
+    owner_id: int,
+    enemy_path: String,
+    amount: int,
+    attack_kind: String,
+    attack_id: int,
+    proc: float,
+    is_crit: bool
+) -> void:
+    if is_authority:
+        _emit_hit_event_for(owner_id, enemy_path, amount, attack_kind, attack_id, proc, is_crit)
+    elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
+        _server_hit_event.rpc_id(
+            1, owner_id, enemy_path, amount, attack_kind, attack_id, proc, is_crit
+        )
+
+@rpc("any_peer", "call_remote", "reliable")
+func _server_hit_event(
+    owner_id: int,
+    enemy_path: String,
+    amount: int,
+    attack_kind: String,
+    attack_id: int,
+    proc: float,
+    is_crit: bool
+) -> void:
+    if multiplayer.get_unique_id() != 1:
+        return
+    _emit_hit_event_for(owner_id, enemy_path, amount, attack_kind, attack_id, proc, is_crit)
+
+func _emit_hit_event_for(
+    owner_id: int,
+    enemy_path: String,
+    amount: int,
+    attack_kind: String,
+    attack_id: int,
+    proc: float,
+    is_crit: bool
+) -> void:
+    var attacker := find_player_by_owner(owner_id)
+    var target := get_node_or_null(NodePath(enemy_path))
+    if attacker == null or target == null or not is_instance_valid(target):
+        return
+    var payload := {
+        "target": target,
+        "target_id": int(target.get_instance_id()),
+        "amount": amount,
+        "attack_kind": attack_kind,
+        "attack_id": attack_id,
+        "proc": proc,
+        "crit": is_crit,
+        "position": target.global_position
+    }
+    CombatEventBus.emit_event("hit", attacker, payload)
+    if is_crit:
+        CombatEventBus.emit_event("crit", attacker, payload)
 
 func find_player_by_owner(owner_id: int) -> Node:
     for player_node in get_tree().get_nodes_in_group("players"):
@@ -70,7 +214,7 @@ func request_coin_collect(coin_id: int, owner_id: int, value: int) -> void:
         return
     if is_authority:
         _apply_coin_collect(coin_id, owner_id, value)
-    elif NetworkManager.is_network_active():
+    elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
         _server_coin_collect.rpc_id(1, coin_id, owner_id, value)
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -102,7 +246,7 @@ func _client_coin_collected(coin_id: int) -> void:
 func request_player_damage(owner_id: int, amount: int, source_position: Vector2) -> void:
     if is_authority:
         _apply_player_damage(owner_id, amount, source_position)
-    elif NetworkManager.is_network_active():
+    elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
         _server_player_damage.rpc_id(1, owner_id, amount, source_position)
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -130,7 +274,7 @@ func _client_player_health(owner_id: int, current: int, maximum: int) -> void:
 func request_gold(owner_id: int, amount: int) -> void:
     if is_authority:
         _apply_gold(owner_id, amount)
-    elif NetworkManager.is_network_active():
+    elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
         _server_gold.rpc_id(1, owner_id, amount)
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -153,10 +297,61 @@ func _client_gold(owner_id: int, amount: int) -> void:
     if target != null and target.has_method("receive_authority_gold"):
         target.receive_authority_gold(amount)
 
+func request_heal(owner_id: int, amount: int) -> void:
+    if is_authority:
+        _apply_heal(owner_id, amount)
+    elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
+        _server_heal.rpc_id(1, owner_id, amount)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _server_heal(owner_id: int, amount: int) -> void:
+    if multiplayer.get_unique_id() != 1:
+        return
+    _apply_heal(owner_id, amount)
+
+func _apply_heal(owner_id: int, amount: int) -> void:
+    var target := find_player_by_owner(owner_id)
+    if target == null or not target.has_method("heal"):
+        return
+    target.heal(amount)
+    if is_authority and NetworkManager.is_network_active():
+        NetworkManager.broadcast_to_ready(self, "_client_heal", [owner_id, amount])
+
+@rpc("authority", "call_remote", "reliable")
+func _client_heal(owner_id: int, amount: int) -> void:
+    var target := find_player_by_owner(owner_id)
+    if target != null and target.has_method("heal"):
+        target.heal(amount)
+
+func request_enemy_slow(enemy: Node, amount: float, duration: float) -> void:
+    if enemy == null or not is_instance_valid(enemy):
+        return
+    var enemy_path := str(enemy.get_path())
+    if is_authority:
+        _apply_enemy_slow(enemy_path, amount, duration)
+    elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
+        _server_enemy_slow.rpc_id(1, enemy_path, amount, duration)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _server_enemy_slow(enemy_path: String, amount: float, duration: float) -> void:
+    if multiplayer.get_unique_id() != 1:
+        return
+    _apply_enemy_slow(enemy_path, amount, duration)
+
+func _apply_enemy_slow(enemy_path: String, amount: float, duration: float) -> void:
+    var target := get_node_or_null(NodePath(enemy_path))
+    if target == null or not ("move_speed" in target):
+        return
+    var original: float = float(target.move_speed)
+    target.move_speed = original * (1.0 - clampf(amount, 0.0, 0.8))
+    await get_tree().create_timer(duration).timeout
+    if is_instance_valid(target):
+        target.move_speed = original
+
 func request_item(owner_id: int, item: Dictionary) -> void:
     if is_authority:
         _apply_item(owner_id, item)
-    elif NetworkManager.is_network_active():
+    elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
         _server_item.rpc_id(1, owner_id, item)
 
 func find_pickup_by_id(pickup_id: int) -> Node:
@@ -170,7 +365,7 @@ func request_item_pickup(pickup_id: int, owner_id: int, item: Dictionary) -> voi
         return
     if is_authority:
         _apply_item_pickup(pickup_id, owner_id, item)
-    elif NetworkManager.is_network_active():
+    elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
         _server_item_pickup.rpc_id(1, pickup_id, owner_id, item)
 
 @rpc("any_peer", "call_remote", "reliable")

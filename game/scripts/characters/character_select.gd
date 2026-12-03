@@ -1,7 +1,7 @@
 extends Control
 
-const TEST_SCENE := preload("res://game/scenes/environment/test_plain.tscn")
 const CharacterDatabase := preload("res://game/scripts/characters/character_database.gd")
+const CHAPTER_SELECT_SCENE := preload("res://game/scenes/menus/chapter_select.tscn")
 
 @onready var options_box: VBoxContainer = $OptionsBox
 @onready var status_label: Label = $StatusLabel
@@ -17,9 +17,7 @@ func _ready() -> void:
         options_box.add_child(button)
 
 func _on_character_selected(character_id: String) -> void:
-    var packed_scene: PackedScene = TEST_SCENE
-    var scene := packed_scene.instantiate()
-    scene.set("selected_character", character_id)
-    get_tree().root.add_child(scene)
-    get_tree().current_scene.queue_free()
-    get_tree().current_scene = scene
+    GameState.selected_character = character_id
+    if GameState.run_seed == 0:
+        GameState.begin_run()
+    get_tree().change_scene_to_packed(CHAPTER_SELECT_SCENE)

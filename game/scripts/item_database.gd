@@ -36,10 +36,32 @@ const ITEMS := [
     {"id": "C03", "name": "蚀骨玉", "element": "诅咒", "effect_type": "curse_damage_for_speed", "value": 15},
     {"id": "C04", "name": "缚魂锁", "element": "诅咒", "effect_type": "curse_attack_for_cooldown", "value": 25},
     {"id": "C05", "name": "血祭香", "element": "诅咒", "effect_type": "curse_health_cost_damage", "value": 50},
+    {"id": "T01", "name": "火计锦囊", "element": "无", "effect_type": "talisman_fire", "value": 70, "talisman": true, "cooldown": 18.0},
+    {"id": "T02", "name": "疾行锦囊", "element": "无", "effect_type": "talisman_dash", "value": 260, "talisman": true, "cooldown": 14.0},
+    {"id": "T03", "name": "回春锦囊", "element": "无", "effect_type": "talisman_heal", "value": 180, "talisman": true, "cooldown": 22.0},
 ]
 
 static func get_random_item() -> Dictionary:
     return ITEMS[randi() % ITEMS.size()]
+
+static func get_item(item_id: String) -> Dictionary:
+    for item in ITEMS:
+        if str(item.get("id", "")) == item_id:
+            return item
+    return {}
+
+static func get_talismans() -> Array:
+    var talismans := []
+    for item in ITEMS:
+        if item.get("talisman", false):
+            talismans.append(item)
+    return talismans
+
+static func get_talisman(item_id: String) -> Dictionary:
+    for item in ITEMS:
+        if item.get("id", "") == item_id and item.get("talisman", false):
+            return item
+    return {}
 
 static func get_cursed_items() -> Array:
     var cursed_items := []
@@ -53,9 +75,12 @@ static func get_random_normal_item() -> Dictionary:
     if roll < 12:
         var cursed := get_cursed_items()
         return cursed[randi() % cursed.size()]
+    if roll < 22:
+        var talismans := get_talismans()
+        return talismans[randi() % talismans.size()]
     var normal_items := []
     for item in ITEMS:
-        if item["element"] != "诅咒":
+        if item["element"] != "诅咒" and not item.get("talisman", false):
             normal_items.append(item)
     return normal_items[randi() % normal_items.size()]
 

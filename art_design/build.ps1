@@ -1,7 +1,7 @@
 ﻿$ErrorActionPreference = 'Continue'
 $chrome = "C:\Program Files\Google\Chrome\Application\chrome.exe"
-$src    = "D:\deepseek\game\art-design"
-$out    = "D:\deepseek\game\art-design"
+$src    = $PSScriptRoot
+$out    = $PSScriptRoot
 
 function Shot([string]$url, [string]$file) {
   $tmp = Join-Path $env:TEMP ("shot_" + [guid]::NewGuid().ToString('N') + ".png")

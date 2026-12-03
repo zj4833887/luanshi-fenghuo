@@ -49,6 +49,10 @@ placeholder_text = "主机地址，默认 127.0.0.1"
 layout_mode = 2
 text = "加入房间"
 
+[node name="CodexButton" type="Button" parent="CenterContainer/MenuBox"]
+layout_mode = 2
+text = "图鉴"
+
 [node name="StatusLabel" type="Label" parent="CenterContainer/MenuBox"]
 layout_mode = 2
 text = "未连接"
