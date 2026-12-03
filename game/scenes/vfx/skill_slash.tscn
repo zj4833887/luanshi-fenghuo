@@ -1,0 +1,14 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/scripts/skill_slash.gd" id="1_slash"]
+
+[node name="SkillSlash" type="Node2D"]
+script = ExtResource("1_slash")
+
+[node name="Blade" type="Polygon2D" parent="."]
+color = Color(1, 1, 1, 1)
+polygon = PackedVector2Array(-12, -48, 12, -32, 12, 32, -12, 48)
+
+[node name="Accent" type="Polygon2D" parent="."]
+color = Color(0.752941, 0.223529, 0.223529, 1)
+polygon = PackedVector2Array(-4, -36, 6, -24, 6, 24, -4, 36)

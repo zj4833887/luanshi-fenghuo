@@ -1,0 +1,30 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/scripts/objectives/curse_altar.gd" id="1_altar"]
+
+[node name="CurseAltar" type="CanvasLayer"]
+script = ExtResource("1_altar")
+
+[node name="AltarBox" type="VBoxContainer" parent="."]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -260.0
+offset_top = -160.0
+offset_right = 260.0
+offset_bottom = 160.0
+theme_override_constants/separation = 14
+
+[node name="TitleLabel" type="Label" parent="AltarBox"]
+theme_override_font_sizes/font_size = 36
+text = "血祭祭坛"
+horizontal_alignment = 1
+
+[node name="OptionsBox" type="VBoxContainer" parent="AltarBox"]
+theme_override_constants/separation = 10
+
+[node name="HintLabel" type="Label" parent="AltarBox"]
+text = "接受诅咒后，全队获得奖励"
+horizontal_alignment = 1

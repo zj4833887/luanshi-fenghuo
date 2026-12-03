@@ -1,0 +1,14 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/scripts/ultimate_slash.gd" id="1_ultimate"]
+
+[node name="UltimateSlash" type="Node2D"]
+script = ExtResource("1_ultimate")
+
+[node name="OuterRing" type="Polygon2D" parent="."]
+color = Color(1, 1, 1, 1)
+polygon = PackedVector2Array(0, -150, 58, -136, 106, -106, 136, -58, 150, 0, 136, 58, 106, 106, 58, 136, 0, 150, -58, 136, -106, 106, -136, 58, -150, 0, -136, -58, -106, -106, -58, -136)
+
+[node name="InnerAccent" type="Polygon2D" parent="."]
+color = Color(0.752941, 0.223529, 0.223529, 1)
+polygon = PackedVector2Array(0, -96, 38, -86, 68, -68, 86, -38, 96, 0, 86, 38, 68, 68, 38, 86, 0, 96, -38, 86, -68, 68, -86, 38, -96, 0, -86, -38, -68, -68, -38, -86)

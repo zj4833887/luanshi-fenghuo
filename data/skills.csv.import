@@ -1,0 +1,17 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://c7kxux4u7yctv"
+
+[deps]
+
+files=["res://data/skills.slot.translation", "res://data/skills.name.translation", "res://data/skills.resource.translation", "res://data/skills.base.translation", "res://data/skills.mechanics.translation", "res://data/skills.variant.translation"]
+
+source_file="res://data/skills.csv"
+dest_files=["res://data/skills.slot.translation", "res://data/skills.name.translation", "res://data/skills.resource.translation", "res://data/skills.base.translation", "res://data/skills.mechanics.translation", "res://data/skills.variant.translation"]
+
+[params]
+
+compress=true
+delimiter=0

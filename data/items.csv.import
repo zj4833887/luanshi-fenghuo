@@ -1,0 +1,17 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://yhpp57mh7yjr"
+
+[deps]
+
+files=["res://data/items.name.translation", "res://data/items.element.translation", "res://data/items.rarity.translation", "res://data/items.type.translation", "res://data/items.trigger.translation", "res://data/items.effect.translation", "res://data/items.stack.translation", "res://data/items.notes.translation"]
+
+source_file="res://data/items.csv"
+dest_files=["res://data/items.name.translation", "res://data/items.element.translation", "res://data/items.rarity.translation", "res://data/items.type.translation", "res://data/items.trigger.translation", "res://data/items.effect.translation", "res://data/items.stack.translation", "res://data/items.notes.translation"]
+
+[params]
+
+compress=true
+delimiter=0

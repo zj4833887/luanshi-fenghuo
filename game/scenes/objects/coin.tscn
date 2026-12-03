@@ -1,0 +1,18 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://game/scripts/coin.gd" id="1_coin"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_coin"]
+radius = 10.0
+
+[node name="Coin" type="Area2D" groups=["coins"]]
+collision_layer = 0
+collision_mask = 2
+script = ExtResource("1_coin")
+
+[node name="Visual" type="Polygon2D" parent="."]
+color = Color(0.831373, 0.627451, 0.0901961, 1)
+polygon = PackedVector2Array(0, -10, 9, -4, 9, 4, 0, 10, -9, 4, -9, -4)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_coin")

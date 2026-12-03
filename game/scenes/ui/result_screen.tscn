@@ -1,0 +1,31 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/scripts/ui/result_screen.gd" id="1_result"]
+
+[node name="ResultScreen" type="CanvasLayer"]
+visible = false
+script = ExtResource("1_result")
+
+[node name="CenterContainer" type="CenterContainer" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="ResultBox" type="VBoxContainer" parent="CenterContainer"]
+custom_minimum_size = Vector2(420, 0)
+theme_override_constants/separation = 18
+
+[node name="TitleLabel" type="Label" parent="CenterContainer/ResultBox"]
+theme_override_font_sizes/font_size = 56
+text = "胜利"
+horizontal_alignment = 1
+
+[node name="DetailLabel" type="Label" parent="CenterContainer/ResultBox"]
+text = ""
+horizontal_alignment = 1
+
+[node name="RestartButton" type="Button" parent="CenterContainer/ResultBox"]
+text = "重新挑战"
+
+[node name="MapButton" type="Button" parent="CenterContainer/ResultBox"]
+text = "返回章节地图"

@@ -1,0 +1,965 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>乱世烽火 · UI 设计稿</title>
+<link rel="stylesheet" href="ui.css">
+</head>
+<body>
+
+<nav class="screen-nav" aria-label="界面切换">
+  <a href="#s1" data-screen="s1">主菜单</a>
+  <a href="#s2" data-screen="s2">多人房间</a>
+  <a href="#s3" data-screen="s3">选将</a>
+  <a href="#s4" data-screen="s4">分支地图</a>
+  <a href="#s5" data-screen="s5">战斗 HUD</a>
+  <a href="#s6" data-screen="s6">胜利结算</a>
+  <a href="#s7" data-screen="s7">难度选择</a>
+  <a href="#s8" data-screen="s8">血祭祭坛</a>
+  <a href="#s9" data-screen="s9">UI 规范</a>
+  <span class="nav-hint">← → 切换</span>
+</nav>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="warrior" viewBox="0 0 200 260">
+      <path d="M100 34c-15 0-26 12-26 27s11 27 26 27 26-12 26-27-11-27-26-27z" fill="currentColor"/>
+      <path d="M74 96c-16 4-25 15-27 32l-6 62h24l4-40 4 78h54l4-78 4 40h24l-6-62c-2-17-11-28-27-32-11-3-20-5-26-5s-15 2-26 5z" fill="currentColor"/>
+      <path d="M78 60c6-10 14-15 22-15s16 5 22 15c-6-4-13-6-22-6s-16 2-22 6z" fill="#0d0b09" opacity=".55"/>
+    </symbol>
+    <symbol id="blade" viewBox="0 0 200 260">
+      <path d="M150 34l6 6-84 152-12-4z" fill="currentColor" opacity=".55"/>
+      <path d="M144 52l8 4-20 34-8-4z" fill="#0d0b09" opacity=".6"/>
+    </symbol>
+    <symbol id="spear" viewBox="0 0 200 260">
+      <path d="M160 18l5 5-120 220-7-3z" fill="currentColor" opacity=".5"/>
+      <path d="M160 18l14 2-9 16z" fill="currentColor" opacity=".8"/>
+    </symbol>
+    <symbol id="fan" viewBox="0 0 200 260">
+      <path d="M150 60c22 22 26 52 8 78l-52-52c20-18 34-26 44-26z" fill="currentColor" opacity=".45"/>
+      <path d="M104 84l60 60-8 6-60-60z" fill="currentColor" opacity=".6"/>
+    </symbol>
+    <symbol id="bow" viewBox="0 0 200 260">
+      <path d="M156 40c26 34 26 84 0 118l-8-6c22-30 22-76 0-106z" fill="currentColor" opacity=".55"/>
+      <path d="M148 44l4 106" stroke="currentColor" stroke-width="2" opacity=".45"/>
+    </symbol>
+  </defs>
+</svg>
+
+<!-- ================= 1. MAIN MENU ================= -->
+<section class="screen" id="s1">
+  <div class="mm-bg">
+    <svg width="1920" height="1080" viewBox="0 0 1920 1080" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="mtnFar" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#2b2723"/><stop offset="1" stop-color="#141210"/>
+        </linearGradient>
+        <linearGradient id="mtnMid" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#1e1a17"/><stop offset="1" stop-color="#0e0d0b"/>
+        </linearGradient>
+        <linearGradient id="fog" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#ede4d0" stop-opacity="0"/><stop offset="1" stop-color="#c9bda4" stop-opacity=".12"/>
+        </linearGradient>
+      </defs>
+      <path d="M700 760 L980 360 L1120 520 L1260 300 L1600 760Z" fill="url(#mtnFar)" opacity=".95"/>
+      <path d="M1060 800 L1300 460 L1440 620 L1620 400 L1920 800 L1920 1080 L980 1080Z" fill="url(#mtnMid)"/>
+      <path d="M0 860 L220 660 L380 770 L540 600 L780 870 L780 1080 L0 1080Z" fill="#151210"/>
+      <g opacity=".8" fill="#0a0908">
+        <path d="M980 900 L980 812 L1050 812 L1050 780 L1100 780 L1100 812 L1260 812 L1260 786 L1310 786 L1310 812 L1450 812 L1450 770 L1500 770 L1500 812 L1660 812 L1660 792 L1710 792 L1710 812 L1860 812 L1860 900Z"/>
+        <path d="M1040 812 L1040 744 L1076 744 L1076 812Z"/>
+        <path d="M1250 812 L1250 726 L1294 726 L1294 812Z"/>
+        <path d="M1472 812 L1472 754 L1510 754 L1510 812Z"/>
+        <path d="M1670 812 L1670 738 L1714 738 L1714 812Z"/>
+        <path d="M1180 900 L1180 846 L1230 846 L1230 900Z"/>
+        <path d="M1390 900 L1390 858 L1438 858 L1438 900Z"/>
+        <path d="M1580 900 L1580 842 L1632 842 L1632 900Z"/>
+      </g>
+      <g opacity=".55" fill="#080706">
+        <path d="M1840 0 L1920 0 L1920 420 L1894 348 L1872 300 L1888 250 L1862 190 L1878 132 L1852 74Z"/>
+        <path d="M1878 190 L1760 150 L1690 132 L1740 168 L1840 208Z"/>
+        <path d="M1888 300 L1790 286 L1700 300 L1788 314 L1868 328Z"/>
+        <path d="M1810 242 L1740 206 L1728 218 L1792 262Z"/>
+      </g>
+      <g opacity=".55" fill="#0b0a09">
+        <path d="M1180 1080 l14 -150 12 0 10 150z"/>
+        <path d="M1230 1080 l10 -110 10 0 8 110z"/>
+        <path d="M1130 1080 l12 -120 10 0 8 120z"/>
+        <path d="M1510 1080 l12 -130 12 0 8 130z"/>
+        <path d="M1560 1080 l10 -96 10 0 8 96z"/>
+      </g>
+      <g opacity=".7" fill="none" stroke="#c0392b" stroke-width="1.4">
+        <path d="M1280 900 q90 -30 180 0 t180 0"/>
+        <path d="M1340 940 q80 -24 160 0 t160 0"/>
+      </g>
+      <rect x="0" y="760" width="1920" height="320" fill="url(#fog)"/>
+      <g opacity=".5" fill="none" stroke="#c0392b" stroke-width="1.5">
+        <path d="M1500 800 q40 -18 80 0 t80 0 t80 0"/>
+        <path d="M1560 840 q34 -14 68 0 t68 0"/>
+      </g>
+      <g opacity=".28" stroke="#d4a017" stroke-width="1" fill="none">
+        <path d="M1180 900 q120 -40 260 -10"/>
+        <path d="M1240 940 q110 -30 220 -6"/>
+      </g>
+      <g fill="#0b0a09" opacity=".85">
+        <path d="M1640 1080 l10 -120 12 0 8 120z"/>
+        <path d="M1700 1080 l8 -90 10 0 6 90z"/>
+        <path d="M1560 1080 l12 -150 14 0 10 150z"/>
+      </g>
+    </svg>
+  </div>
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-seal">乱世<br>烽火</div>
+      <div>
+        <div class="brand-name">乱世烽火</div>
+        <div class="brand-sub">Three Kingdoms · Co-op Roguelite</div>
+      </div>
+    </div>
+    <div class="crumb"><span>版本 0.4.0</span><span class="sep">/</span><span class="now">M4 内容扩充</span></div>
+  </div>
+
+  <div class="mm-title-wrap">
+    <div class="mm-title">乱世<em>烽火</em></div>
+    <div class="mm-side">群雄逐鹿 · 四人同袍</div>
+    <div class="mm-seal">三国<br>合作</div>
+  </div>
+
+  <div class="mm-menu">
+    <div class="btn btn-primary"><span class="idx">01</span><span>单人出征</span><span class="idx">ENTER</span></div>
+    <div class="btn"><span class="idx">02</span><span>创建房间</span><span class="idx">HOST</span></div>
+    <div class="btn"><span class="idx">03</span><span>加入房间</span><span class="idx">JOIN</span></div>
+    <div class="btn btn-ghost"><span class="idx">04</span><span>设置</span><span class="idx">ESC</span></div>
+  </div>
+
+  <div class="mm-news panel">
+    <div class="kicker" style="margin-bottom:8px">军情</div>
+    <div class="row"><span class="dot"></span><span>第 2 章「讨伐董卓」已开放：虎牢关斩将、洛阳突围</span></div>
+    <div class="row"><span class="dot"></span><span>血祭祭坛：以生命换力量，通关可获额外奖励宝箱</span></div>
+    <div class="row"><span class="dot"></span><span>局域网 4 人联机已可用，Steam 大厅接入中</span></div>
+  </div>
+
+  <div class="mm-meta">
+    <div>WASD 移动 · J 普攻 · K 冲刺 · L 技能 · U 大招</div>
+    <div>© 2026 乱世烽火 · 开发中画面</div>
+  </div>
+</section>
+
+<!-- ================= 2. LOBBY ================= -->
+<section class="screen" id="s2">
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-seal">乱世<br>烽火</div>
+      <div><div class="brand-name">乱世烽火</div><div class="brand-sub">Co-op Lobby</div></div>
+    </div>
+    <div class="crumb"><span>大厅</span><span class="sep">/</span><span class="now">等待集结</span><span class="sep">/</span><span>在线 2 / 4</span></div>
+  </div>
+
+  <div class="lobby-wrap">
+    <div class="lobby-main">
+      <div class="lobby-head">
+        <div>
+          <div class="kicker">集结队伍</div>
+          <div class="h2" style="margin-top:10px">桃园结义，共赴战场</div>
+        </div>
+        <div class="tag tag-jade"><span class="ready-dot"></span> 房主已就绪</div>
+      </div>
+
+      <div class="slot-grid">
+        <div class="panel slot">
+          <div class="portrait">
+            <svg class="silhouette" width="200" height="260" style="color:#7d2119"><use href="#warrior"/><use href="#blade"/></svg>
+          </div>
+          <div class="slot-info">
+            <div class="slot-sub">PLAYER 01 · 房主</div>
+            <div class="slot-name">关羽</div>
+            <div class="slot-tags"><span class="tag tag-red">近战重型</span><span class="tag">青龙偃月</span></div>
+            <div class="stat-row" style="margin-top:6px"><span class="stat-label">生命</span><span class="stat-value">1200</span></div>
+            <div class="bar red"><i style="width:100%"></i></div>
+          </div>
+        </div>
+
+        <div class="panel slot">
+          <div class="portrait">
+            <svg class="silhouette" width="200" height="260" style="color:#2f4f4f"><use href="#warrior"/><use href="#spear"/></svg>
+          </div>
+          <div class="slot-info">
+            <div class="slot-sub">PLAYER 02 · 已加入</div>
+            <div class="slot-name">赵云</div>
+            <div class="slot-tags"><span class="tag tag-jade">近战敏捷</span><span class="tag">七进七出</span></div>
+            <div class="stat-row" style="margin-top:6px"><span class="stat-label">生命</span><span class="stat-value">980</span></div>
+            <div class="bar red"><i style="width:100%"></i></div>
+          </div>
+        </div>
+
+        <div class="panel slot slot-empty">
+          <div class="empty-inner">
+            <div class="plus">+</div>
+            <div style="font-family:var(--serif);font-size:21px;letter-spacing:.22em">等待同袍加入</div>
+            <div class="hint">玩家 03 · 可输入局域网地址加入</div>
+          </div>
+        </div>
+        <div class="panel slot slot-empty">
+          <div class="empty-inner">
+            <div class="plus">+</div>
+            <div style="font-family:var(--serif);font-size:21px;letter-spacing:.22em">等待同袍加入</div>
+            <div class="hint">玩家 04 · 可输入局域网地址加入</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="lobby-side">
+      <div class="panel side-block">
+        <div class="kicker">房间信息</div>
+        <div class="h2" style="margin-top:8px">虎牢关 · 困难</div>
+        <div class="kv"><span>章节</span><span>第 2 章 · 讨伐董卓</span></div>
+        <div class="kv"><span>目标</span><span>斩将 · 追击敌将</span></div>
+        <div class="kv"><span>难度</span><span style="color:#e8c766">困难 III</span></div>
+        <div class="kv" style="border-bottom:0"><span>联机方式</span><span>局域网 ENet · 24613</span></div>
+      </div>
+
+      <div class="panel side-block">
+        <div class="kicker">邀请好友</div>
+        <div class="code-row">
+          <div><div class="code">192.168.1.20</div><div class="code-hint">把地址发给好友，输入后加入</div></div>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:12px">
+          <div class="btn btn-ghost" style="flex:1;height:46px;font-size:14px">复制地址</div>
+          <div class="btn btn-ghost" style="flex:1;height:46px;font-size:14px">Steam 邀请</div>
+        </div>
+      </div>
+
+      <div class="panel side-block" style="flex:1">
+        <div class="kicker">队伍构成</div>
+        <div class="h2" style="margin-top:8px">同袍增益</div>
+        <div style="font-size:12px;line-height:2;color:#b9ad95;margin-top:10px">
+          两名玩家靠近时触发「同袍」：<br>受到的伤害 -6%，怒气获取 +8%。
+        </div>
+        <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">
+          <span class="tag tag-jade">同袍 · 已激活</span>
+          <span class="tag">合击 · 待解锁</span>
+        </div>
+      </div>
+
+      <div class="lobby-foot">
+        <div class="btn btn-ghost">离开</div>
+        <div class="btn btn-primary" style="flex:1.6">开始战斗</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 3. CHARACTER SELECT ================= -->
+<section class="screen" id="s3">
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-seal">乱世<br>烽火</div>
+      <div><div class="brand-name">乱世烽火</div><div class="brand-sub">Select Your General</div></div>
+    </div>
+    <div class="crumb"><span>出征准备</span><span class="sep">/</span><span class="now">选择武将</span><span class="sep">/</span><span>2 / 4 已选择</span></div>
+  </div>
+
+  <div class="cs-wrap">
+    <div class="cs-cards">
+      <div class="panel cs-card active">
+        <div class="portrait"><svg class="silhouette" width="200" height="260" style="color:#7d2119"><use href="#warrior"/><use href="#blade"/></svg></div>
+        <div class="cs-el tag tag-red">火</div>
+        <div class="cs-name">关羽</div>
+        <div class="cs-role">近战重型</div>
+      </div>
+      <div class="panel cs-card">
+        <div class="portrait"><svg class="silhouette" width="200" height="260" style="color:#2f4f4f"><use href="#warrior"/><use href="#spear"/></svg></div>
+        <div class="cs-el tag tag-jade">水</div>
+        <div class="cs-name">赵云</div>
+        <div class="cs-role">近战敏捷</div>
+      </div>
+      <div class="panel cs-card">
+        <div class="portrait"><svg class="silhouette" width="200" height="260" style="color:#6b4a2a"><use href="#warrior"/><use href="#spear"/></svg></div>
+        <div class="cs-el tag">土</div>
+        <div class="cs-name">张飞</div>
+        <div class="cs-role">坦克</div>
+      </div>
+      <div class="panel cs-card">
+        <div class="portrait"><svg class="silhouette" width="200" height="260" style="color:#8a6a12"><use href="#warrior"/><use href="#bow"/></svg></div>
+        <div class="cs-el tag">金</div>
+        <div class="cs-name">黄忠</div>
+        <div class="cs-role">远程弓手</div>
+      </div>
+      <div class="panel cs-card">
+        <div class="portrait"><svg class="silhouette" width="200" height="260" style="color:#4a3d5c"><use href="#warrior"/><use href="#fan"/></svg></div>
+        <div class="cs-el tag">木</div>
+        <div class="cs-name">诸葛亮</div>
+        <div class="cs-role">军师</div>
+      </div>
+      <div class="panel cs-card locked">
+        <div class="portrait"><svg class="silhouette" width="200" height="260" style="color:#3a3a3a"><use href="#warrior"/></svg></div>
+        <div class="cs-el tag">木</div>
+        <div class="cs-name">华佗</div>
+        <div class="cs-role">治疗支援</div>
+      </div>
+    </div>
+
+    <div class="cs-detail">
+      <div class="panel cs-hero">
+        <div class="portrait">
+          <div class="hero-inscription">青龙偃月 · 万军取首</div>
+          <div class="hero-seal">武圣</div>
+          <svg class="silhouette" width="240" height="312" viewBox="0 0 200 260" style="color:#8c2a20"><use href="#warrior"/><use href="#blade"/></svg>
+        </div>
+        <div>
+          <div class="kicker">已选择</div>
+          <div class="cs-hero-name" style="margin-top:8px">关羽</div>
+          <div class="cs-hero-role">近战重型 · 火属性</div>
+          <div class="cs-hero-desc">怒气越高，刀势越重。适合冲入人海，以一敌百。</div>
+          <div style="margin-top:18px">
+            <div class="stat-row"><span class="stat-label">生命</span><span class="stat-value">1200</span></div>
+            <div class="bar red"><i style="width:92%"></i></div>
+          </div>
+          <div style="margin-top:10px">
+            <div class="stat-row"><span class="stat-label">攻击</span><span class="stat-value">56</span></div>
+            <div class="bar gold"><i style="width:78%"></i></div>
+          </div>
+          <div style="margin-top:10px">
+            <div class="stat-row"><span class="stat-label">机动</span><span class="stat-value">62</span></div>
+            <div class="bar jade"><i style="width:52%"></i></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel skill-list">
+        <div class="kicker" style="margin-bottom:2px">技能组</div>
+        <div class="skill"><div class="skill-key">J</div><div><div class="skill-name">青龙斩</div><div class="skill-desc">向前挥出大范围刀势，命中积攒怒气</div></div><div class="skill-cd">0.45s</div></div>
+        <div class="skill"><div class="skill-key">K</div><div><div class="skill-name">赤兔突进</div><div class="skill-desc">快速冲刺，短暂无视敌人碰撞</div></div><div class="skill-cd">1.2s</div></div>
+        <div class="skill"><div class="skill-key">L</div><div><div class="skill-name">拖刀斩</div><div class="skill-desc">蓄力横扫，怒气越高伤害越高</div></div><div class="skill-cd">8.0s</div></div>
+        <div class="skill"><div class="skill-key">U</div><div><div class="skill-name">春秋偃月</div><div class="skill-desc">三段范围斩击，消耗 100 怒气</div></div><div class="skill-cd">ULT</div></div>
+        <div class="skill" style="border-left-color:rgba(111,150,148,.5)"><div class="skill-key" style="color:#a8c6c2">P</div><div><div class="skill-name">武圣</div><div class="skill-desc">被动：怒气每 25 点，攻击 +6%</div></div><div class="skill-cd">PASSIVE</div></div>
+      </div>
+
+      <div class="panel team-lineup">
+        <div class="kicker">队伍</div>
+        <div class="member"><div class="ava"></div><div><div class="nm">关羽</div><div class="rl">玩家 01 · 已就绪</div></div><div class="tag tag-red">火</div></div>
+        <div class="member"><div class="ava"></div><div><div class="nm">赵云</div><div class="rl">玩家 02 · 已就绪</div></div><div class="tag tag-jade">水</div></div>
+        <div class="member" style="opacity:.45"><div class="ava"></div><div><div class="nm">等待加入</div><div class="rl">玩家 03</div></div><div class="tag">—</div></div>
+        <div class="member" style="opacity:.45"><div class="ava"></div><div><div class="nm">等待加入</div><div class="rl">玩家 04</div></div><div class="tag">—</div></div>
+        <div style="margin-top:auto;display:flex;gap:10px">
+          <div class="btn btn-ghost" style="flex:1;height:50px;font-size:15px">返回</div>
+          <div class="btn btn-primary" style="flex:1.4;height:50px;font-size:15px">确认</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 4. CAMPAIGN MAP ================= -->
+<section class="screen" id="s4">
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-seal">乱世<br>烽火</div>
+      <div><div class="brand-name">乱世烽火</div><div class="brand-sub">Campaign Map</div></div>
+    </div>
+    <div class="crumb"><span>第 2 章</span><span class="sep">/</span><span class="now">讨伐董卓</span><span class="sep">/</span><span>第 2 层</span></div>
+  </div>
+
+  <div class="map-wrap">
+    <div class="panel map-canvas">
+      <svg viewBox="0 0 1200 760" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="mapBg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#211c17"/><stop offset="1" stop-color="#100e0c"/>
+          </linearGradient>
+        </defs>
+        <rect width="1200" height="760" fill="url(#mapBg)"/>
+        <g stroke="#2f2822" stroke-width="1" opacity=".7">
+          <path d="M0 160 H1200 M0 320 H1200 M0 480 H1200 M0 640 H1200"/>
+          <path d="M200 0 V760 M400 0 V760 M600 0 V760 M800 0 V760 M1000 0 V760"/>
+        </g>
+        <path d="M110 620 C 260 600, 300 470, 430 450 S 640 470, 720 360 S 900 300, 1010 180"
+              fill="none" stroke="#4a3d30" stroke-width="2" stroke-dasharray="7 9" opacity=".85"/>
+        <path d="M430 450 C 520 380, 600 250, 760 210" fill="none" stroke="#4a3d30" stroke-width="2" stroke-dasharray="7 9" opacity=".5"/>
+        <g opacity=".22" fill="none" stroke="#c0392b" stroke-width="1.2">
+          <path d="M60 700 q80 -30 160 0 t160 0 t160 0"/>
+          <path d="M700 700 q80 -26 160 0 t160 0"/>
+        </g>
+        <text x="60" y="120" fill="#5b5145" font-family="KaiTi,serif" font-size="34" opacity=".55">洛阳</text>
+        <text x="900" y="620" fill="#5b5145" font-family="KaiTi,serif" font-size="34" opacity=".45">虎牢</text>
+      </svg>
+
+      <div class="map-chapters">
+        <div class="chap done">一 · 黄巾</div>
+        <div class="chap on">二 · 董卓</div>
+        <div class="chap">三 · 官渡</div>
+        <div class="chap">四 · 赤壁</div>
+        <div class="chap">五 · 北伐</div>
+      </div>
+
+      <div class="node done" style="left:9%;top:82%"><div class="ring"></div><div class="inner">战</div><div class="lbl">汜水关</div></div>
+      <div class="node next" style="left:36%;top:59%"><div class="ring"></div><div class="inner">斩</div><div class="lbl">虎牢关 · 斩将</div></div>
+      <div class="node locked" style="left:60%;top:47%"><div class="ring"></div><div class="inner">突</div><div class="lbl">洛阳焚城 · 突围</div></div>
+      <div class="node altar" style="left:50%;top:30%"><div class="ring"></div><div class="inner">祭</div><div class="lbl">血祭祭坛</div></div>
+      <div class="node locked" style="left:73%;top:26%"><div class="ring"></div><div class="inner">休</div><div class="lbl">休整营</div></div>
+      <div class="node boss" style="left:84%;top:19%"><div class="ring"></div><div class="inner">吕</div><div class="lbl">吕布</div></div>
+
+      <div style="position:absolute;left:24px;bottom:22px;font-size:11px;letter-spacing:.18em;color:#7d7362">
+        每层从 2–3 条路线中选择 · 高风险高回报
+      </div>
+    </div>
+
+    <div class="map-side">
+      <div class="panel side-block">
+        <div class="kicker">当前节点</div>
+        <div class="h2" style="margin-top:8px">虎牢关</div>
+        <div style="display:flex;gap:8px;margin-top:10px"><span class="tag tag-red">斩将</span><span class="tag">难度 II</span></div>
+        <div style="font-size:12px;line-height:2;color:#b9ad95;margin-top:12px">
+          敌将血量过半会逃跑，需在战场中追击并击杀。小兵会持续增援。
+        </div>
+        <div class="kv" style="margin-top:12px"><span>预计用时</span><span>8–12 分钟</span></div>
+        <div class="kv" style="border-bottom:0"><span>首通奖励</span><span style="color:#e8c766">名将遗物碎片</span></div>
+      </div>
+
+      <div class="panel side-block">
+        <div class="kicker">队伍状态</div>
+        <div class="party" style="margin-top:12px">
+          <div class="row"><div class="tag tag-red">关</div><div><div style="font-size:13px;font-family:var(--serif)">关羽</div><div class="hp"><i style="width:82%"></i></div></div><div style="font-size:10px;color:#7d7362">82%</div></div>
+          <div class="row"><div class="tag tag-jade">赵</div><div><div style="font-size:13px;font-family:var(--serif)">赵云</div><div class="hp"><i style="width:64%"></i></div></div><div style="font-size:10px;color:#7d7362">64%</div></div>
+          <div class="row"><div class="tag">张</div><div><div style="font-size:13px;font-family:var(--serif)">张飞</div><div class="hp"><i style="width:91%"></i></div></div><div style="font-size:10px;color:#7d7362">91%</div></div>
+          <div class="row"><div class="tag">黄</div><div><div style="font-size:13px;font-family:var(--serif)">黄忠</div><div class="hp"><i style="width:47%"></i></div></div><div style="font-size:10px;color:#7d7362">47%</div></div>
+        </div>
+        <div class="rule" style="margin:16px 0"></div>
+        <div class="stat-row"><span class="stat-label">军需金币</span><span class="stat-value" style="color:#e8c766">1,280</span></div>
+      </div>
+
+      <div class="panel side-block" style="flex:1">
+        <div class="kicker">图例</div>
+        <div class="legend" style="margin-top:14px">
+          <div class="row"><div class="sw" style="background:rgba(111,150,148,.25);border-color:#6f9694"></div>已通过</div>
+          <div class="row"><div class="sw" style="background:rgba(192,57,43,.22);border-color:#e0503c"></div>当前可选</div>
+          <div class="row"><div class="sw" style="background:rgba(150,110,180,.18);border-color:#966eb4"></div>血祭祭坛</div>
+          <div class="row"><div class="sw" style="background:rgba(237,228,208,.05)"></div>未解锁</div>
+        </div>
+        <div style="margin-top:auto;display:flex;gap:10px">
+          <div class="btn btn-ghost" style="flex:1;height:48px;font-size:14px">整备</div>
+          <div class="btn btn-primary" style="flex:1.4;height:48px;font-size:14px">进入虎牢关</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 5. BATTLE HUD ================= -->
+<section class="screen" id="s5">
+  <div class="battle-scene">
+    <svg viewBox="0 0 1920 1080" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#2a2420"/><stop offset=".55" stop-color="#3a3029"/><stop offset="1" stop-color="#241d18"/>
+        </linearGradient>
+        <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#241f1a"/><stop offset="1" stop-color="#100e0c"/>
+        </linearGradient>
+        <radialGradient id="glow" cx=".5" cy=".5" r=".5">
+          <stop offset="0" stop-color="#c0392b" stop-opacity=".55"/><stop offset="1" stop-color="#c0392b" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <rect width="1920" height="1080" fill="url(#sky)"/>
+      <circle cx="1470" cy="300" r="132" fill="#b8452f" opacity=".30"/>
+      <path d="M0 560 L240 380 L420 500 L640 330 L900 560Z" fill="#1a1613" opacity=".9"/>
+      <path d="M980 580 L1240 400 L1460 540 L1700 360 L1920 580Z" fill="#191512" opacity=".9"/>
+      <rect x="0" y="580" width="1920" height="500" fill="url(#ground)"/>
+      <path d="M0 600 H1920" stroke="#c0392b" stroke-width="1" opacity=".18"/>
+      <g opacity=".18" stroke="#d4a017" fill="none">
+        <path d="M0 660 q180 -30 360 0 t360 0 t360 0 t360 0"/>
+        <path d="M0 720 q220 -24 440 0 t440 0 t440 0"/>
+      </g>
+      <g opacity=".85">
+        <rect x="150" y="470" width="14" height="150" fill="#0d0b09"/>
+        <path d="M164 480 l54 14 -54 18z" fill="#8c2a20"/>
+        <rect x="1720" y="450" width="14" height="170" fill="#0d0b09"/>
+        <path d="M1720 460 l-58 16 58 20z" fill="#8c2a20"/>
+      </g>
+      <g opacity=".5">
+        <path d="M300 1080 l20 -190 14 0 12 190z" fill="#0b0a09"/>
+        <path d="M360 1080 l14 -150 10 0 8 150z" fill="#0b0a09"/>
+        <path d="M1580 1080 l18 -170 12 0 10 170z" fill="#0b0a09"/>
+      </g>
+      <circle cx="960" cy="640" r="230" fill="url(#glow)" opacity=".35"/>
+    </svg>
+  </div>
+
+  <div class="hud-top">
+    <div class="objective">
+      <div class="name">斩将 · 虎牢关</div>
+      <div class="sub">击杀敌将 · 敌将血量过半会逃跑</div>
+      <div class="prog"><i></i></div>
+    </div>
+    <div class="boss-bar">
+      <div class="row"><span>华雄 · 西凉骁将</span><span>72%</span></div>
+      <div class="track"><div class="fill"></div></div>
+    </div>
+  </div>
+
+  <div class="hud-right">
+    <div class="mini-map">
+      <div class="p" style="left:32%;top:62%"></div>
+      <div class="p" style="left:38%;top:68%"></div>
+      <div class="p" style="left:26%;top:70%"></div>
+      <div class="p" style="left:44%;top:58%"></div>
+      <div class="e" style="left:60%;top:52%"></div>
+      <div class="e" style="left:66%;top:60%"></div>
+      <div class="e" style="left:72%;top:48%"></div>
+      <div class="e" style="left:58%;top:66%"></div>
+      <div class="e" style="left:78%;top:58%"></div>
+      <div class="lbl">虎牢关 · 北</div>
+    </div>
+    <div class="counter-row">
+      <div class="counter"><div class="k">击杀</div><div class="v">147</div></div>
+      <div class="counter"><div class="k">金币</div><div class="v" style="color:#e8c766">1,280</div></div>
+      <div class="counter"><div class="k">道具</div><div class="v">6</div></div>
+    </div>
+    <div class="tag tag-jade">房主 · Peer 1 · 在线 4</div>
+  </div>
+
+  <div class="hud-party">
+    <div class="pmate">
+      <div class="ava"></div>
+      <div>
+        <div class="nm"><span>赵云</span><em>同袍 · 靠近</em></div>
+        <div class="hp"><i style="width:64%"></i></div>
+        <div class="rage"><i style="width:38%"></i></div>
+      </div>
+    </div>
+    <div class="pmate">
+      <div class="ava"></div>
+      <div>
+        <div class="nm"><span>张飞</span><em>嘲讽中</em></div>
+        <div class="hp"><i style="width:91%"></i></div>
+        <div class="rage"><i style="width:72%"></i></div>
+      </div>
+    </div>
+    <div class="pmate" style="border-left-color:rgba(224,80,60,.8)">
+      <div class="ava" style="border-color:rgba(224,80,60,.6)"></div>
+      <div>
+        <div class="nm"><span>黄忠</span><em style="color:#e8a89e">倒地 · 8s</em></div>
+        <div class="hp"><i style="width:0%"></i></div>
+        <div class="rage"><i style="width:0%"></i></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="hud-self">
+    <div class="panel self-panel">
+      <div class="self-top">
+        <div class="self-ava"></div>
+        <div>
+          <div class="self-name">关羽</div>
+          <div class="self-sub">武圣 · 火 · 等级 7</div>
+        </div>
+      </div>
+      <div class="self-hp"><i></i><span>936 / 1200</span></div>
+      <div class="self-bars">
+        <div><div class="k">怒气</div><div class="bar gold"><i style="width:64%"></i></div></div>
+        <div><div class="k">技能</div><div class="bar jade"><i style="width:100%"></i></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="skill-dock">
+    <div class="skill-slot"><div class="k">J</div><div class="ic">斩</div></div>
+    <div class="skill-slot"><div class="k">K</div><div class="ic">突</div></div>
+    <div class="skill-slot"><div class="k">L</div><div class="ic">拖</div><div class="cd">3.2</div></div>
+    <div class="skill-slot ult"><div class="k">U</div><div class="ic">偃</div></div>
+  </div>
+
+  <div class="hud-hint">
+    <div><b>WASD</b> 移动 · <b>空格</b> 跳跃</div>
+    <div><b>J</b> 普攻 · <b>K</b> 冲刺 · <b>L</b> 技能 · <b>U</b> 大招</div>
+  </div>
+</section>
+
+<!-- ================= 6. RESULT ================= -->
+<section class="screen" id="s6">
+  <div class="battle-scene" style="opacity:.28">
+    <svg viewBox="0 0 1920 1080" preserveAspectRatio="none">
+      <rect width="1920" height="1080" fill="#14110f"/>
+      <circle cx="960" cy="420" r="320" fill="#c0392b" opacity=".12"/>
+      <rect x="0" y="720" width="1920" height="360" fill="#0c0b0a"/>
+    </svg>
+  </div>
+
+  <div class="result-wrap">
+    <div class="result-sub">CHAPTER II · 虎牢关 · 斩将成功</div>
+    <div class="result-title">大捷</div>
+    <div class="panel result-panel">
+      <div class="result-stats">
+        <div class="rstat"><div class="k">击杀</div><div class="v">312</div></div>
+        <div class="rstat"><div class="k">金币</div><div class="v" style="color:#e8c766">2,460</div></div>
+        <div class="rstat"><div class="k">用时</div><div class="v">09:42</div></div>
+        <div class="rstat"><div class="k">倒地次数</div><div class="v" style="color:#e8a89e">1</div></div>
+      </div>
+      <div class="reward-row">
+        <div class="reward"><div class="ic">刀</div><div><div class="nm">青龙偃月刀碎片</div><div class="ds">名将遗物 · 攻击 +15%</div></div></div>
+        <div class="reward"><div class="ic">火</div><div><div class="nm">燎原符</div><div class="ds">火 · 攻击 +10</div></div></div>
+        <div class="reward"><div class="ic">金</div><div><div class="nm">军需补给</div><div class="ds">金币 +320 · 全队</div></div></div>
+      </div>
+      <div class="rule" style="margin:22px 0 16px"></div>
+      <div style="display:flex;justify-content:space-between;font-size:12px;letter-spacing:.14em;color:#7d7362">
+        <span>章节解锁：第 3 章 · 官渡之战</span>
+        <span>难度解锁：噩梦 IV</span>
+        <span>隐藏条件：2 / 3</span>
+      </div>
+    </div>
+    <div class="result-actions">
+      <div class="btn btn-ghost">返回地图</div>
+      <div class="btn">重试</div>
+      <div class="btn btn-primary">下一章</div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 7. DIFFICULTY ================= -->
+<section class="screen" id="s7">
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-seal">乱世<br>烽火</div>
+      <div><div class="brand-name">乱世烽火</div><div class="brand-sub">Difficulty</div></div>
+    </div>
+    <div class="crumb"><span>单人出征</span><span class="sep">/</span><span class="now">选择难度</span><span class="sep">/</span><span>已解锁 3 / 5</span></div>
+  </div>
+
+  <div class="diff-wrap">
+    <div class="diff-head">
+      <div>
+        <div class="kicker">乱世愈险，名声愈盛</div>
+        <div class="h2" style="margin-top:10px">选择难度</div>
+      </div>
+      <div style="font-size:12px;letter-spacing:.18em;color:#7d7362">通关当前难度，解锁下一档</div>
+    </div>
+
+    <div class="diff-grid">
+      <div class="panel diff-card">
+        <div class="diff-sigil">一</div>
+        <div class="no">I</div><div class="nm">轻松</div>
+        <div class="ds">适合首次体验。敌人伤害降低，单人点数下调。</div>
+        <div class="diff-meta">
+          <div><div class="dm-k">推荐人数</div><div class="dm-v">1 人</div></div>
+          <div><div class="dm-k">首通奖励</div><div class="dm-v gold">军功 +100</div></div>
+        </div>
+        <div class="diff-affix"><div class="dm-k">词缀预览</div><div class="chips"><span class="chip">无额外词缀</span><span class="chip">教学提示</span></div></div>
+        <div class="diff-gauge"><div class="k">威胁</div><div class="track"><i class="on"></i><i></i><i></i><i></i><i></i></div></div>
+        <div class="diff-record">
+          <div class="dr-k">本档记录</div>
+          <div class="dr-row"><span>最佳用时</span><b>31:08</b></div>
+          <div class="dr-row"><span>最高击杀</span><b>386</b></div>
+          <div class="dr-row"><span>首通队伍</span><b>关羽</b></div>
+        </div>
+        <div class="mods"><div class="mod">敌人生命 -15%</div><div class="mod">单人刷怪 -20%</div></div>
+        <div class="tag" style="margin-top:auto">已通关</div>
+      </div>
+      <div class="panel diff-card">
+        <div class="diff-sigil">二</div>
+        <div class="no">II</div><div class="nm">普通</div>
+        <div class="ds">标准战场节奏，推荐 1–2 人。</div>
+        <div class="diff-meta">
+          <div><div class="dm-k">推荐人数</div><div class="dm-v">1–2 人</div></div>
+          <div><div class="dm-k">首通奖励</div><div class="dm-v gold">军功 +150</div></div>
+        </div>
+        <div class="diff-affix"><div class="dm-k">词缀预览</div><div class="chips"><span class="chip">标准数值</span><span class="chip">常规掉落</span></div></div>
+        <div class="diff-gauge"><div class="k">威胁</div><div class="track"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div></div>
+        <div class="diff-record">
+          <div class="dr-k">本档记录</div>
+          <div class="dr-row"><span>最佳用时</span><b>27:54</b></div>
+          <div class="dr-row"><span>最高击杀</span><b>441</b></div>
+          <div class="dr-row"><span>首通队伍</span><b>赵云 · 黄忠</b></div>
+        </div>
+        <div class="mods"><div class="mod">标准数值</div><div class="mod">无额外词缀</div></div>
+        <div class="tag" style="margin-top:auto">已通关</div>
+      </div>
+      <div class="panel diff-card on">
+        <div class="diff-sigil">三</div>
+        <div class="no">III</div><div class="nm">困难</div>
+        <div class="ds">精英开始携带词缀，补给更少。</div>
+        <div class="diff-meta">
+          <div><div class="dm-k">推荐人数</div><div class="dm-v">2–3 人</div></div>
+          <div><div class="dm-k">首通奖励</div><div class="dm-v gold">军功 +220</div></div>
+        </div>
+        <div class="diff-affix"><div class="dm-k">词缀预览</div><div class="chips"><span class="chip chip-red">精英护盾</span><span class="chip chip-red">火矢</span><span class="chip">补给 -1</span></div></div>
+        <div class="diff-gauge"><div class="k">威胁</div><div class="track"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></div></div>
+        <div class="diff-record on">
+          <div class="dr-k">本档记录</div>
+          <div class="dr-row"><span>最佳用时</span><b>24:36</b></div>
+          <div class="dr-row"><span>最高击杀</span><b>512</b></div>
+          <div class="dr-row"><span>首通队伍</span><b>关羽 · 张飞</b></div>
+        </div>
+        <div class="mods"><div class="mod">精英 +1 词缀</div><div class="mod">金币 -10%</div><div class="mod">Boss 血量 +20%</div></div>
+        <div class="tag tag-red" style="margin-top:auto">当前选择</div>
+      </div>
+      <div class="panel diff-card locked">
+        <div class="diff-sigil">四</div>
+        <div class="lock">通关困难解锁</div>
+        <div class="no">IV</div><div class="nm">噩梦</div>
+        <div class="ds">夜袭与火攻频率提升，敌人会追击倒地者。</div>
+        <div class="diff-meta">
+          <div><div class="dm-k">推荐人数</div><div class="dm-v">3–4 人</div></div>
+          <div><div class="dm-k">首通奖励</div><div class="dm-v gold">军功 +300</div></div>
+        </div>
+        <div class="diff-affix"><div class="dm-k">词缀预览</div><div class="chips"><span class="chip chip-red">夜袭</span><span class="chip chip-red">狂暴</span><span class="chip">救援 -30%</span></div></div>
+        <div class="diff-gauge high"><div class="k">威胁</div><div class="track"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></div></div>
+        <div class="diff-record locked">
+          <div class="dr-k">本档记录</div>
+          <div class="dr-row"><span>最佳用时</span><b>——</b></div>
+          <div class="dr-row"><span>最高击杀</span><b>——</b></div>
+          <div class="dr-row"><span>首通队伍</span><b>尚未通关</b></div>
+        </div>
+        <div class="mods"><div class="mod">精英 +2 词缀</div><div class="mod">视野受限</div><div class="mod">救援时间 -30%</div></div>
+      </div>
+      <div class="panel diff-card locked">
+        <div class="diff-sigil">五</div>
+        <div class="lock">通关噩梦解锁</div>
+        <div class="no">V</div><div class="nm">炼狱</div>
+        <div class="ds">为四人队伍准备的极限战场。</div>
+        <div class="diff-meta">
+          <div><div class="dm-k">推荐人数</div><div class="dm-v">4 人</div></div>
+          <div><div class="dm-k">首通奖励</div><div class="dm-v gold">军功 +400</div></div>
+        </div>
+        <div class="diff-affix"><div class="dm-k">词缀预览</div><div class="chips"><span class="chip chip-red">全精英</span><span class="chip chip-red">Boss 二阶段</span><span class="chip chip-red">无法复活</span></div></div>
+        <div class="diff-gauge high"><div class="k">威胁</div><div class="track"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div></div>
+        <div class="diff-record locked">
+          <div class="dr-k">本档记录</div>
+          <div class="dr-row"><span>最佳用时</span><b>——</b></div>
+          <div class="dr-row"><span>最高击杀</span><b>——</b></div>
+          <div class="dr-row"><span>首通队伍</span><b>尚未通关</b></div>
+        </div>
+        <div class="mods"><div class="mod">全精英词缀</div><div class="mod">Boss 追加阶段</div><div class="mod">无法复活</div></div>
+      </div>
+    </div>
+
+    <div class="diff-foot">
+      <div style="font-size:12px;letter-spacing:.14em;color:#7d7362">
+        当前队伍：1 人 · 导演点数自动下调 25%
+      </div>
+      <div style="display:flex;gap:12px">
+        <div class="btn btn-ghost">返回</div>
+        <div class="btn btn-primary" style="min-width:260px">进入第 1 章</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 8. CURSE ALTAR ================= -->
+<section class="screen" id="s8">
+  <div class="battle-scene" style="opacity:.5">
+    <svg viewBox="0 0 1920 1080" preserveAspectRatio="none">
+      <defs>
+        <radialGradient id="altarGlow" cx=".5" cy=".42" r=".5">
+          <stop offset="0" stop-color="#966eb4" stop-opacity=".5"/><stop offset="1" stop-color="#966eb4" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <rect width="1920" height="1080" fill="#0d0a0e"/>
+      <circle cx="960" cy="430" r="460" fill="url(#altarGlow)"/>
+      <path d="M760 1080 L820 700 L1100 700 L1160 1080Z" fill="#171219"/>
+      <g stroke="#966eb4" opacity=".3" fill="none">
+        <circle cx="960" cy="470" r="260"/><circle cx="960" cy="470" r="180"/><circle cx="960" cy="470" r="100"/>
+      </g>
+      <g fill="#966eb4" opacity=".5">
+        <circle cx="700" cy="300" r="2"/><circle cx="1240" cy="260" r="2"/><circle cx="1320" cy="520" r="2"/>
+        <circle cx="620" cy="560" r="2"/><circle cx="1100" cy="180" r="2"/>
+      </g>
+    </svg>
+  </div>
+
+  <div class="altar-wrap">
+    <div class="altar-title">血祭祭坛</div>
+    <div class="altar-sub">以血肉为祭 · 换取此行的力量</div>
+
+    <div class="altar-cards">
+      <div class="panel curse-card">
+        <div class="curse-sigil">蛊</div>
+        <div class="el"><span>诅咒 · 火</span><span>代价 III</span></div>
+        <div class="nm">嗜血蛊</div>
+        <div class="quote">「蛊入血脉，刀锋自渴。」</div>
+        <div class="gain">攻击力 +30</div>
+        <div class="ratio"><i class="g"></i><i class="g"></i><i class="g"></i><i class="c"></i><i class="c"></i></div>
+        <div class="cost">最大生命 -150</div>
+        <div class="curse-fit">
+          <div class="ct"><span class="ct-k">适合流派</span><div class="chips"><span class="chip">高攻速近战</span><span class="chip">吸血</span></div></div>
+          <div class="ct"><span class="ct-k">联动道具</span><div class="chips"><span class="chip chip-jade">青龙血</span><span class="chip chip-gold">虎符</span></div></div>
+        </div>
+        <div class="curse-risk">风险：低血量下容错极低，遇到火攻或箭雨容易连续倒地。</div>
+        <div class="curse-trigger"><span class="ct-k">触发</span><p>生命低于 30% 时蛊纹浮现，下一次普攻附加 40% 流血伤害。</p></div>
+        <div class="pick btn btn-ghost">选择此诅咒</div>
+      </div>
+      <div class="panel curse-card">
+        <div class="curse-sigil">玉</div>
+        <div class="el"><span>诅咒 · 水</span><span>代价 II</span></div>
+        <div class="nm">蚀骨玉</div>
+        <div class="quote">「玉寒侵骨，步沉如渊。」</div>
+        <div class="gain">攻击力 +15</div>
+        <div class="ratio"><i class="g"></i><i class="g"></i><i class="c"></i><i class="c"></i><i class="c"></i></div>
+        <div class="cost">移动速度 -60</div>
+        <div class="curse-fit">
+          <div class="ct"><span class="ct-k">适合流派</span><div class="chips"><span class="chip">站桩输出</span><span class="chip">守城</span></div></div>
+          <div class="ct"><span class="ct-k">联动道具</span><div class="chips"><span class="chip chip-jade">八阵图</span><span class="chip chip-gold">铁甲</span></div></div>
+        </div>
+        <div class="curse-risk">风险：追击斩将、突围关卡会明显吃力，依赖队友先手控制。</div>
+        <div class="curse-trigger"><span class="ct-k">触发</span><p>静止 2 秒后寒气聚拢，下一次技能范围 +25%。</p></div>
+        <div class="pick btn btn-ghost">选择此诅咒</div>
+      </div>
+      <div class="panel curse-card">
+        <div class="curse-sigil">锁</div>
+        <div class="el"><span>诅咒 · 金</span><span>代价 III</span></div>
+        <div class="nm">缚魂锁</div>
+        <div class="quote">「锁魂一寸，出刀一迟。」</div>
+        <div class="gain">攻击力 +25</div>
+        <div class="ratio"><i class="g"></i><i class="g"></i><i class="c"></i><i class="c"></i><i class="c"></i></div>
+        <div class="cost">普攻间隔 +0.08s</div>
+        <div class="curse-fit">
+          <div class="ct"><span class="ct-k">适合流派</span><div class="chips"><span class="chip">重击</span><span class="chip">单段爆发</span></div></div>
+          <div class="ct"><span class="ct-k">联动道具</span><div class="chips"><span class="chip chip-gold">春秋刀谱</span><span class="chip chip-red">战鼓</span></div></div>
+        </div>
+        <div class="curse-risk">风险：连段与取消手感变慢，面对群怪围堵时更难脱身。</div>
+        <div class="curse-trigger"><span class="ct-k">触发</span><p>每次第三段普攻命中，锁链收紧并额外造成一次 60% 伤害。</p></div>
+        <div class="pick btn btn-ghost">选择此诅咒</div>
+      </div>
+    </div>
+
+    <div class="altar-foot">
+      <div class="altar-note">全队共享同一次选择 · 选择后生成 2 件奖励宝箱</div>
+      <div class="btn btn-ghost">离开祭坛</div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 9. UI KIT ================= -->
+<section class="screen" id="s9">
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-seal">乱世<br>烽火</div>
+      <div><div class="brand-name">乱世烽火</div><div class="brand-sub">Interface System</div></div>
+    </div>
+    <div class="crumb"><span>设计规范</span><span class="sep">/</span><span class="now">UI KIT v0.4</span><span class="sep">/</span><span>1920 × 1080</span></div>
+  </div>
+
+  <div class="kit-wrap">
+    <div class="kit-head">
+      <div>
+        <div class="kicker">水墨 · 朱砂 · 鎏金</div>
+        <div class="h2" style="font-size:46px;margin-top:10px">界面组件总览</div>
+      </div>
+      <div class="kit-note">所有界面共用一套纸纹、金线框与暗角；<br>书法标题用于叙事，黑体数字用于战斗读数。</div>
+    </div>
+
+    <div class="kit-grid">
+      <div class="panel kit-block kit-colors">
+        <div class="kit-title">01 / 色板</div>
+        <div class="swatches">
+          <div class="swatch"><i style="background:#12100e"></i><b>墨黑</b><span>#12100E</span></div>
+          <div class="swatch"><i style="background:#c0392b"></i><b>朱砂</b><span>#C0392B</span></div>
+          <div class="swatch"><i style="background:#d4a017"></i><b>鎏金</b><span>#D4A017</span></div>
+          <div class="swatch"><i style="background:#2f4f4f"></i><b>青黛</b><span>#2F4F4F</span></div>
+          <div class="swatch"><i style="background:#ede4d0"></i><b>宣纸</b><span>#EDE4D0</span></div>
+        </div>
+        <div class="kit-sub">语义色</div>
+        <div class="semantic">
+          <span><i class="dot-red"></i>危险 / 敌方</span>
+          <span><i class="dot-gold"></i>奖励 / 目标</span>
+          <span><i class="dot-jade"></i>治疗 / 友方</span>
+          <span><i class="dot-purple"></i>诅咒 / 祭坛</span>
+        </div>
+      </div>
+
+      <div class="panel kit-block kit-type">
+        <div class="kit-title">02 / 字体层级</div>
+        <div class="type-row"><span class="type-k">H1</span><span class="type-h1">乱世烽火</span><span class="type-s">楷体 112 / 0.14em</span></div>
+        <div class="type-row"><span class="type-k">H2</span><span class="type-h2">选择难度</span><span class="type-s">楷体 46 / 0.16em</span></div>
+        <div class="type-row"><span class="type-k">BODY</span><span class="type-body">精英开始携带词缀，补给更少。</span><span class="type-s">黑体 12 / 1.9</span></div>
+        <div class="type-row"><span class="type-k">NUM</span><span class="type-num">1,280</span><span class="type-s">Bahnschrift 40</span></div>
+      </div>
+
+      <div class="panel kit-block kit-buttons">
+        <div class="kit-title">03 / 按钮状态</div>
+        <div class="btn btn-primary" style="width:100%"><span>主操作</span><span class="idx">ENTER</span></div>
+        <div class="btn" style="width:100%"><span>次操作</span><span class="idx">HOST</span></div>
+        <div class="btn btn-ghost" style="width:100%"><span>返回 / 取消</span><span class="idx">ESC</span></div>
+        <div class="btn" style="width:100%;opacity:.35"><span>未解锁</span><span class="idx">LOCKED</span></div>
+      </div>
+
+      <div class="panel kit-block kit-tags">
+        <div class="kit-title">04 / 标签与稀有度</div>
+        <div class="chips">
+          <span class="chip">普通</span><span class="chip chip-jade">木 · 回复</span>
+          <span class="chip chip-red">火 · 持续伤害</span><span class="chip chip-gold">金 · 名将遗物</span>
+          <span class="chip chip-purple">诅咒</span>
+        </div>
+        <div class="kit-sub">目标与状态</div>
+        <div class="status-strip">
+          <span class="tag">斩将</span><span class="tag tag-red">狂暴</span><span class="tag tag-jade">同袍</span>
+        </div>
+        <div class="kit-sub">稀有度阶梯</div>
+        <div class="rarity-row"><i class="r1"></i><i class="r2"></i><i class="r3"></i><i class="r4"></i></div>
+      </div>
+
+      <div class="panel kit-block kit-hud">
+        <div class="kit-title">05 / 战斗信息</div>
+        <div class="objective" style="min-width:0;width:100%;padding:10px 18px">
+          <div class="name" style="font-size:17px">夺旗 · 官渡营寨</div>
+          <div class="sub" style="font-size:10px">占领旗区并守住 90 秒</div>
+          <div class="prog"><i style="width:64%"></i></div>
+        </div>
+        <div class="kit-hp-row"><span>关羽</span><div class="hp"><i style="width:78%"></i></div><b>312 / 400</b></div>
+        <div class="kit-hp-row"><span>张飞</span><div class="hp"><i style="width:44%"></i></div><b>176 / 400</b></div>
+        <div class="skill-dock" style="position:static;transform:none;margin-top:6px">
+          <div class="skill-slot" style="width:54px;height:54px"><span class="k">J</span><span class="ic">斩</span></div>
+          <div class="skill-slot" style="width:54px;height:54px"><span class="k">K</span><span class="ic">突</span></div>
+          <div class="skill-slot" style="width:54px;height:54px"><span class="k">L</span><span class="ic">技</span></div>
+          <div class="skill-slot ult" style="width:62px;height:62px;margin-top:-4px"><span class="k">U</span><span class="ic">怒</span></div>
+        </div>
+      </div>
+
+      <div class="panel kit-block kit-nodes">
+        <div class="kit-title">06 / 地图节点</div>
+        <div class="node-demo">
+          <div class="node"><div class="ring"></div><div class="inner">战</div><div class="lbl">普通战斗</div></div>
+          <div class="node done"><div class="ring"></div><div class="inner">商</div><div class="lbl">已通过</div></div>
+          <div class="node next"><div class="ring"></div><div class="inner">祭</div><div class="lbl">当前可选</div></div>
+          <div class="node boss"><div class="ring"></div><div class="inner">将</div><div class="lbl">Boss</div></div>
+        </div>
+        <div class="kit-note" style="font-size:10px;line-height:1.9;text-align:left">菱形节点表示关卡；金线表示已走路线，朱红线表示可选分支。战斗、商店、祭坛与 Boss 共用同一节点骨架。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+(function () {
+  var order = ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9"];
+
+  function apply() {
+    var id = (location.hash || "#s1").slice(1);
+    var target = document.getElementById(id) || document.getElementById("s1");
+    document.querySelectorAll(".screen").forEach(function (s) {
+      s.classList.toggle("active", s === target);
+    });
+    document.querySelectorAll(".screen-nav a").forEach(function (a) {
+      a.classList.toggle("on", a.getAttribute("data-screen") === target.id);
+    });
+  }
+
+  function step(delta) {
+    var id = (location.hash || "#s1").slice(1);
+    var i = order.indexOf(id);
+    if (i < 0) i = 0;
+    var next = order[(i + delta + order.length) % order.length];
+    location.hash = "#" + next;
+  }
+
+  window.addEventListener("hashchange", apply);
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "ArrowRight") { step(1); e.preventDefault(); }
+    if (e.key === "ArrowLeft") { step(-1); e.preventDefault(); }
+  });
+  apply();
+})();
+</script>
+
+</body>
+</html>

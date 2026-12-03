@@ -1,0 +1,67 @@
+extends Node2D
+
+const NETWORK_PLAYER_SCENE := preload("res://game/scenes/network/network_player.tscn")
+const BATTLE_SCENE_PATH := "res://game/scenes/environment/test_plain.tscn"
+
+@export var spawn_points: Array[Node2D] = []
+
+@onready var players_label: Label = $UILayer/LobbyBox/PlayersLabel
+@onready var start_button: Button = $UILayer/LobbyBox/StartButton
+@onready var status_label: Label = $UILayer/LobbyBox/StatusLabel
+
+func _ready() -> void:
+    for child in get_children():
+        if child is Node2D:
+            spawn_points.append(child)
+    if NetworkManager.connected_players.is_empty() and multiplayer.multiplayer_peer != null:
+        NetworkManager._register_player(multiplayer.get_unique_id())
+    NetworkManager.player_registered.connect(_on_player_registered)
+    NetworkManager.player_removed.connect(_on_player_removed)
+    for peer_id in NetworkManager.connected_players:
+        _spawn_player(peer_id)
+    start_button.pressed.connect(_on_start_pressed)
+    NetworkManager.game_started.connect(_on_game_started)
+    _refresh_players()
+    if multiplayer.multiplayer_peer != null:
+        var role := "房主" if NetworkManager.is_host else "客户端"
+        status_label.text = "你是%s | Peer ID: %d" % [role, multiplayer.get_unique_id()]
+
+func _on_player_registered(peer_id: int) -> void:
+    _spawn_player(peer_id)
+
+func _on_player_removed(peer_id: int) -> void:
+    var players := get_tree().get_nodes_in_group("players")
+    for player in players:
+        if player.network_owner_id == peer_id:
+            player.queue_free()
+
+func _spawn_player(peer_id: int) -> void:
+    for existing in get_tree().get_nodes_in_group("players"):
+        if existing.get("network_owner_id") == peer_id:
+            return
+    if spawn_points.is_empty():
+        return
+    var spawn_index := peer_id % spawn_points.size()
+    var spawn_point := spawn_points[spawn_index]
+    var player := NETWORK_PLAYER_SCENE.instantiate()
+    player.global_position = spawn_point.global_position
+    add_child(player)
+    player.setup(peer_id, peer_id == multiplayer.get_unique_id())
+    _refresh_players()
+
+func _refresh_players() -> void:
+    var names := []
+    for peer_id in NetworkManager.connected_players:
+        names.append("玩家 %d" % peer_id)
+    players_label.text = "在线玩家 (%d/%d): %s" % [
+        NetworkManager.connected_players.size(), NetworkManager.MAX_PLAYERS, ", ".join(names)
+    ]
+
+func _on_start_pressed() -> void:
+    if not NetworkManager.is_host:
+        status_label.text = "只有房主可以开始游戏"
+        return
+    NetworkManager.start_game(BATTLE_SCENE_PATH)
+
+func _on_game_started(scene_path: String) -> void:
+    get_tree().change_scene_to_file(scene_path)

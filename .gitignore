@@ -1,0 +1,9 @@
+.godot/
+*.tmp
+tools_*.gd
+.cp*/
+.chromeprof*/
+.edgeprof*/
+_tmp_mp_test/
+*.log
+*.err

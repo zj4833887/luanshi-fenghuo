@@ -1,0 +1,215 @@
+extends Node
+
+const MODE_AUTO := -1
+const MODE_CLIENT := 0
+const MODE_HOST := 1
+
+var _authority_mode: int = MODE_AUTO
+
+var is_authority: bool:
+    get:
+        if _authority_mode == MODE_AUTO:
+            if NetworkManager.is_network_active():
+                return multiplayer.is_server()
+            return true
+        return _authority_mode == MODE_HOST
+    set(value):
+        _authority_mode = MODE_HOST if value else MODE_CLIENT
+
+func can_request() -> bool:
+    return is_authority or NetworkManager.is_network_active()
+
+func setup_host() -> void:
+    _authority_mode = MODE_HOST
+
+func setup_client() -> void:
+    _authority_mode = MODE_CLIENT
+
+func setup_auto() -> void:
+    _authority_mode = MODE_AUTO
+
+func request_enemy_damage(enemy: Node, amount: int, source_position: Vector2) -> void:
+    var enemy_path := str(enemy.get_path())
+    if is_authority:
+        _apply_enemy_damage(enemy_path, amount, source_position)
+    elif NetworkManager.is_network_active():
+        _server_enemy_damage.rpc_id(1, enemy_path, amount, source_position)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _server_enemy_damage(enemy_path: String, amount: int, source_position: Vector2) -> void:
+    if multiplayer.get_unique_id() != 1:
+        return
+    _apply_enemy_damage(enemy_path, amount, source_position)
+
+func _apply_enemy_damage(enemy_path: String, amount: int, source_position: Vector2) -> void:
+    var target := get_node_or_null(NodePath(enemy_path))
+    if target == null or not target.has_method("receive_authority_damage"):
+        return
+    target.receive_authority_damage(amount, source_position)
+
+func find_player_by_owner(owner_id: int) -> Node:
+    for player_node in get_tree().get_nodes_in_group("players"):
+        if "network_owner_id" in player_node and int(player_node.network_owner_id) == owner_id:
+            return player_node
+    return null
+
+func find_local_player() -> Node:
+    for player_node in get_tree().get_nodes_in_group("players"):
+        if "is_local_player" in player_node and player_node.is_local_player:
+            return player_node
+    return null
+
+func find_coin_by_id(coin_id: int) -> Node:
+    for coin in get_tree().get_nodes_in_group("coins"):
+        if "coin_id" in coin and int(coin.coin_id) == coin_id:
+            return coin
+    return null
+
+func request_coin_collect(coin_id: int, owner_id: int, value: int) -> void:
+    if coin_id == 0:
+        return
+    if is_authority:
+        _apply_coin_collect(coin_id, owner_id, value)
+    elif NetworkManager.is_network_active():
+        _server_coin_collect.rpc_id(1, coin_id, owner_id, value)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _server_coin_collect(coin_id: int, owner_id: int, value: int) -> void:
+    if multiplayer.get_unique_id() != 1:
+        return
+    _apply_coin_collect(coin_id, owner_id, value)
+
+func _apply_coin_collect(coin_id: int, owner_id: int, value: int) -> void:
+    var coin := find_coin_by_id(coin_id)
+    if coin == null:
+        if NetworkManager.is_network_active():
+            NetworkManager.broadcast_to_ready(self, "_client_coin_collected", [coin_id])
+        return
+    var target := find_player_by_owner(owner_id)
+    if target == null:
+        return
+    _apply_gold(owner_id, value)
+    if NetworkManager.is_network_active():
+        NetworkManager.broadcast_to_ready(self, "_client_coin_collected", [coin_id])
+    coin.queue_free()
+
+@rpc("authority", "call_remote", "reliable")
+func _client_coin_collected(coin_id: int) -> void:
+    var coin := find_coin_by_id(coin_id)
+    if coin != null:
+        coin.queue_free()
+
+func request_player_damage(owner_id: int, amount: int, source_position: Vector2) -> void:
+    if is_authority:
+        _apply_player_damage(owner_id, amount, source_position)
+    elif NetworkManager.is_network_active():
+        _server_player_damage.rpc_id(1, owner_id, amount, source_position)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _server_player_damage(owner_id: int, amount: int, source_position: Vector2) -> void:
+    if multiplayer.get_unique_id() != 1:
+        return
+    _apply_player_damage(owner_id, amount, source_position)
+
+func _apply_player_damage(owner_id: int, amount: int, source_position: Vector2) -> void:
+    var target := find_player_by_owner(owner_id)
+    if target == null or not target.has_method("receive_authority_player_damage"):
+        return
+    target.receive_authority_player_damage(amount, source_position)
+
+func broadcast_player_health(owner_id: int, current: int, maximum: int) -> void:
+    if is_authority and NetworkManager.is_network_active():
+        NetworkManager.broadcast_to_ready(self, "_client_player_health", [owner_id, current, maximum])
+
+@rpc("authority", "call_remote", "reliable")
+func _client_player_health(owner_id: int, current: int, maximum: int) -> void:
+    var target := find_player_by_owner(owner_id)
+    if target != null and target.has_method("receive_authority_player_health"):
+        target.receive_authority_player_health(current, maximum)
+
+func request_gold(owner_id: int, amount: int) -> void:
+    if is_authority:
+        _apply_gold(owner_id, amount)
+    elif NetworkManager.is_network_active():
+        _server_gold.rpc_id(1, owner_id, amount)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _server_gold(owner_id: int, amount: int) -> void:
+    if multiplayer.get_unique_id() != 1:
+        return
+    _apply_gold(owner_id, amount)
+
+func _apply_gold(owner_id: int, amount: int) -> void:
+    var target := find_player_by_owner(owner_id)
+    if target == null or not target.has_method("receive_authority_gold"):
+        return
+    target.receive_authority_gold(amount)
+    if is_authority and NetworkManager.is_network_active():
+        NetworkManager.broadcast_to_ready(self, "_client_gold", [owner_id, amount])
+
+@rpc("authority", "call_remote", "reliable")
+func _client_gold(owner_id: int, amount: int) -> void:
+    var target := find_player_by_owner(owner_id)
+    if target != null and target.has_method("receive_authority_gold"):
+        target.receive_authority_gold(amount)
+
+func request_item(owner_id: int, item: Dictionary) -> void:
+    if is_authority:
+        _apply_item(owner_id, item)
+    elif NetworkManager.is_network_active():
+        _server_item.rpc_id(1, owner_id, item)
+
+func find_pickup_by_id(pickup_id: int) -> Node:
+    for pickup in get_tree().get_nodes_in_group("item_pickups"):
+        if "pickup_id" in pickup and int(pickup.pickup_id) == pickup_id:
+            return pickup
+    return null
+
+func request_item_pickup(pickup_id: int, owner_id: int, item: Dictionary) -> void:
+    if pickup_id == 0:
+        return
+    if is_authority:
+        _apply_item_pickup(pickup_id, owner_id, item)
+    elif NetworkManager.is_network_active():
+        _server_item_pickup.rpc_id(1, pickup_id, owner_id, item)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _server_item_pickup(pickup_id: int, owner_id: int, item: Dictionary) -> void:
+    if multiplayer.get_unique_id() != 1:
+        return
+    _apply_item_pickup(pickup_id, owner_id, item)
+
+func _apply_item_pickup(pickup_id: int, owner_id: int, item: Dictionary) -> void:
+    var pickup := find_pickup_by_id(pickup_id)
+    if pickup == null:
+        return
+    _apply_item(owner_id, item)
+    if NetworkManager.is_network_active():
+        NetworkManager.broadcast_to_ready(self, "_client_item_pickup", [pickup_id])
+    pickup.queue_free()
+
+@rpc("authority", "call_remote", "reliable")
+func _client_item_pickup(pickup_id: int) -> void:
+    var pickup := find_pickup_by_id(pickup_id)
+    if pickup != null:
+        pickup.queue_free()
+
+@rpc("any_peer", "call_remote", "reliable")
+func _server_item(owner_id: int, item: Dictionary) -> void:
+    if multiplayer.get_unique_id() != 1:
+        return
+    _apply_item(owner_id, item)
+
+func _apply_item(owner_id: int, item: Dictionary) -> void:
+    var target := find_player_by_owner(owner_id)
+    if target == null or not target.has_method("receive_authority_item"):
+        return
+    target.receive_authority_item(item)
+    if is_authority and NetworkManager.is_network_active():
+        NetworkManager.broadcast_to_ready(self, "_client_item", [owner_id, item])
+
+@rpc("authority", "call_remote", "reliable")
+func _client_item(owner_id: int, item: Dictionary) -> void:
+    var target := find_player_by_owner(owner_id)
+    if target != null and target.has_method("receive_authority_item"):
+        target.receive_authority_item(item)

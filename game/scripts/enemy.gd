@@ -1,0 +1,163 @@
+extends CharacterBody2D
+
+signal health_changed(current: int, maximum: int)
+signal died
+
+@export var move_speed: float = 120.0
+@export var maximum_health: int = 80
+@export var attack_damage: int = 10
+@export var attack_interval: float = 1.5
+@export var attack_range: float = 42.0
+@export var coin_count: int = 1
+
+var current_health: int
+var attack_timer: float = 0.0
+var target: Node2D
+var gravity: float = ProjectSettings.get_setting("physics/2d/default_gravity")
+var network_enemy_id: int = 0
+
+const DEATH_EFFECT_SCENE := preload("res://game/scenes/vfx/death_effect.tscn")
+const COIN_SCENE := preload("res://game/scenes/objects/coin.tscn")
+
+@onready var sprite: Sprite2D = $Sprite2D
+
+func _ready() -> void:
+    current_health = maximum_health
+
+func _draw() -> void:
+    if current_health <= 0 or current_health >= maximum_health:
+        return
+    var health_ratio := float(current_health) / float(maximum_health)
+    draw_rect(Rect2(-20, -58, 40, 6), Color(0.0, 0.0, 0.0, 0.5))
+    draw_rect(Rect2(-20, -58, 40.0 * health_ratio, 6), Color(0.753, 0.224, 0.224))
+
+func _physics_process(delta: float) -> void:
+    if not BattleAuthority.is_authority:
+        return
+
+    if target == null or not is_instance_valid(target):
+        target = _find_nearest_player()
+        return
+
+    var direction_x := target.global_position.x - global_position.x
+    velocity.x = signf(direction_x) * move_speed
+    if not is_on_floor():
+        velocity.y += gravity * delta
+
+    attack_timer -= delta
+    if absf(direction_x) <= attack_range and attack_timer <= 0.0:
+        attack_timer = attack_interval
+        _attack()
+
+    if absf(direction_x) > attack_range * 0.5:
+        sprite.flip_h = direction_x < 0
+    move_and_slide()
+    _sync_network_position()
+
+func take_damage(amount: int, source_position: Vector2 = global_position) -> void:
+    BattleAuthority.request_enemy_damage(self, amount, source_position)
+
+func receive_authority_damage(amount: int, source_position: Vector2) -> void:
+    if current_health <= 0:
+        return
+    current_health = maxi(current_health - amount, 0)
+    health_changed.emit(current_health, maximum_health)
+    queue_redraw()
+    var knockback_direction := signf(global_position.x - source_position.x)
+    velocity.x += knockback_direction * 180.0
+    _sync_health_to_clients()
+    if current_health == 0:
+        var death_effect := DEATH_EFFECT_SCENE.instantiate()
+        get_parent().add_child(death_effect)
+        death_effect.global_position = global_position
+        if BattleAuthority.is_authority:
+            if NetworkManager.is_network_active():
+                _sync_death_to_clients()
+            _spawn_death_rewards(global_position)
+            died.emit()
+            queue_free()
+
+func apply_remote_health(current: int, maximum: int) -> void:
+    maximum_health = maximum
+    current_health = current
+    health_changed.emit(current_health, maximum_health)
+    queue_redraw()
+
+func apply_remote_death() -> void:
+    current_health = 0
+    queue_free()
+
+func _sync_health_to_clients() -> void:
+    if not BattleAuthority.is_authority or not NetworkManager.is_network_active():
+        return
+    var sync_host := get_parent()
+    if sync_host != null and sync_host.has_method("broadcast_enemy_health"):
+        sync_host.broadcast_enemy_health(name, current_health, maximum_health)
+
+func _sync_death_to_clients() -> void:
+    if not BattleAuthority.is_authority or not NetworkManager.is_network_active():
+        return
+    var sync_host := get_parent()
+    if sync_host != null and sync_host.has_method("broadcast_enemy_death"):
+        sync_host.broadcast_enemy_death(name)
+
+@rpc("authority", "call_local", "reliable")
+func _spawn_death_rewards(position_value: Vector2) -> void:
+    if not BattleAuthority.is_authority:
+        return
+    for coin_index in coin_count:
+        var coin_position := position_value + Vector2(
+            randf_range(-12.0, 12.0), randf_range(-18.0, -6.0)
+        )
+        var controller := get_parent()
+        if controller != null and not controller.has_method("spawn_coin_reward"):
+            controller = controller.get_parent()
+        if controller != null and controller.has_method("spawn_coin_reward"):
+            controller.spawn_coin_reward(coin_position)
+        else:
+            var coin := COIN_SCENE.instantiate()
+            get_parent().add_child(coin)
+            coin.global_position = coin_position
+
+func apply_difficulty_tier(tier: int) -> void:
+    var health_scale := 1.0 + 0.15 * float(tier - 1)
+    var damage_scale := 1.0 + 0.10 * float(tier - 1)
+    maximum_health = int(maximum_health * health_scale)
+    current_health = maximum_health
+    attack_damage = int(attack_damage * damage_scale)
+    coin_count = 1 + int(tier / 3.0)
+
+@rpc("authority", "call_remote", "reliable")
+func sync_network_state(position_value: Vector2, max_health: int, damage: int, coins: int) -> void:
+    global_position = position_value
+    maximum_health = max_health
+    current_health = max_health
+    attack_damage = damage
+    coin_count = coins
+
+@rpc("authority", "call_local", "unreliable")
+func sync_enemy_position(position_value: Vector2) -> void:
+    global_position = position_value
+
+func _sync_network_position() -> void:
+    if not NetworkManager.is_network_active():
+        return
+    var sync_host := get_parent()
+    if sync_host != null and sync_host.has_method("broadcast_enemy_position"):
+        sync_host.broadcast_enemy_position(name, global_position)
+
+func _attack() -> void:
+    if is_instance_valid(target) and target.has_method("take_damage"):
+        target.take_damage(attack_damage, global_position)
+
+func _find_nearest_player() -> Node2D:
+    var nearest: Node2D = null
+    var nearest_distance: float = INF
+    for player_node in get_tree().get_nodes_in_group("players"):
+        if player_node.current_health <= 0:
+            continue
+        var distance: float = global_position.distance_squared_to(player_node.global_position)
+        if distance < nearest_distance:
+            nearest_distance = distance
+            nearest = player_node
+    return nearest
