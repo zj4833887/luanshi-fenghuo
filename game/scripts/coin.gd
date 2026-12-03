@@ -43,5 +43,6 @@ func _on_body_entered(body: Node2D) -> void:
         return
     _collected = true
     visible = false
+    AudioDirector.play_varied("coin", -8.0)
     set_deferred("monitoring", false)
     BattleAuthority.request_coin_collect(coin_id, body.network_owner_id, value)

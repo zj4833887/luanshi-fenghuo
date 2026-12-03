@@ -1,0 +1,68 @@
+[
+ {
+  "name": "zhaoyun",
+  "source": "assets/concept_v2/tapnow_all/TapNow_1796310508040_image_1.jpg",
+  "softness": 12.0,
+  "step": 4.0
+ },
+ {
+  "name": "guanyu",
+  "source": "assets/concept_v2/tapnow_all/TapNow_1796310509548_image_1.jpg",
+  "softness": 12.0,
+  "step": 4.0
+ },
+ {
+  "name": "spearman_blue",
+  "source": "assets/concept_v2/tapnow_all/TapNow_1796310510341_image_1.jpg",
+  "softness": 12.0,
+  "step": 4.0
+ },
+ {
+  "name": "villager",
+  "source": "assets/concept_v2/tapnow_all/TapNow_1796310513623_image_1.jpg",
+  "softness": 12.0,
+  "step": 4.0
+ },
+ {
+  "name": "huangzhong",
+  "source": "assets/concept_v2/tapnow_all/TapNow_1796310516570_image_1.jpg",
+  "softness": 12.0,
+  "step": 4.0
+ },
+ {
+  "name": "zhugeliang",
+  "source": "assets/concept_v2/tapnow_all/TapNow_1796310520799_image_1.jpg",
+  "softness": 12.0,
+  "step": 4.0
+ },
+ {
+  "name": "archer_yellow",
+  "source": "assets/concept_v2/tapnow_all/TapNow_1796310596258_image_1.jpg",
+  "softness": 12.0,
+  "step": 4.0
+ },
+ {
+  "name": "spearman_yellow",
+  "source": "assets/concept_v2/tapnow_all/TapNow_1796310596930_image_1.jpg",
+  "softness": 12.0,
+  "step": 4.0
+ },
+ {
+  "name": "infantry_blue",
+  "source": "assets/concept_v2/tapnow_all/TapNow_1796310598255_image_1.jpg",
+  "softness": 12.0,
+  "step": 4.0
+ },
+ {
+  "name": "infantry_yellow",
+  "source": "assets/concept_v2/tapnow_all/TapNow_1796310599075_image_1.jpg",
+  "softness": 12.0,
+  "step": 4.0
+ },
+ {
+  "name": "lvbu",
+  "source": "assets/concept_v2/tapnow_all/TapNow_1796312450339_image_1.jpg",
+  "softness": 12.0,
+  "step": 4.0
+ }
+]

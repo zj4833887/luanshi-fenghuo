@@ -10,6 +10,9 @@ extends CanvasLayer
 @onready var objective_label: Label = $MarginContainer/ObjectiveLabel
 @onready var element_label: Label = $MarginContainer/ElementLabel
 @onready var network_label: Label = $MarginContainer/NetworkLabel
+@onready var boss_bar: ProgressBar = $MarginContainer/BossBar
+@onready var boss_label: Label = $MarginContainer/BossLabel
+@onready var level_label: Label = $MarginContainer/LevelLabel
 
 var objective_manager: Node = null
 var point_general_platform: Node = null
@@ -64,7 +67,7 @@ func _on_player_owner_ready(is_local: bool, player_node: Node) -> void:
         rage_bar.value = player.rage
 
 func _update_network_label() -> void:
-    if multiplayer.multiplayer_peer == null:
+    if not NetworkManager.is_network_active():
         var seed_value: int = GameState.run_seed if GameState != null else 0
         network_label.text = "离线模式 | 种子 %d" % seed_value
         return
@@ -125,6 +128,31 @@ func show_point_general(platform: Node) -> void:
     point_general_platform = platform
     if platform == null:
         objective_label.text = ""
+
+func show_boss_bar(boss: Node) -> void:
+    if boss == null or not is_instance_valid(boss):
+        boss_bar.visible = false
+        boss_label.visible = false
+        return
+    boss_bar.visible = true
+    boss_label.visible = true
+    boss_bar.max_value = boss.maximum_health
+    boss_bar.value = boss.current_health
+    boss_label.text = str(boss.get("boss_name"))
+
+func show_level_name(text: String) -> void:
+    level_label.text = text
+
+func update_boss_bar(boss: Node) -> void:
+    if boss == null or not is_instance_valid(boss):
+        boss_bar.visible = false
+        boss_label.visible = false
+        return
+    if not boss_bar.visible:
+        show_boss_bar(boss)
+        return
+    boss_bar.max_value = boss.maximum_health
+    boss_bar.value = boss.current_health
 
 func _on_objective_progress(text: String) -> void:
     objective_label.text = text

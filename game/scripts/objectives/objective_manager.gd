@@ -17,6 +17,8 @@ enum ObjectiveType { SURVIVE, DEFEND, BOSS, ESCAPE, KILL_GENERAL, CAPTURE_FLAG }
 @export var capture_position: Vector2 = Vector2(1200, 520)
 @export var capture_radius: float = 90.0
 @export var capture_duration: float = 20.0
+@export var defend_gate_position: Vector2 = Vector2(960, 560)
+@export var defend_gate_radius: float = 150.0
 
 var _elapsed: float = 0.0
 var _completed: bool = false
@@ -41,6 +43,7 @@ func _physics_process(delta: float) -> void:
                 _complete()
         ObjectiveType.DEFEND:
             _elapsed += delta
+            _apply_gate_pressure(delta)
             objective_progress.emit("守城 %d/%d 秒 | 城门 %d/%d" % [
                 int(_elapsed), int(defend_duration), defend_gate_health, defend_gate_max_health
             ])
@@ -62,7 +65,7 @@ func _complete() -> void:
     if _completed or _failed:
         return
     _completed = true
-    if BattleAuthority.is_authority and multiplayer.multiplayer_peer != null and multiplayer.is_server():
+    if BattleAuthority.is_authority and NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(self, "_client_complete")
     objective_completed.emit()
 
@@ -101,6 +104,19 @@ func damage_gate(amount: int) -> void:
     if objective_type != ObjectiveType.DEFEND or _completed or _failed:
         return
     defend_gate_health = maxi(defend_gate_health - amount, 0)
+    if defend_gate_health == 0:
+        fail()
+
+func _apply_gate_pressure(delta: float) -> void:
+    if defend_gate_health <= 0:
+        return
+    var total_damage: float = 0.0
+    for enemy in get_tree().get_nodes_in_group("enemies"):
+        if enemy.global_position.distance_to(defend_gate_position) <= defend_gate_radius:
+            total_damage += float(enemy.attack_damage) * 0.6 * delta
+    if total_damage <= 0.0:
+        return
+    defend_gate_health = maxi(defend_gate_health - int(ceil(total_damage)), 0)
     if defend_gate_health == 0:
         fail()
 

@@ -15,7 +15,7 @@ func _ready() -> void:
     for child in get_children():
         if child is Node2D:
             spawn_points.append(child)
-    if NetworkManager.connected_players.is_empty() and multiplayer.multiplayer_peer != null:
+    if NetworkManager.connected_players.is_empty() and NetworkManager.is_network_active():
         NetworkManager._register_player(multiplayer.get_unique_id())
     NetworkManager.player_registered.connect(_on_player_registered)
     NetworkManager.player_removed.connect(_on_player_removed)
@@ -25,7 +25,7 @@ func _ready() -> void:
     NetworkManager.game_started.connect(_on_game_started)
     NetworkManager.reconnect_succeeded.connect(_on_reconnect_succeeded)
     _refresh_players()
-    if multiplayer.multiplayer_peer != null:
+    if NetworkManager.is_network_active():
         var role := "房主" if NetworkManager.is_host else "客户端"
         status_label.text = "你是%s | Peer ID: %d" % [role, multiplayer.get_unique_id()]
     if GameState.run_seed == 0:
@@ -51,8 +51,8 @@ func _spawn_player(peer_id: int) -> void:
     var spawn_index := peer_id % spawn_points.size()
     var spawn_point := spawn_points[spawn_index]
     var player := NETWORK_PLAYER_SCENE.instantiate()
-    player.global_position = spawn_point.global_position
     add_child(player)
+    player.global_position = spawn_point.global_position
     player.setup(peer_id, peer_id == multiplayer.get_unique_id())
     _refresh_players()
 

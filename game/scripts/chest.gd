@@ -18,12 +18,13 @@ func _on_body_entered(body: Node2D) -> void:
     if NetworkManager.is_network_active() and not multiplayer.is_server():
         _request_open.rpc_id(1)
         return
-    _open()
+    _open.call_deferred()
 
 func _open() -> void:
     if _opened:
         return
     _opened = true
+    AudioDirector.play("chest", -3.0)
     $Visual.color = Color(0.235, 0.235, 0.235)
     var items: Array = []
     var pickup_ids: Array = []

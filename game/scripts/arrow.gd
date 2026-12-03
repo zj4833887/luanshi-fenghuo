@@ -32,6 +32,7 @@ func _on_body_entered(body: Node2D) -> void:
         get_parent().add_child(damage_number)
         damage_number.global_position = body.global_position + Vector2(0, -48)
         damage_number.set_amount(damage)
+        AudioDirector.play_varied("arrow", -10.0)
         queue_free()
     elif body is StaticBody2D:
         queue_free()

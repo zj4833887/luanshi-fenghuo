@@ -13,6 +13,8 @@ BattleAuthority="*res://game/scripts/network/battle_authority.gd"
 CombatEventBus="*res://game/scripts/combat/combat_event_bus.gd"
 GameState="*res://game/scripts/meta/game_state.gd"
 Progression="*res://game/scripts/meta/progression.gd"
+InputSetup="*res://game/scripts/input_setup.gd"
+AudioDirector="*res://game/scripts/audio/audio_director.gd"
 
 [display]
 window/size/viewport_width=1920

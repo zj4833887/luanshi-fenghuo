@@ -10,6 +10,8 @@ func _ready() -> void:
     attack_range = 90.0
     coin_count = 12
     current_health = maximum_health
+    if art_id == "":
+        art_id = "spearman_yellow"
     super._ready()
 
 func receive_authority_damage(amount: int, source_position: Vector2) -> void:

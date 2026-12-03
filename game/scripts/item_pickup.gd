@@ -22,4 +22,5 @@ func _on_body_entered(body: Node2D) -> void:
         return
     _collected = true
     visible = false
+    AudioDirector.play("pickup", -6.0)
     BattleAuthority.request_item_pickup(pickup_id, body.network_owner_id, item)

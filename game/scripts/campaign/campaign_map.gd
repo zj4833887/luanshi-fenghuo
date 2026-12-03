@@ -4,6 +4,16 @@ const LevelDatabase := preload("res://game/scripts/campaign/level_database.gd")
 
 const TEST_SCENE := preload("res://game/scenes/environment/test_plain.tscn")
 
+const CHAPTER_LINES := {
+    "chapter1": "苍天已死，黄巾四起。官军溃散，唯有以刀止乱。",
+    "chapter2": "虎牢关外落日如血，洛阳城头烽火连天。",
+    "chapter3": "官渡对峙，粮道即命脉，一炬可定北方。",
+    "chapter4": "长江风急，火船顺流，赤壁一夜改写天下。",
+    "chapter5": "剑阁崔嵬，五丈原秋风，北伐之路无归期。",
+    "hidden_nazhong": "毒瘴深林，蛮兵与象阵潜伏于雾中。",
+    "hidden_beimang": "北邙鬼火，术士与亡魂盘踞旧都。",
+}
+
 @export var chapter_id: String = "chapter1"
 
 var current_layer: int = 0
@@ -13,8 +23,32 @@ var _selection_pending: bool = false
 @onready var title_label: Label = $TitleLabel
 @onready var options_box: VBoxContainer = $OptionsBox
 @onready var status_label: Label = $StatusLabel
+@onready var preview: TextureRect = $Preview
+@onready var preview_title: Label = $PreviewTitle
+@onready var preview_text: Label = $PreviewText
+
+const TYPE_COLORS := {
+    "battle": Color(0.86, 0.68, 0.27),
+    "event": Color(0.22, 0.78, 0.88),
+    "rest": Color(0.42, 0.72, 0.46),
+    "curse_altar": Color(0.48, 0.30, 0.72),
+    "boss": Color(0.82, 0.22, 0.20),
+}
+
+const OBJECTIVE_LABELS := {
+    "survive": "坚守",
+    "defend": "守城",
+    "kill_general": "斩将",
+    "capture_flag": "夺旗",
+    "escape": "突围",
+    "boss": "讨伐",
+    "altar": "献祭",
+}
 
 func _ready() -> void:
+    UIFactory.style_screen(self, UIFactory.chapter_texture(chapter_id), 0.74)
+    UIFactory.add_header(self, "战役地图", "CAMPAIGN MAP / 选择下一战")
+    UIFactory.add_back_button(self, "返回章节", _on_open_chapter_selector)
     if not NetworkManager.level_selected.is_connected(_on_network_level_selected):
         NetworkManager.level_selected.connect(_on_network_level_selected)
     if not NetworkManager.chapter_selected.is_connected(_on_network_chapter_selected):
@@ -49,6 +83,7 @@ func _show_layer() -> void:
     if not Progression.is_chapter_unlocked(chapter_id):
         status_label.text = "章节未解锁"
         options_box.add_child(_create_chapter_switcher())
+        _refresh_preview()
         return
 
     var chapter := LevelDatabase.get_chapter(chapter_id)
@@ -59,11 +94,13 @@ func _show_layer() -> void:
     if NetworkManager.is_network_active() and not NetworkManager.is_host:
         status_label.text = "等待房主选择关卡…"
         options_box.add_child(_create_waiting_label())
+        _refresh_preview()
         return
 
     var layers: Array = chapter["layers"]
     if current_layer >= layers.size():
         status_label.text = "章节完成"
+        _refresh_preview()
         return
 
     var cycle_text := ""
@@ -78,25 +115,106 @@ func _show_layer() -> void:
     for level in layers[current_layer]:
         if level["type"] == "curse_altar":
             continue
-        var button := Button.new()
-        button.text = "%s（%s）" % [level["name"], _get_type_display(level["type"])]
-        button.pressed.connect(_on_level_selected.bind(level))
-        options_box.add_child(button)
+        options_box.add_child(_create_level_card(level))
     if current_layer == layers.size() - 1:
-        var curse_button := Button.new()
-        curse_button.text = "血祭祭坛（Boss 前可选诅咒）"
-        curse_button.pressed.connect(_on_curse_altar_selected)
-        options_box.add_child(curse_button)
+        var curse_card := _create_level_card({
+            "id": "%s_altar" % chapter_id,
+            "name": "血祭祭坛",
+            "type": "curse_altar",
+            "difficulty": 0,
+            "objective": "altar"
+        })
+        curse_card.pressed.connect(_on_curse_altar_selected)
+        options_box.add_child(curse_card)
     if Progression.has_challenge("all_main_chapters"):
         var cycle_button := Button.new()
         cycle_button.text = "进入轮回 +%d（通关全部主线后解锁）" % (GameState.cycle_count + 1)
+        UIFactory.prepare_button(cycle_button, Vector2(780, 56))
         cycle_button.pressed.connect(_on_cycle_pressed)
         options_box.add_child(cycle_button)
     if NetworkManager.is_network_active():
         var chapter_button := Button.new()
         chapter_button.text = "切换章节（房主）"
+        UIFactory.prepare_button(chapter_button, Vector2(780, 56))
         chapter_button.pressed.connect(_on_open_chapter_selector)
         options_box.add_child(chapter_button)
+    _refresh_preview()
+    UIFactory.focus_first(options_box)
+
+func _create_level_card(level: Dictionary) -> Button:
+    var level_type := str(level.get("type", "battle"))
+    var accent: Color = TYPE_COLORS.get(level_type, UIFactory.GOLD)
+    var difficulty := int(level.get("difficulty", 0))
+    var objective := str(level.get("objective", "survive"))
+    var button := Button.new()
+    button.custom_minimum_size = Vector2(780, 76)
+    button.focus_mode = Control.FOCUS_ALL
+    button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+    button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+    button.add_theme_font_size_override("font_size", 22)
+    button.add_theme_color_override("font_color", Color(0.94, 0.92, 0.86))
+    button.add_theme_color_override("font_hover_color", Color(1.0, 0.94, 0.78))
+    var stars := "★".repeat(clampi(difficulty, 0, 5)) if difficulty > 0 else "—"
+    button.text = "  %s   %s\n       %s ｜ 难度 %s ｜ %s" % [
+        _get_type_icon(level_type),
+        str(level.get("name", "关卡")),
+        _get_type_display(level_type),
+        stars,
+        str(OBJECTIVE_LABELS.get(objective, "战斗"))
+    ]
+    button.add_theme_stylebox_override("normal", UIFactory.make_card_style(accent, false))
+    button.add_theme_stylebox_override("hover", UIFactory.make_card_style(accent, true))
+    button.add_theme_stylebox_override("focus", UIFactory.make_card_style(accent, true))
+    button.add_theme_stylebox_override("pressed", UIFactory.make_card_style(accent, true))
+    button.set_meta("level_name", str(level.get("name", "")))
+    button.set_meta("level_type", level_type)
+    button.set_meta("level_objective", objective)
+    button.set_meta("level_difficulty", difficulty)
+    button.pressed.connect(_on_level_selected.bind(level))
+    button.focus_entered.connect(_show_level_preview.bind(button))
+    button.mouse_entered.connect(_show_level_preview.bind(button))
+    UIFactory.prepare_button(button, Vector2(780, 76))
+    return button
+
+func _get_type_icon(level_type: String) -> String:
+    match level_type:
+        "battle": return "⚔"
+        "event": return "✦"
+        "rest": return "⌂"
+        "curse_altar": return "☠"
+        "boss": return "♛"
+    return "◆"
+
+func _show_level_preview(button: Button) -> void:
+    var level_type := str(button.get_meta("level_type", "battle"))
+    var objective := str(button.get_meta("level_objective", "survive"))
+    var difficulty := int(button.get_meta("level_difficulty", 0))
+    preview_title.text = str(button.get_meta("level_name", ""))
+    var hint := ""
+    match objective:
+        "survive": hint = "在敌潮中坚守到计时结束。"
+        "defend": hint = "守住城门，撑过进攻波次。"
+        "kill_general": hint = "直取敌将，斩首即胜。"
+        "capture_flag": hint = "站入旗圈完成占领。"
+        "escape": hint = "在时限内抵达突围出口。"
+        "boss": hint = "先完成点将充能，再讨伐关底主将。"
+        "altar": hint = "以生命为代价换取强力诅咒，Boss 前可选。"
+    preview_text.text = "%s\n\n类型：%s\n难度：%s\n\n%s\n\n操作：WASD 移动 · J 攻击 · K 冲刺 · L 技能 · U 大招 · T 锦囊 · Start 暂停" % [
+        str(CHAPTER_LINES.get(chapter_id, "")),
+        _get_type_display(level_type),
+        "★".repeat(clampi(difficulty, 0, 5)) if difficulty > 0 else "—",
+        hint
+    ]
+
+func _refresh_preview() -> void:
+    var path := UIFactory.chapter_texture(chapter_id)
+    if ResourceLoader.exists(path):
+        preview.texture = load(path)
+    var chapter := LevelDatabase.get_chapter(chapter_id)
+    if preview_title.text == "":
+        preview_title.text = str(chapter.get("name", ""))
+    if preview_text.text == "":
+        preview_text.text = str(CHAPTER_LINES.get(chapter_id, ""))
 
 func _create_waiting_label() -> Label:
     var label := Label.new()
@@ -130,6 +248,7 @@ func _on_level_selected(level: Dictionary) -> void:
     _selection_pending = true
     var config := {
         "level_id": str(level["id"]),
+        "level_type": str(level["type"]),
         "chapter_id": chapter_id,
         "objective_type": str(level.get("objective", "survive")),
         "difficulty": GameState.selected_difficulty,
@@ -180,6 +299,7 @@ func _on_reconnect_succeeded() -> void:
 func _start_level(config: Dictionary) -> void:
     var instance := TEST_SCENE.instantiate()
     instance.set("level_id", config["level_id"])
+    instance.set("level_type", str(config.get("level_type", "battle")))
     instance.set("chapter_id", config["chapter_id"])
     instance.set("objective_type", config["objective_type"])
     instance.set("difficulty", config["difficulty"])
@@ -204,6 +324,7 @@ func _on_curse_altar_selected() -> void:
     _selection_pending = true
     var config := {
         "level_id": "%s_altar_cycle%d" % [chapter_id, GameState.cycle_count],
+        "level_type": "curse_altar",
         "chapter_id": chapter_id,
         "objective_type": "altar",
         "difficulty": GameState.selected_difficulty,

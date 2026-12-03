@@ -71,18 +71,18 @@ const CHARACTERS := {
         "ultimate_radius": 200.0,
         "rage": false
     },
-    "huatuo": {
-        "name": "华佗",
-        "role": "治疗支援",
-        "health": 880,
-        "damage": 22,
-        "speed": 305.0,
-        "skill_damage": 150,
-        "skill_cooldown": 10.0,
-        "skill_range_x": 120.0,
-        "skill_range_y": 120.0,
-        "ultimate_damage": 80,
-        "ultimate_radius": 180.0,
+    "huaxiong": {
+        "name": "华雄",
+        "role": "重装破阵",
+        "health": 1350,
+        "damage": 46,
+        "speed": 285.0,
+        "skill_damage": 110,
+        "skill_cooldown": 9.0,
+        "skill_range_x": 130.0,
+        "skill_range_y": 80.0,
+        "ultimate_damage": 150,
+        "ultimate_radius": 200.0,
         "rage": false
     }
 }

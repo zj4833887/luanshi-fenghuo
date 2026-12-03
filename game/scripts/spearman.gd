@@ -7,3 +7,6 @@ func _ready() -> void:
     attack_damage = 16
     attack_interval = 1.8
     current_health = maximum_health
+    if art_id == "":
+        art_id = "spearman_blue"
+    super._ready()

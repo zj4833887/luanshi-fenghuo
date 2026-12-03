@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+    html, body { margin: 0; padding: 0; background: transparent; }
+    #stage { width: 560px; height: 940px; background: transparent; }
+    #stage svg { width: 560px; height: 940px; display: block; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script src="../art_design/hero-kit.js"></script>
+<script src="../art_design/heroes-data.js"></script>
+<script>
+    const params = new URLSearchParams(location.search);
+    const heroId = params.get("hero") || "guanyu";
+    const hero = window.HEROES.find(h => h.id === heroId);
+    if (hero) {
+        document.getElementById("stage").innerHTML = window.HeroKit.render(hero.config);
+    }
+</script>
+</body>
+</html>

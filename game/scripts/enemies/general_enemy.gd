@@ -8,6 +8,8 @@ func _ready() -> void:
     attack_range = 60.0
     coin_count = 10
     current_health = maximum_health
+    if art_id == "":
+        art_id = "infantry_blue"
     super._ready()
 
 func _physics_process(delta: float) -> void:

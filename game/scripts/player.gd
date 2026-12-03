@@ -46,6 +46,7 @@ var gravity: float = ProjectSettings.get_setting("physics/2d/default_gravity")
 @onready var attack_area: Area2D = $AttackArea
 @onready var attack_collision: CollisionShape2D = $AttackArea/CollisionShape2D
 @onready var sprite: Sprite2D = $Sprite2D
+@onready var visual: Polygon2D = get_node_or_null("Visual") as Polygon2D
 @onready var camera: Camera2D = $Camera2D
 
 const HIT_EFFECT_SCENE := preload("res://game/scenes/vfx/hit_effect.tscn")
@@ -104,7 +105,35 @@ func apply_character_data(character: Dictionary) -> void:
     skill_range_y = float(character.get("skill_range_y", skill_range_y))
     ultimate_damage = int(character.get("ultimate_damage", ultimate_damage))
     ultimate_radius = float(character.get("ultimate_radius", ultimate_radius))
+    _apply_character_art()
     health_changed.emit(current_health, maximum_health)
+
+func _apply_character_art() -> void:
+    if sprite.has_method("set_actor_id"):
+        sprite.display_height = 150.0
+        sprite.set_actor_id(character_id)
+        if sprite.has_method("has_art") and sprite.has_art():
+            if visual != null:
+                visual.visible = false
+            return
+    var texture_path := "res://assets/characters/%s.png" % character_id
+    if not ResourceLoader.exists(texture_path):
+        return
+    var texture := load(texture_path) as Texture2D
+    if texture == null:
+        return
+    sprite.texture = texture
+    sprite.hframes = 1
+    sprite.vframes = 1
+    sprite.centered = true
+    # Source art is 560x940 with the feet near the bottom; scale to ~1.35m tall.
+    var target_height := 150.0
+    var art_scale := target_height / float(texture.get_height())
+    sprite.scale = Vector2(art_scale, art_scale)
+    sprite.position = Vector2(0.0, 3.0)
+    sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+    if visual != null:
+        visual.visible = false
 
 func _physics_process(delta: float) -> void:
     if not is_local_player:
@@ -125,11 +154,21 @@ func _physics_process(delta: float) -> void:
         velocity.y += gravity * delta
     elif Input.is_action_just_pressed("jump"):
         velocity.y = -jump_speed
+        AudioDirector.play("jump", -6.0)
 
     if direction != 0:
         facing = 1 if direction > 0 else -1
-        sprite.flip_h = facing < 0
+        if sprite.has_method("set_facing"):
+            sprite.set_facing(facing)
+        else:
+            sprite.flip_h = facing < 0
         attack_area.position.x = absf(attack_area.position.x) * facing
+
+    if sprite.has_method("play_walk"):
+        if absf(direction) > 0.05 and is_on_floor():
+            sprite.play_walk()
+        else:
+            sprite.play_idle()
 
     if Input.is_action_just_pressed("ultimate") and rage >= ultimate_rage_cost and not is_ultimate_active:
         _use_ultimate()
@@ -166,15 +205,27 @@ func _attack() -> void:
     can_attack = false
     _active_attack_id = BattleAuthority.begin_attack()
     _active_proc = 1.0
+    if sprite.has_method("play_attack"):
+        sprite.play_attack(maxf(attack_cooldown * 0.9, 0.22))
+    AudioDirector.play_varied("slash")
+    _spawn_attack_slash()
     _deal_damage("basic")
-    await get_tree().create_timer(attack_cooldown).timeout
+    await get_tree().create_timer(attack_cooldown, true, false, true).timeout
     can_attack = true
 
 func _deal_damage(attack_kind: String = "basic") -> void:
     var hit_any: bool = false
+    var targets: Array[Node] = []
     for body in attack_area.get_overlapping_bodies():
         if body == self:
             continue
+        targets.append(body)
+    for body in get_tree().get_nodes_in_group("enemies"):
+        if not is_instance_valid(body) or targets.has(body):
+            continue
+        if body.has_method("take_damage") and _in_attack_arc(body.global_position):
+            targets.append(body)
+    for body in targets:
         if body.has_method("take_damage"):
             body.take_damage(attack_damage, global_position)
             _spawn_hit_effect(body.global_position)
@@ -184,7 +235,23 @@ func _deal_damage(attack_kind: String = "basic") -> void:
     if hit_any:
         _shake_camera()
         _start_hit_stop()
+        AudioDirector.play_varied("hit")
+        InputSetup.vibrate(0.35, 0.55, 0.08)
     add_rage(3)
+
+func _in_attack_arc(target_position: Vector2) -> bool:
+    var offset: Vector2 = target_position - global_position
+    if offset.x * float(facing) < -12.0:
+        return false
+    return absf(offset.x) <= attack_range + 40.0 and absf(offset.y) <= attack_range
+
+func _spawn_attack_slash() -> void:
+    var slash := SKILL_SLASH_SCENE.instantiate()
+    slash.lifetime = 0.14
+    slash.scale = Vector2(facing * 0.8, 0.8)
+    slash.modulate = Color(1.0, 0.95, 0.75, 0.85)
+    get_parent().add_child(slash)
+    slash.global_position = global_position + Vector2(facing * 42.0, 0)
 
 func _emit_hit_event(target: Node, amount: int, attack_kind: String) -> void:
     if CombatEventBus == null:
@@ -239,7 +306,7 @@ func _spawn_damage_number(position: Vector2, amount: int) -> void:
     damage_number.set_amount(amount)
 
 func _shake_camera() -> void:
-    _shake_strength = 7.0
+    _shake_strength = 9.0
 
 func _start_hit_stop() -> void:
     if _hit_stop_active:
@@ -250,18 +317,24 @@ func _start_hit_stop() -> void:
     Engine.time_scale = 1.0
     _hit_stop_active = false
 
+func _shake_camera_strong() -> void:
+    _shake_strength = 15.0
+
 func _start_dash() -> void:
     can_dash = false
     is_dashing = true
     velocity = Vector2(facing * dash_speed, 0)
-    await get_tree().create_timer(dash_duration).timeout
+    AudioDirector.play_varied("dash", -4.0)
+    InputSetup.vibrate(0.15, 0.25, 0.06)
+    await get_tree().create_timer(dash_duration, true, false, true).timeout
     is_dashing = false
-    await get_tree().create_timer(dash_cooldown).timeout
+    await get_tree().create_timer(dash_cooldown, true, false, true).timeout
     can_dash = true
 
 func _use_skill() -> void:
     can_skill = false
     _skill_timer = skill_cooldown
+    AudioDirector.play_varied("slash_heavy", -2.0)
     var hit_any: bool = false
     _active_attack_id = BattleAuthority.begin_attack()
     _active_proc = 0.8
@@ -328,23 +401,25 @@ func _use_skill() -> void:
                     _spawn_damage_number(body.global_position, skill_damage)
                     _emit_hit_event(body, skill_damage, "skill")
                     hit_any = true
-        "huatuo":
-            var heal_radius := 120.0
-            heal(skill_damage)
+        "huaxiong":
+            var smash_radius := 150.0
             for body in get_tree().get_nodes_in_group("enemies"):
                 var offset: Vector2 = body.global_position - global_position
-                if offset.length() <= heal_radius:
-                    body.take_damage(int(skill_damage * 0.3), global_position)
+                if absf(offset.x) <= smash_radius and absf(offset.y) <= 110.0:
+                    body.take_damage(skill_damage, global_position)
                     _spawn_hit_effect(body.global_position)
-                    _emit_hit_event(body, int(skill_damage * 0.3), "skill")
+                    _spawn_damage_number(body.global_position, skill_damage)
+                    _emit_hit_event(body, skill_damage, "skill")
                     hit_any = true
 
     if hit_any:
         _shake_camera()
         _start_hit_stop()
+        AudioDirector.play("hit_crit", -2.0)
+        InputSetup.vibrate(0.5, 0.8, 0.12)
     add_rage(12)
 
-    await get_tree().create_timer(skill_cooldown).timeout
+    await get_tree().create_timer(skill_cooldown, true, false, true).timeout
     can_skill = true
 
 func get_skill_progress() -> float:
@@ -356,6 +431,9 @@ func _use_ultimate() -> void:
     is_ultimate_active = true
     _active_attack_id = BattleAuthority.begin_attack()
     _active_proc = 1.0
+    AudioDirector.play("slash_heavy", 0.0)
+    AudioDirector.play("boss_roar", -10.0)
+    InputSetup.vibrate(0.8, 1.0, 0.4)
     _emit_skill_cast("ultimate")
     rage -= ultimate_rage_cost
     rage_changed.emit(rage, 100)
@@ -367,7 +445,7 @@ func _use_ultimate() -> void:
     slash.global_position = global_position
 
     for hit_index in 3:
-        await get_tree().create_timer(ultimate_hit_delay).timeout
+        await get_tree().create_timer(ultimate_hit_delay, true, false, true).timeout
         if current_health <= 0:
             break
         var hit_any := false
@@ -382,6 +460,7 @@ func _use_ultimate() -> void:
         if hit_any:
             _shake_camera()
             _start_hit_stop()
+            AudioDirector.play("hit_crit", -1.0)
 
     is_ultimate_active = false
 
@@ -400,6 +479,8 @@ func receive_authority_player_damage(amount: int, source_position: Vector2) -> v
         return
     current_health = maxi(current_health - amount, 0)
     health_changed.emit(current_health, maximum_health)
+    AudioDirector.play_varied("hurt", -3.0)
+    InputSetup.vibrate(0.6, 0.9, 0.16)
     var knockback_direction := signf(global_position.x - source_position.x)
     velocity.x += knockback_direction * 160.0
     add_rage(4)
@@ -411,6 +492,7 @@ func receive_authority_player_damage(amount: int, source_position: Vector2) -> v
         })
     BattleAuthority.broadcast_player_health(network_owner_id, current_health, maximum_health)
     if current_health == 0:
+        AudioDirector.play("death")
         died.emit()
         queue_free()
 

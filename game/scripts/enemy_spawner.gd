@@ -83,11 +83,11 @@ func _physics_process(delta: float) -> void:
     var enemy := _instantiate_enemy(scene)
     enemy.name = "Enemy_%d" % _next_enemy_id
     _next_enemy_id += 1
-    enemy.global_position = spawn_point.global_position
     add_child(enemy)
+    enemy.global_position = spawn_point.global_position
     if _cycle_count > 0 and enemy.has_method("apply_cycle_scale"):
         enemy.apply_cycle_scale(_cycle_count)
-    if multiplayer.multiplayer_peer != null and multiplayer.is_server():
+    if NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(self, "_spawn_enemy_remote", [
             scene_id,
             enemy.name,
@@ -120,13 +120,14 @@ func _spawn_from_budget() -> void:
     var enemy := _instantiate_enemy(scene)
     enemy.name = "Enemy_%d" % _next_enemy_id
     _next_enemy_id += 1
-    enemy.global_position = _pick_spawn_position()
+    var spawn_position := _pick_spawn_position()
     add_child(enemy)
+    enemy.global_position = spawn_position
     if not affix.is_empty():
         EnemyAffix.apply(enemy, affix)
     if _cycle_count > 0 and enemy.has_method("apply_cycle_scale"):
         enemy.apply_cycle_scale(_cycle_count)
-    if multiplayer.multiplayer_peer != null and multiplayer.is_server():
+    if NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(self, "_spawn_enemy_remote", [
             scene_id,
             enemy.name,
@@ -170,7 +171,6 @@ func _spawn_enemy_remote(
         return
     var enemy := scene.instantiate()
     enemy.name = enemy_name
-    enemy.global_position = spawn_position
     enemy.maximum_health = max_health
     enemy.current_health = current_health_value
     enemy.attack_damage = damage
@@ -179,6 +179,7 @@ func _spawn_enemy_remote(
         enemy.set_meta("affix_id", affix_id)
         enemy.set_meta("affix_name", affix_name)
     add_child(enemy)
+    enemy.global_position = spawn_position
     if affix_id != "":
         EnemyAffix.apply_visual(enemy, {"id": affix_id, "name": affix_name})
 

@@ -14,46 +14,115 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-color = Color(0.929412, 0.894118, 0.815686, 1)
+color = Color(0.02, 0.025, 0.032, 0.82)
 
-[node name="CenterContainer" type="CenterContainer" parent="."]
+[node name="LeftColumn" type="VBoxContainer" parent="."]
 layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 96.0
+offset_top = -360.0
+offset_right = 760.0
+offset_bottom = 360.0
+theme_override_constants/separation = 10
 
-[node name="MenuBox" type="VBoxContainer" parent="CenterContainer"]
+[node name="Kicker" type="Label" parent="LeftColumn"]
 layout_mode = 2
-custom_minimum_size = Vector2(420, 0)
-theme_override_constants/separation = 16
+theme_override_colors/font_color = Color(0.86, 0.68, 0.27, 1)
+theme_override_font_sizes/font_size = 17
+text = "THREE KINGDOMS · CO-OP ROGUELITE"
 
-[node name="Title" type="Label" parent="CenterContainer/MenuBox"]
+[node name="Title" type="Label" parent="LeftColumn"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 48
+theme_override_colors/font_color = Color(1, 0.94, 0.82, 1)
+theme_override_colors/font_outline_color = Color(0.02, 0.025, 0.03, 1)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 104
 text = "乱世烽火"
-horizontal_alignment = 1
 
-[node name="SinglePlayerButton" type="Button" parent="CenterContainer/MenuBox"]
+[node name="Subtitle" type="Label" parent="LeftColumn"]
 layout_mode = 2
-text = "单人游戏"
+theme_override_colors/font_color = Color(0.58, 0.65, 0.67, 1)
+theme_override_font_sizes/font_size = 20
+text = "群雄逐鹿 · 四人同袍 · 以战养战"
 
-[node name="HostButton" type="Button" parent="CenterContainer/MenuBox"]
+[node name="Spacer" type="Control" parent="LeftColumn"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+
+[node name="MenuBox" type="VBoxContainer" parent="LeftColumn"]
+layout_mode = 2
+custom_minimum_size = Vector2(560, 0)
+theme_override_constants/separation = 10
+
+[node name="SinglePlayerButton" type="Button" parent="LeftColumn/MenuBox"]
+layout_mode = 2
+text = "单人出征"
+
+[node name="HostButton" type="Button" parent="LeftColumn/MenuBox"]
 layout_mode = 2
 text = "创建房间（房主）"
 
-[node name="AddressInput" type="LineEdit" parent="CenterContainer/MenuBox"]
+[node name="AddressInput" type="LineEdit" parent="LeftColumn/MenuBox"]
 layout_mode = 2
+custom_minimum_size = Vector2(0, 48)
 placeholder_text = "主机地址，默认 127.0.0.1"
 
-[node name="JoinButton" type="Button" parent="CenterContainer/MenuBox"]
+[node name="JoinButton" type="Button" parent="LeftColumn/MenuBox"]
 layout_mode = 2
 text = "加入房间"
 
-[node name="CodexButton" type="Button" parent="CenterContainer/MenuBox"]
+[node name="CodexButton" type="Button" parent="LeftColumn/MenuBox"]
 layout_mode = 2
-text = "图鉴"
+text = "图鉴与战绩"
 
-[node name="StatusLabel" type="Label" parent="CenterContainer/MenuBox"]
+[node name="StatusLabel" type="Label" parent="LeftColumn/MenuBox"]
 layout_mode = 2
+theme_override_colors/font_color = Color(0.58, 0.65, 0.67, 1)
+theme_override_font_sizes/font_size = 16
 text = "未连接"
-horizontal_alignment = 1
+
+[node name="InfoPanel" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -560.0
+offset_top = -286.0
+offset_right = -72.0
+offset_bottom = -64.0
+
+[node name="InfoBox" type="VBoxContainer" parent="InfoPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="InfoTitle" type="Label" parent="InfoPanel/InfoBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.68, 0.27, 1)
+theme_override_font_sizes/font_size = 18
+text = "战况简报"
+
+[node name="InfoText" type="Label" parent="InfoPanel/InfoBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.80, 0.78, 1)
+theme_override_font_sizes/font_size = 17
+text = "7 章 · 25 关完整路线\n手柄：X 普攻 / A 跳跃 / B 冲刺 / Y 技能\nRB 大招 / LB 锦囊 / Start 暂停"
+
+[node name="VersionLabel" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -560.0
+offset_top = -46.0
+offset_right = -72.0
+offset_bottom = -20.0
+theme_override_colors/font_color = Color(0.48, 0.52, 0.54, 1)
+theme_override_font_sizes/font_size = 14
+text = "VERSION 0.5 · LOCAL PLAYTEST BUILD"
+horizontal_alignment = 2

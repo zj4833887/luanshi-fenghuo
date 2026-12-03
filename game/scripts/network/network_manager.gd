@@ -49,7 +49,10 @@ func _trace(message: String) -> void:
         print("NET_TRACE %s" % message)
 
 func is_network_active() -> bool:
-    return multiplayer.multiplayer_peer != null
+    var peer := multiplayer.multiplayer_peer
+    if peer == null:
+        return false
+    return not (peer is OfflineMultiplayerPeer)
 
 func host_game(port: int = DEFAULT_PORT) -> Error:
     var peer := ENetMultiplayerPeer.new()
@@ -95,14 +98,18 @@ func join_game(address: String = "127.0.0.1", port: int = DEFAULT_PORT) -> Error
 func leave_game() -> void:
     _trace("leave_game")
     _cancel_reconnect()
-    if multiplayer.multiplayer_peer != null:
-        multiplayer.multiplayer_peer.close()
-    multiplayer.multiplayer_peer = null
+    _reset_to_offline_peer()
     is_host = false
     connected_players.clear()
     battle_ready_peers.clear()
     peer_sessions.clear()
     BattleAuthority.setup_auto()
+
+func _reset_to_offline_peer() -> void:
+    var peer := multiplayer.multiplayer_peer
+    if peer != null and not (peer is OfflineMultiplayerPeer):
+        peer.close()
+    multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 
 func notify_battle_ready() -> void:
     if not is_network_active():
@@ -122,7 +129,7 @@ func notify_battle_leave() -> void:
         _server_battle_leave.rpc_id(1)
 
 func _is_peer_connected() -> bool:
-    if multiplayer.multiplayer_peer == null:
+    if not is_network_active():
         return false
     return multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
 
@@ -375,7 +382,7 @@ func _sync_run_seed(seed_value: int, cycle_count: int) -> void:
     run_seed_synced.emit(seed_value, cycle_count)
 
 func request_return_to_map() -> void:
-    if multiplayer.multiplayer_peer == null:
+    if not is_network_active():
         return_to_map_requested.emit()
         return
     if multiplayer.is_server():
@@ -385,7 +392,7 @@ func request_return_to_map() -> void:
         _server_return_to_map.rpc_id(1)
 
 func request_restart() -> void:
-    if multiplayer.multiplayer_peer == null:
+    if not is_network_active():
         return
     if multiplayer.is_server():
         _restart_battle.rpc()

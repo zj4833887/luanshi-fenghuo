@@ -2,23 +2,40 @@ extends Node2D
 
 const CharacterDatabase := preload("res://game/scripts/characters/character_database.gd")
 const RESULT_SCREEN_SCENE := preload("res://game/scenes/ui/result_screen.tscn")
-const BOSS_SCENE := preload("res://game/scenes/enemies/boss_zhangjiao.tscn")
+const BOSS_SCENE := preload("res://game/scenes/enemies/boss_generic.tscn")
+const BossDatabase := preload("res://game/scripts/campaign/boss_database.gd")
 const OBJECTIVE_MANAGER_SCENE := preload("res://game/scenes/objectives/objective_manager.tscn")
 const CURSE_ALTAR_SCENE := preload("res://game/scenes/objectives/curse_altar.tscn")
 const CHEST_SCENE := preload("res://game/scenes/objects/chest.tscn")
 const GENERAL_SCENE := preload("res://game/scenes/enemies/general_enemy.tscn")
 const CAPTURE_FLAG_SCENE := preload("res://game/scenes/objectives/capture_flag.tscn")
 const POINT_GENERAL_PLATFORM_SCENE := preload("res://game/scenes/objectives/point_general_platform.tscn")
+const LEVEL_CHOICE_SCENE := preload("res://game/scenes/objectives/level_choice.tscn")
 const PropDirector := preload("res://game/scripts/combat/prop_director.gd")
 const PLAYER_SCENE := preload("res://game/scenes/characters/player.tscn")
+const ItemDatabase := preload("res://game/scripts/item_database.gd")
+const LevelDatabase := preload("res://game/scripts/campaign/level_database.gd")
+
+const CHAPTER_THEMES := {
+    "chapter1": {"sky": Color(0.043, 0.086, 0.110), "ground": Color(0.12, 0.13, 0.13), "accent": Color(0.85, 0.72, 0.25)},
+    "chapter2": {"sky": Color(0.110, 0.067, 0.055), "ground": Color(0.16, 0.12, 0.10), "accent": Color(0.72, 0.24, 0.18)},
+    "chapter3": {"sky": Color(0.075, 0.098, 0.086), "ground": Color(0.13, 0.15, 0.12), "accent": Color(0.36, 0.52, 0.36)},
+    "chapter4": {"sky": Color(0.110, 0.063, 0.043), "ground": Color(0.13, 0.11, 0.10), "accent": Color(0.86, 0.44, 0.20)},
+    "chapter5": {"sky": Color(0.102, 0.075, 0.133), "ground": Color(0.14, 0.12, 0.16), "accent": Color(0.52, 0.44, 0.62)},
+    "hidden_nazhong": {"sky": Color(0.078, 0.098, 0.063), "ground": Color(0.12, 0.15, 0.10), "accent": Color(0.42, 0.62, 0.28)},
+    "hidden_beimang": {"sky": Color(0.102, 0.075, 0.133), "ground": Color(0.13, 0.12, 0.15), "accent": Color(0.52, 0.40, 0.62)},
+}
 
 const CAPTURE_FLAG_POSITION := Vector2(1200, 620)
+const ESCAPE_EXIT_POSITION := Vector2(2760, 620)
+const DEFEND_GATE_POSITION := Vector2(960, 560)
 const PLAYER_SPAWN_POSITIONS := [
     Vector2(480, 520), Vector2(620, 520), Vector2(760, 520), Vector2(900, 520)
 ]
 
 @export var selected_character: String = "guanyu"
 @export var level_id: String = ""
+@export var level_type: String = "battle"
 @export var chapter_id: String = "chapter1"
 @export var difficulty: int = 1
 @export var is_boss_level: bool = false
@@ -47,11 +64,18 @@ var _curse_options: Array = []
 var _curse_pending: bool = false
 var _next_coin_id: int = 1
 var _next_prop_id: int = 1
+var _escape_exit: Node2D
+var _defend_gate: Node2D
+var _level_choice: Node
+var _choice_options: Array = []
 var _disconnected_player_states: Dictionary = {}
 var _awaiting_resync_after_reconnect: bool = false
 
 func _ready() -> void:
     _initialize_seed()
+    _apply_level_theme()
+    _show_level_name()
+    AudioDirector.play_music("battle")
     NetworkManager.player_registered.connect(_on_player_registered)
     NetworkManager.player_removed.connect(_on_player_removed)
     NetworkManager.disconnected_from_host.connect(_on_host_disconnected)
@@ -67,6 +91,8 @@ func _ready() -> void:
         spawner.global_difficulty = difficulty
         if spawner.has_method("set_cycle"):
             spawner.set_cycle(cycle_count)
+        if _is_non_battle_level():
+            spawner.set_physics_process(false)
     _setup_players()
 
     if NetworkManager.is_network_active():
@@ -80,6 +106,14 @@ func _ready() -> void:
     if is_boss_level and _can_spawn_authoritative():
         _setup_point_general_platform()
 
+    if _is_non_battle_level():
+        _setup_level_choice()
+        result_screen = RESULT_SCREEN_SCENE.instantiate()
+        add_child(result_screen)
+        result_screen.restart_requested.connect(_request_restart)
+        result_screen.map_requested.connect(_request_return_map)
+        return
+
     _setup_objective()
     if _can_spawn_authoritative() and not is_curse_altar:
         _generate_props()
@@ -87,6 +121,10 @@ func _ready() -> void:
         _spawn_general()
     if objective_type == "capture_flag":
         _spawn_capture_flag()
+    if objective_type == "escape" and _can_spawn_authoritative():
+        _spawn_escape_exit()
+    if objective_type == "defend" and _can_spawn_authoritative():
+        _spawn_defend_gate()
     if is_curse_altar:
         _setup_curse_altar()
 
@@ -106,6 +144,103 @@ func _initialize_seed() -> void:
     _run_rng.seed = run_seed + cycle_count * 104729 + hash(level_id)
     seed(run_seed + cycle_count * 7919)
 
+func _apply_level_theme() -> void:
+    var theme: Dictionary = CHAPTER_THEMES.get(chapter_id, CHAPTER_THEMES["chapter1"])
+    var background := get_node_or_null("Background") as ColorRect
+    if background != null:
+        background.color = theme["sky"]
+        background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        background.visible = false
+    _setup_battle_backdrop(theme)
+    var ground_visual := get_node_or_null("Ground/Visual") as Polygon2D
+    if ground_visual != null:
+        ground_visual.color = theme["ground"]
+    var decoration_root := Node2D.new()
+    decoration_root.name = "Decorations"
+    add_child(decoration_root)
+    move_child(decoration_root, 1)
+    var rng := RandomNumberGenerator.new()
+    rng.seed = hash(level_id) + 7717
+    for index in 10:
+        var marker := Node2D.new()
+        marker.position = Vector2(
+            160.0 + float(index) * 300.0 + rng.randf_range(-60.0, 60.0), 670.0
+        )
+        # Background banners: thin poles with a small hanging pennant, kept dim
+        # so they read as scenery instead of gameplay arrows.
+        var height := rng.randf_range(120.0, 190.0)
+        var pole := Polygon2D.new()
+        pole.color = Color(0.16, 0.15, 0.14, 1.0)
+        pole.polygon = PackedVector2Array([
+            Vector2(-3, -height), Vector2(3, -height), Vector2(3, 0), Vector2(-3, 0)
+        ])
+        marker.add_child(pole)
+        var pennant := Polygon2D.new()
+        pennant.color = theme["accent"].darkened(0.45)
+        pennant.polygon = PackedVector2Array([
+            Vector2(3, -height + 6.0),
+            Vector2(3 + 34.0, -height + 20.0),
+            Vector2(3 + 20.0, -height + 34.0),
+            Vector2(3 + 34.0, -height + 48.0),
+            Vector2(3, -height + 40.0),
+        ])
+        marker.add_child(pennant)
+        decoration_root.add_child(marker)
+
+func _setup_battle_backdrop(theme: Dictionary) -> void:
+    var backdrop_layer := get_node_or_null("BattleBackdrop") as CanvasLayer
+    if backdrop_layer == null:
+        backdrop_layer = CanvasLayer.new()
+        backdrop_layer.name = "BattleBackdrop"
+        backdrop_layer.layer = -10
+        add_child(backdrop_layer)
+        move_child(backdrop_layer, 0)
+    var color_rect := backdrop_layer.get_node_or_null("Sky") as ColorRect
+    if color_rect == null:
+        color_rect = ColorRect.new()
+        color_rect.name = "Sky"
+        color_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        color_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+        backdrop_layer.add_child(color_rect)
+    color_rect.color = theme["sky"]
+    var texture_path := "res://assets/backgrounds/%s.png" % chapter_id
+    if not ResourceLoader.exists(texture_path):
+        return
+    var texture_rect := backdrop_layer.get_node_or_null("ChapterArt") as TextureRect
+    if texture_rect == null:
+        texture_rect = TextureRect.new()
+        texture_rect.name = "ChapterArt"
+        texture_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        texture_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+        texture_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+        # The painted backdrops are 1920x640 panoramas. Covering a 1920x1080
+        # viewport would crop them to a narrow band, so anchor them to the lower
+        # two thirds (behind the play field) and let the sky colour fill the rest.
+        texture_rect.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+        texture_rect.offset_left = 0.0
+        texture_rect.offset_right = 0.0
+        texture_rect.offset_top = -720.0
+        texture_rect.offset_bottom = 0.0
+        texture_rect.grow_horizontal = Control.GROW_DIRECTION_BOTH
+        texture_rect.grow_vertical = Control.GROW_DIRECTION_BEGIN
+        backdrop_layer.add_child(texture_rect)
+    texture_rect.texture = load(texture_path)
+    texture_rect.modulate = Color(1.0, 1.0, 1.0, 0.92)
+
+func _show_level_name() -> void:
+    var display_name := ""
+    var chapter := LevelDatabase.get_chapter(chapter_id)
+    for layer in chapter.get("layers", []):
+        for level in layer:
+            if str(level.get("id", "")) == level_id:
+                display_name = str(level.get("name", ""))
+                break
+    if display_name == "":
+        display_name = str(chapter.get("name", ""))
+    var hud := _get_hud()
+    if hud != null and hud.has_method("show_level_name"):
+        hud.show_level_name("%s · %s" % [str(chapter.get("name", "")), display_name])
+
 func get_run_seed() -> int:
     return run_seed
 
@@ -121,7 +256,13 @@ func _exit_tree() -> void:
     NetworkManager.notify_battle_leave()
 
 func _process(_delta: float) -> void:
-    if _finished or not is_boss_level:
+    if _finished:
+        return
+    if _boss_node != null and is_instance_valid(_boss_node):
+        if _get_hud().has_method("update_boss_bar"):
+            _get_hud().update_boss_bar(_boss_node)
+    _check_escape_reached()
+    if not is_boss_level:
         return
     if _boss_node == null or not is_instance_valid(_boss_node):
         return
@@ -130,12 +271,188 @@ func _process(_delta: float) -> void:
         _point_general_platform = null
         _get_hud().show_point_general(null)
 
+func _check_escape_reached() -> void:
+    if objective_type != "escape" or _finished:
+        return
+    if objective_manager == null or not is_instance_valid(objective_manager):
+        return
+    if _escape_exit == null or not is_instance_valid(_escape_exit):
+        return
+    for player_node in get_tree().get_nodes_in_group("players"):
+        if player_node.global_position.distance_to(_escape_exit.global_position) <= 120.0:
+            objective_manager.notify_escape_reached()
+            return
+
+func _is_non_battle_level() -> bool:
+    return level_type == "event" or level_type == "rest"
+
+func _setup_level_choice() -> void:
+    _level_choice = LEVEL_CHOICE_SCENE.instantiate()
+    add_child(_level_choice)
+    _level_choice.choice_made.connect(_on_level_choice_made)
+    if not _can_spawn_authoritative():
+        _level_choice.setup(
+            "等待主机选择", "主机正在决定事件结果…", []
+        )
+        _request_level_choice()
+        return
+    _choice_options = _generate_level_choices()
+    _level_choice.setup(
+        _get_level_choice_title(),
+        _get_level_choice_hint(),
+        _choice_options
+    )
+
+func _get_level_choice_title() -> String:
+    if level_type == "rest":
+        return "休整营地"
+    return "废弃祭坛"
+
+func _get_level_choice_hint() -> String:
+    if level_type == "rest":
+        return "全队回复 40% 生命，并选择一件补给"
+    return "三选一：接受一件战利品或承受代价"
+
+func _generate_level_choices() -> Array:
+    var pool: Array = []
+    if level_type == "rest":
+        var heal := {
+            "kind": "heal",
+            "title": "疗伤",
+            "desc": "全队回复 40% 生命",
+            "heal_ratio": 0.4
+        }
+        pool.append(heal)
+    var normal_pool := ItemDatabase.get_random_normal_item()
+    var candidates: Array = []
+    if not normal_pool.is_empty():
+        candidates.append(normal_pool)
+    while candidates.size() < 3:
+        var item := ItemDatabase.get_random_normal_item()
+        if item.is_empty():
+            break
+        var duplicated := false
+        for existing in candidates:
+            if str(existing.get("id", "")) == str(item.get("id", "")):
+                duplicated = true
+                break
+        if not duplicated:
+            candidates.append(item)
+    for item in candidates:
+        pool.append({
+            "kind": "item",
+            "title": str(item.get("name", "战利品")),
+            "desc": _describe_item(item),
+            "item": item
+        })
+    return pool
+
+func _describe_item(item: Dictionary) -> String:
+    match str(item.get("effect_type", "")):
+        "damage": return "攻击 +%d" % int(item.get("value", 0))
+        "damage_percent": return "攻击 +%d%%" % int(item.get("value", 0))
+        "crit_damage": return "暴击伤害 +%d" % int(item.get("value", 0))
+        "max_health": return "最大生命 +%d" % int(item.get("value", 0))
+        "speed": return "移速 +%d" % int(item.get("value", 0))
+        "skill_damage": return "技能伤害 +%d" % int(item.get("value", 0))
+        "heal": return "立即回复 %d 生命" % int(item.get("value", 0))
+        "heal_on_kill": return "击杀回复 %d 生命" % int(item.get("value", 0))
+        "regen": return "每秒回复 %d 生命" % int(item.get("value", 0))
+        "kill_attack_buff": return "击杀后攻击 +%d" % int(item.get("value", 0))
+        "talisman_fire": return "锦囊：火计（T 键）"
+        "talisman_dash": return "锦囊：疾行（T 键）"
+        "talisman_heal": return "锦囊：回春（T 键）"
+        "curse_attack_for_health": return "攻击 +%d，最大生命 -150" % int(item.get("value", 0))
+        "curse_skill_for_health": return "技能 +%d，最大生命 -120" % int(item.get("value", 0))
+        "curse_damage_for_speed": return "攻击 +%d，移速 -60" % int(item.get("value", 0))
+        "curse_attack_for_cooldown": return "攻击 +%d，普攻变慢" % int(item.get("value", 0))
+        "curse_health_cost_damage": return "攻击 +%d，立即受伤 100" % int(item.get("value", 0))
+    if item.get("talisman", false):
+        return "锦囊道具"
+    return "属性提升"
+
+func _request_level_choice() -> void:
+    await get_tree().create_timer(0.5).timeout
+    var attempts: int = 0
+    while _choice_options.is_empty() and attempts < 10 and NetworkManager.is_network_active():
+        if multiplayer.get_unique_id() == 1:
+            await get_tree().create_timer(0.75).timeout
+            attempts += 1
+            continue
+        _client_level_choice_ready.rpc_id(1)
+        await get_tree().create_timer(0.75).timeout
+        attempts += 1
+
+@rpc("any_peer", "call_remote", "reliable")
+func _client_level_choice_ready() -> void:
+    if not multiplayer.is_server() or _choice_options.is_empty():
+        return
+    _sync_level_choice.rpc_id(multiplayer.get_remote_sender_id(), _choice_options)
+
+@rpc("authority", "call_remote", "reliable")
+func _sync_level_choice(options: Array) -> void:
+    _choice_options = options.duplicate()
+    if _level_choice != null and is_instance_valid(_level_choice):
+        _level_choice.setup(
+            _get_level_choice_title(),
+            _get_level_choice_hint(),
+            _choice_options
+        )
+
+func _on_level_choice_made(index: int) -> void:
+    if _finished:
+        return
+    if _can_spawn_authoritative():
+        _apply_level_choice(index)
+        return
+    _server_level_choice.rpc_id(1, index)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _server_level_choice(index: int) -> void:
+    if not multiplayer.is_server() or _finished:
+        return
+    _apply_level_choice(index)
+
+func _apply_level_choice(index: int) -> void:
+    if _finished or index < 0 or index >= _choice_options.size():
+        return
+    _finished = true
+    var option: Dictionary = _choice_options[index]
+    var players := get_tree().get_nodes_in_group("players")
+    if str(option.get("kind", "")) == "heal":
+        for player_node in players:
+            if player_node.has_method("heal"):
+                player_node.heal(int(float(player_node.maximum_health) * float(option.get("heal_ratio", 0.4))))
+    elif option.has("item"):
+        var item: Dictionary = option["item"]
+        for player_node in players:
+            if player_node.has_method("apply_item"):
+                player_node.apply_item(item)
+    if Progression != null and (not NetworkManager.is_network_active() or multiplayer.is_server()):
+        Progression.advance_chapter_layer(chapter_id, map_layer)
+        Progression.save_progress()
+        NetworkManager.sync_chapter_progress(chapter_id, map_layer + 1)
+    var summary: String = "%s | 选择：%s" % [_get_hud().get_result_summary(), str(option.get("title", ""))]
+    result_screen.show_result(true, summary)
+    if NetworkManager.is_network_active() and multiplayer.is_server():
+        NetworkManager.broadcast_to_ready(self, "_client_show_result", [true, summary])
+    if NetworkManager.is_network_active() and multiplayer.is_server():
+        NetworkManager.broadcast_to_ready(self, "_client_level_choice_done", [index])
+
+@rpc("authority", "call_remote", "reliable")
+func _client_level_choice_done(index: int) -> void:
+    if _finished:
+        return
+    _finished = true
+    if _level_choice != null and is_instance_valid(_level_choice):
+        _level_choice.disable_choices()
+
 func _setup_players() -> void:
     var scene_player := get_node_or_null("Player")
     if scene_player != null:
         scene_player.queue_free()
 
-    if multiplayer.multiplayer_peer == null:
+    if not NetworkManager.is_network_active():
         _spawn_player_node(1, true)
         return
 
@@ -147,7 +464,7 @@ func _setup_players() -> void:
     _request_battle_sync()
 
 func _can_spawn_authoritative() -> bool:
-    return multiplayer.multiplayer_peer == null or multiplayer.is_server()
+    return not NetworkManager.is_network_active() or multiplayer.is_server()
 
 func _request_battle_sync() -> void:
     await get_tree().create_timer(0.5).timeout
@@ -555,8 +872,8 @@ func _spawn_player_node(peer_id: int, local: bool) -> void:
     var index: int = _player_nodes.size() % PLAYER_SPAWN_POSITIONS.size()
     var new_player := PLAYER_SCENE.instantiate()
     new_player.name = "Player_%d" % peer_id
-    new_player.global_position = PLAYER_SPAWN_POSITIONS[index]
     add_child(new_player)
+    new_player.global_position = PLAYER_SPAWN_POSITIONS[index]
     var character := CharacterDatabase.get_character(selected_character)
     if new_player.has_method("apply_character_data"):
         new_player.apply_character_data(character)
@@ -580,6 +897,7 @@ func _setup_objective() -> void:
             objective_manager.objective_type = objective_manager.ObjectiveType.KILL_GENERAL
         "defend":
             objective_manager.objective_type = objective_manager.ObjectiveType.DEFEND
+            objective_manager.defend_gate_position = DEFEND_GATE_POSITION
         "escape":
             objective_manager.objective_type = objective_manager.ObjectiveType.ESCAPE
         _:
@@ -602,11 +920,11 @@ func _generate_props() -> void:
         prop.name = "Prop_%d" % prop_id
         prop.add_to_group("world_props")
         prop.set_meta("prop_type", prop_type)
+        add_child(prop)
         prop.global_position = Vector2(
             float(entry["position_x"]) * 3200.0,
             float(entry["position_y"]) * 720.0
         )
-        add_child(prop)
         if prop_type == "shrine" and prop.has_method("setup_blessing"):
             var blessing_roll := _run_rng.randi() % 3
             blessing_id = "power" if blessing_roll == 0 else ("guard" if blessing_roll == 1 else "haste")
@@ -630,8 +948,8 @@ func _spawn_prop_remote(prop_type: String, prop_id: int, prop_position: Vector2,
     prop.name = "Prop_%d" % prop_id
     prop.add_to_group("world_props")
     prop.set_meta("prop_type", prop_type)
-    prop.global_position = prop_position
     add_child(prop)
+    prop.global_position = prop_position
     if prop_type == "shrine" and prop.has_method("setup_blessing"):
         prop.blessing_id = blessing_id
         prop.setup_blessing(blessing_id)
@@ -755,7 +1073,7 @@ func _apply_curse_choice(item: Dictionary) -> void:
     if player != null and is_instance_valid(player):
         reward_position = player.global_position + Vector2(120.0, 0.0)
     reward_chest.global_position = reward_position
-    if Progression != null and (multiplayer.multiplayer_peer == null or multiplayer.is_server()):
+    if Progression != null and (not NetworkManager.is_network_active() or multiplayer.is_server()):
         Progression.advance_chapter_layer(chapter_id, map_layer)
         Progression.unlock_challenge("curse_accepted")
         Progression.save_progress()
@@ -797,27 +1115,32 @@ func _spawn_boss() -> void:
     if _boss_node != null and is_instance_valid(_boss_node):
         return
     var boss := BOSS_SCENE.instantiate()
-    boss.global_position = Vector2(1440, 520)
+    var boss_id := BossDatabase.get_boss_for_chapter(chapter_id)
+    if boss.has_method("configure"):
+        boss.configure(boss_id)
     add_child(boss)
+    boss.global_position = Vector2(1440, 520)
     if boss.has_method("apply_cycle_scale"):
         boss.apply_cycle_scale(cycle_count)
     boss.boss_defeated.connect(_on_boss_defeated)
     _boss_node = boss
+    _get_hud().show_boss_bar(boss)
     if NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(self, "_spawn_boss_remote", [
             boss.global_position,
             boss.maximum_health,
             boss.current_health,
             boss.attack_damage,
-            cycle_count
+            cycle_count,
+            boss_id
         ])
 
 func _setup_point_general_platform() -> void:
     if _point_general_platform != null and is_instance_valid(_point_general_platform):
         return
     _point_general_platform = POINT_GENERAL_PLATFORM_SCENE.instantiate()
-    _point_general_platform.global_position = Vector2(1100, 620)
     add_child(_point_general_platform)
+    _point_general_platform.global_position = Vector2(1100, 620)
     _point_general_platform.charge_completed.connect(_on_point_general_completed)
     _get_hud().show_point_general(_point_general_platform)
 
@@ -834,11 +1157,11 @@ func _spawn_point_general_remote(
     if _point_general_platform != null and is_instance_valid(_point_general_platform):
         return
     _point_general_platform = POINT_GENERAL_PLATFORM_SCENE.instantiate()
-    _point_general_platform.global_position = spawn_position
     _point_general_platform.progress = progress_value
     _point_general_platform.is_completed = completed
     _point_general_platform.is_active = progress_value > 0.0 and not completed
     add_child(_point_general_platform)
+    _point_general_platform.global_position = spawn_position
     _point_general_platform.charge_completed.connect(_on_point_general_completed)
     _get_hud().show_point_general(_point_general_platform)
 
@@ -848,24 +1171,28 @@ func _spawn_boss_remote(
     max_health: int,
     current_health_value: int,
     damage: int,
-    cycle: int = 0
+    cycle: int = 0,
+    boss_id: String = "zhangjiao"
 ) -> void:
     if _boss_node != null and is_instance_valid(_boss_node):
         return
     var boss := BOSS_SCENE.instantiate()
-    boss.global_position = spawn_position
+    if boss.has_method("configure"):
+        boss.configure(boss_id)
     add_child(boss)
+    boss.global_position = spawn_position
     boss.maximum_health = max_health
     boss.current_health = current_health_value
     boss.attack_damage = damage
     boss.boss_defeated.connect(_on_boss_defeated)
     _boss_node = boss
+    _get_hud().show_boss_bar(boss)
 
 func _spawn_general() -> void:
     _general_alive = true
     var general := GENERAL_SCENE.instantiate()
-    general.global_position = Vector2(1200, 520)
     add_child(general)
+    general.global_position = Vector2(1200, 520)
     if general.has_method("apply_cycle_scale"):
         general.apply_cycle_scale(cycle_count)
     general.died.connect(_on_general_defeated)
@@ -883,8 +1210,8 @@ func _spawn_general_remote(
         return
     _general_alive = true
     var general := GENERAL_SCENE.instantiate()
-    general.global_position = spawn_position
     add_child(general)
+    general.global_position = spawn_position
     general.maximum_health = max_health
     general.current_health = current_health_value
     general.attack_damage = damage
@@ -892,8 +1219,78 @@ func _spawn_general_remote(
 
 func _spawn_capture_flag() -> void:
     var flag := CAPTURE_FLAG_SCENE.instantiate()
-    flag.global_position = CAPTURE_FLAG_POSITION
     add_child(flag)
+    flag.global_position = CAPTURE_FLAG_POSITION
+
+func _spawn_escape_exit() -> void:
+    if _escape_exit != null and is_instance_valid(_escape_exit):
+        return
+    var exit_node := Node2D.new()
+    exit_node.name = "EscapeExit"
+    var ring := Polygon2D.new()
+    ring.color = Color(0.83, 0.63, 0.09, 0.35)
+    var points := PackedVector2Array()
+    for index in 12:
+        var angle := TAU * float(index) / 12.0
+        points.append(Vector2(cos(angle), sin(angle)) * 110.0)
+    ring.polygon = points
+    exit_node.add_child(ring)
+    var pole := Polygon2D.new()
+    pole.color = Color(0.24, 0.24, 0.24)
+    pole.polygon = PackedVector2Array([
+        Vector2(-5, -150), Vector2(5, -150), Vector2(5, 10), Vector2(-5, 10)
+    ])
+    exit_node.add_child(pole)
+    var banner := Polygon2D.new()
+    banner.color = Color(0.24, 0.55, 0.32)
+    banner.polygon = PackedVector2Array([
+        Vector2(5, -144), Vector2(110, -126), Vector2(78, -96), Vector2(110, -66), Vector2(5, -80)
+    ])
+    exit_node.add_child(banner)
+    var label := Label.new()
+    label.text = "突围出口"
+    label.position = Vector2(-90, -196)
+    label.size = Vector2(180, 32)
+    label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    label.add_theme_font_size_override("font_size", 20)
+    label.add_theme_constant_override("outline_size", 4)
+    label.add_theme_color_override("font_outline_color", Color(0.1, 0.1, 0.1))
+    exit_node.add_child(label)
+    add_child(exit_node)
+    exit_node.global_position = ESCAPE_EXIT_POSITION
+    _escape_exit = exit_node
+
+func _spawn_defend_gate() -> void:
+    if _defend_gate != null and is_instance_valid(_defend_gate):
+        return
+    var gate := StaticBody2D.new()
+    gate.name = "DefendGate"
+    gate.collision_layer = 1
+    gate.collision_mask = 0
+    var wall := Polygon2D.new()
+    wall.color = Color(0.36, 0.3, 0.24)
+    wall.polygon = PackedVector2Array([
+        Vector2(-70, -220), Vector2(70, -220), Vector2(70, 0), Vector2(-70, 0)
+    ])
+    gate.add_child(wall)
+    var collision := CollisionShape2D.new()
+    var rect := RectangleShape2D.new()
+    rect.size = Vector2(140, 220)
+    collision.shape = rect
+    collision.position = Vector2(0, -110)
+    gate.add_child(collision)
+    var label := Label.new()
+    label.text = "城门"
+    label.position = Vector2(-80, -262)
+    label.size = Vector2(160, 30)
+    label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    label.add_theme_font_size_override("font_size", 20)
+    label.add_theme_constant_override("outline_size", 4)
+    label.add_theme_color_override("font_outline_color", Color(0.1, 0.1, 0.1))
+    gate.add_child(label)
+    add_child(gate)
+    gate.global_position = DEFEND_GATE_POSITION
+    _defend_gate = gate
 
 func _on_general_defeated() -> void:
     _general_alive = false
@@ -908,7 +1305,7 @@ func _on_boss_defeated() -> void:
     if _finished:
         return
     _finished = true
-    if Progression != null and (multiplayer.multiplayer_peer == null or multiplayer.is_server()):
+    if Progression != null and (not NetworkManager.is_network_active() or multiplayer.is_server()):
         Progression.unlock_next_difficulty()
         var next_chapter := Progression.get_next_chapter_id(chapter_id)
         if next_chapter != "":
@@ -923,7 +1320,7 @@ func _on_boss_defeated() -> void:
         NetworkManager.sync_chapter_progress(chapter_id, 0)
     var summary: String = _get_hud().get_result_summary()
     result_screen.show_result(true, summary)
-    if multiplayer.multiplayer_peer != null and multiplayer.is_server():
+    if NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(self, "_client_show_result", [true, summary])
 
 @rpc("authority", "call_remote", "reliable")
@@ -938,19 +1335,19 @@ func _on_player_died() -> void:
         return
     _finished = true
     result_screen.show_result(false, _get_hud().get_result_summary())
-    if multiplayer.multiplayer_peer != null and multiplayer.is_server():
+    if NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(self, "_client_show_result", [false, _get_hud().get_result_summary()])
 
 func _on_objective_completed() -> void:
     if _finished:
         return
     _finished = true
-    if Progression != null and (multiplayer.multiplayer_peer == null or multiplayer.is_server()):
+    if Progression != null and (not NetworkManager.is_network_active() or multiplayer.is_server()):
         Progression.advance_chapter_layer(chapter_id, map_layer)
         Progression.save_progress()
         NetworkManager.sync_chapter_progress(chapter_id, map_layer + 1)
     result_screen.show_result(true, _get_hud().get_result_summary() + " | 目标完成")
-    if multiplayer.multiplayer_peer != null and multiplayer.is_server():
+    if NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(
             self, "_client_show_result", [true, _get_hud().get_result_summary() + " | 目标完成"]
         )

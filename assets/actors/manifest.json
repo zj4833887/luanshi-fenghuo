@@ -1,0 +1,156 @@
+[
+  {
+    "source": "TapNow_1796310508040_image_1.jpg",
+    "output": "zhaoyun.png",
+    "frames": 18,
+    "frame_width": 256,
+    "frame_height": 420,
+    "content_box": [
+      0,
+      135,
+      340,
+      609
+    ],
+    "name": "zhaoyun"
+  },
+  {
+    "source": "TapNow_1796310509548_image_1.jpg",
+    "output": "guanyu.png",
+    "frames": 18,
+    "frame_width": 256,
+    "frame_height": 420,
+    "content_box": [
+      0,
+      61,
+      341,
+      650
+    ],
+    "name": "guanyu"
+  },
+  {
+    "source": "TapNow_1796310510341_image_1.jpg",
+    "output": "spearman_blue.png",
+    "frames": 18,
+    "frame_width": 256,
+    "frame_height": 420,
+    "content_box": [
+      14,
+      55,
+      341,
+      623
+    ],
+    "name": "spearman_blue"
+  },
+  {
+    "source": "TapNow_1796310513623_image_1.jpg",
+    "output": "villager.png",
+    "frames": 18,
+    "frame_width": 256,
+    "frame_height": 420,
+    "content_box": [
+      31,
+      137,
+      335,
+      634
+    ],
+    "name": "villager"
+  },
+  {
+    "source": "TapNow_1796310516570_image_1.jpg",
+    "output": "huangzhong.png",
+    "frames": 18,
+    "frame_width": 256,
+    "frame_height": 420,
+    "content_box": [
+      0,
+      119,
+      341,
+      676
+    ],
+    "name": "huangzhong"
+  },
+  {
+    "source": "TapNow_1796310520799_image_1.jpg",
+    "output": "zhugeliang.png",
+    "frames": 18,
+    "frame_width": 256,
+    "frame_height": 420,
+    "content_box": [
+      0,
+      92,
+      341,
+      644
+    ],
+    "name": "zhugeliang"
+  },
+  {
+    "source": "TapNow_1796310596258_image_1.jpg",
+    "output": "archer_yellow.png",
+    "frames": 18,
+    "frame_width": 256,
+    "frame_height": 420,
+    "content_box": [
+      17,
+      107,
+      341,
+      627
+    ],
+    "name": "archer_yellow"
+  },
+  {
+    "source": "TapNow_1796310596930_image_1.jpg",
+    "output": "spearman_yellow.png",
+    "frames": 18,
+    "frame_width": 256,
+    "frame_height": 420,
+    "content_box": [
+      0,
+      51,
+      341,
+      616
+    ],
+    "name": "spearman_yellow"
+  },
+  {
+    "source": "TapNow_1796310598255_image_1.jpg",
+    "output": "infantry_blue.png",
+    "frames": 18,
+    "frame_width": 256,
+    "frame_height": 420,
+    "content_box": [
+      4,
+      114,
+      328,
+      611
+    ],
+    "name": "infantry_blue"
+  },
+  {
+    "source": "TapNow_1796310599075_image_1.jpg",
+    "output": "infantry_yellow.png",
+    "frames": 18,
+    "frame_width": 256,
+    "frame_height": 420,
+    "content_box": [
+      11,
+      36,
+      321,
+      624
+    ],
+    "name": "infantry_yellow"
+  },
+  {
+    "source": "TapNow_1796312450339_image_1.jpg",
+    "output": "lvbu.png",
+    "frames": 18,
+    "frame_width": 256,
+    "frame_height": 420,
+    "content_box": [
+      0,
+      50,
+      341,
+      654
+    ],
+    "name": "lvbu"
+  }
+]

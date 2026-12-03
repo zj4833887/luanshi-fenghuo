@@ -4,7 +4,7 @@ const SAVE_PATH := "user://progression_save.cfg"
 
 var unlocked_chapters: Array[String] = ["chapter1"]
 var unlocked_difficulty: int = 1
-var unlocked_characters: Array[String] = ["guanyu", "zhaoyun", "zhangfei", "huangzhong", "zhugeliang", "huatuo"]
+var unlocked_characters: Array[String] = ["guanyu", "zhaoyun", "zhangfei", "huangzhong", "zhugeliang", "huaxiong"]
 var total_kills: int = 0
 var total_gold: int = 0
 var discovered_items: Array[String] = []

@@ -1,0 +1,236 @@
+/* ============================================================
+   乱世烽火 · 美术方向 V2 · 角色设定板
+   目标：半写实东方暗黑 3D / 电影化角色概念
+   ============================================================ */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --ink: #070b0f;
+  --ink2: #0c131a;
+  --ink3: #131d26;
+  --paper: #e8e4d9;
+  --muted: #8d969b;
+  --faint: #59656d;
+  --gold: #c9a35a;
+  --gold2: #f0d69a;
+  --jade: #3d7a63;
+  --jade2: #72b79b;
+  --cyan: #56c7d8;
+  --red: #b5372f;
+  --red2: #e0705f;
+  --line: rgba(180, 200, 210, .16);
+  --line2: rgba(180, 200, 210, .30);
+
+  --f-disp: "方正大黑_GBK", "思源黑体 CN Heavy", "Noto Sans SC Black", "Microsoft YaHei UI", sans-serif;
+  --f-body: "Microsoft YaHei UI", "Noto Sans SC", "PingFang SC", sans-serif;
+  --f-num: "Bahnschrift Condensed", "Bahnschrift SemiBold Condensed", "Arial Narrow", sans-serif;
+}
+
+html, body {
+  width: 1920px; height: 1080px;
+  overflow: hidden; background: #000;
+  font-family: var(--f-body); color: var(--paper);
+  -webkit-font-smoothing: antialiased;
+}
+
+.sheet {
+  position: relative; width: 1920px; height: 1080px; overflow: hidden;
+  background:
+    radial-gradient(1100px 760px at 34% 34%, rgba(54, 88, 92, .26), transparent 64%),
+    radial-gradient(900px 680px at 88% 12%, rgba(88, 68, 36, .18), transparent 62%),
+    linear-gradient(165deg, #101820 0%, #080d12 48%, #05080b 100%);
+}
+
+/* 纸张 / 扫描线 / 网格 */
+.grain, .scan, .grid, .vignette { position: absolute; inset: 0; pointer-events: none; }
+.grid {
+  background-image:
+    linear-gradient(to right, rgba(150, 190, 200, .055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(150, 190, 200, .055) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 80% 80% at 42% 46%, #000 12%, transparent 92%);
+}
+.scan { background: repeating-linear-gradient(to bottom, rgba(0,0,0,.24) 0 1px, transparent 1px 4px); opacity: .38; }
+.grain {
+  opacity: .05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.vignette { background: radial-gradient(ellipse 76% 72% at 50% 48%, transparent 42%, rgba(0,0,0,.66) 100%); }
+
+/* 顶栏 */
+.top {
+  position: absolute; left: 56px; right: 56px; top: 0; height: 78px;
+  display: flex; align-items: center; justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  z-index: 30;
+}
+.brand { display: flex; align-items: center; gap: 13px; }
+.seal {
+  width: 36px; height: 36px; display: grid; place-items: center;
+  color: #0a1014; background: linear-gradient(150deg, var(--gold2), var(--gold));
+  font-family: var(--f-disp); font-size: 18px; letter-spacing: 0;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+}
+.brand .bn { font-family: var(--f-disp); font-size: 18px; letter-spacing: .28em; }
+.brand .bs { font-family: var(--f-num); font-size: 9px; letter-spacing: .30em; color: var(--faint); margin-top: 3px; }
+.crumb { font-family: var(--f-num); font-size: 10px; letter-spacing: .24em; color: var(--faint); }
+.crumb b { color: var(--gold); font-weight: 400; }
+
+/* 标题 */
+.head { position: absolute; left: 56px; top: 98px; width: 420px; z-index: 20; }
+.eyebrow { font-family: var(--f-num); font-size: 10px; letter-spacing: .34em; color: var(--cyan); }
+.title {
+  font-family: var(--f-disp); font-size: 62px; line-height: 1.02; letter-spacing: .10em;
+  margin-top: 8px; color: #f4efe2;
+  text-shadow: 0 2px 0 rgba(0,0,0,.5), 0 0 38px rgba(86,199,216,.18);
+}
+.title-en { font-family: var(--f-num); font-size: 10.5px; letter-spacing: .40em; color: var(--faint); margin-top: 10px; }
+.lede { margin-top: 16px; font-size: 11.5px; line-height: 2; color: #a5adb0; letter-spacing: .04em; }
+.lede b { color: #ece7da; font-weight: 600; }
+
+/* 主舞台：三视图 */
+.stage {
+  position: absolute; left: 470px; top: 104px; width: 960px; height: 800px;
+  border: 1px solid var(--line);
+  background:
+    radial-gradient(ellipse 60% 55% at 50% 44%, rgba(120, 150, 150, .16), transparent 70%),
+    linear-gradient(180deg, rgba(22,32,38,.88), rgba(8,12,16,.94));
+  overflow: hidden; z-index: 10;
+}
+.stage::before {
+  content: ""; position: absolute; inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(190,210,215,.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(190,210,215,.05) 1px, transparent 1px);
+  background-size: 40px 40px;
+  mask-image: radial-gradient(ellipse 70% 70% at 50% 52%, #000, transparent 88%);
+}
+.stage-label {
+  position: absolute; left: 18px; top: 14px;
+  font-family: var(--f-num); font-size: 9px; letter-spacing: .30em; color: var(--gold);
+  z-index: 4;
+}
+.stage-scale {
+  position: absolute; right: 18px; top: 14px;
+  font-family: var(--f-num); font-size: 9px; letter-spacing: .20em; color: var(--faint);
+  z-index: 4; text-align: right; line-height: 1.7;
+}
+
+.figures {
+  position: absolute; left: 0; right: 0; top: 46px; bottom: 54px;
+  display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: end;
+  padding: 0 18px;
+}
+.figure { position: relative; height: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.figure .art {
+  height: 84%; width: auto; max-width: 92%; object-fit: contain;
+  filter: saturate(.92) contrast(1.06) drop-shadow(0 18px 26px rgba(0,0,0,.55));
+}
+.figure.front .art { transform: scaleX(1); }
+.empty {
+  width: 88%; height: 78%; align-self: center;
+  border: 1px dashed rgba(201,163,90,.26);
+  background:
+    repeating-linear-gradient(135deg, rgba(201,163,90,.035) 0 8px, transparent 8px 16px),
+    radial-gradient(ellipse at 50% 45%, rgba(86,199,216,.06), transparent 70%);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px;
+}
+.empty .ph { font-family: var(--f-disp); font-size: 22px; letter-spacing: .22em; color: rgba(201,163,90,.56); }
+.empty .ph-sub { font-family: var(--f-num); font-size: 9px; letter-spacing: .28em; color: var(--faint); }
+.figure .cap {
+  position: absolute; left: 0; right: 0; bottom: 2px; text-align: center;
+  font-family: var(--f-num); font-size: 9px; letter-spacing: .26em; color: var(--faint);
+}
+.figure .cap b { display: block; font-family: var(--f-body); font-size: 11px; letter-spacing: .14em; color: #cfc9ba; font-weight: 500; margin-top: 3px; }
+
+/* 比例标尺 */
+.ruler {
+  position: absolute; left: 14px; top: 48px; bottom: 60px; width: 34px;
+  border-right: 1px solid rgba(201,163,90,.34);
+  z-index: 5;
+}
+.ruler i {
+  position: absolute; right: 0; width: 9px; height: 1px; background: rgba(201,163,90,.45);
+}
+.ruler i.major { width: 16px; background: rgba(201,163,90,.72); }
+.ruler span {
+  position: absolute; right: 20px; transform: translateY(-50%);
+  font-family: var(--f-num); font-size: 8px; letter-spacing: .10em; color: var(--faint);
+}
+
+/* 底部舞台注释 */
+.stage-foot {
+  position: absolute; left: 18px; right: 18px; bottom: 12px;
+  display: flex; justify-content: space-between;
+  font-family: var(--f-num); font-size: 8.5px; letter-spacing: .22em; color: var(--faint);
+  z-index: 4;
+}
+
+/* 右侧信息栏 */
+.side { position: absolute; left: 1462px; top: 98px; width: 402px; z-index: 20; }
+.panel {
+  position: relative; padding: 16px 18px 17px;
+  border: 1px solid var(--line);
+  background: linear-gradient(158deg, rgba(22,32,39,.90), rgba(8,12,16,.94));
+  margin-bottom: 10px;
+}
+.panel::before, .panel::after {
+  content: ""; position: absolute; width: 11px; height: 11px; border: 1px solid rgba(201,163,90,.55);
+}
+.panel::before { left: -1px; top: -1px; border-right: 0; border-bottom: 0; }
+.panel::after { right: -1px; bottom: -1px; border-left: 0; border-top: 0; }
+.kicker { font-family: var(--f-num); font-size: 8.5px; letter-spacing: .28em; color: var(--gold); }
+.panel .h { font-family: var(--f-disp); font-size: 16px; letter-spacing: .12em; margin-top: 6px; color: #f0ebde; }
+.panel .p { font-size: 10.5px; line-height: 1.9; color: #9aa3a7; letter-spacing: .03em; margin-top: 7px; }
+.panel .p b { color: #e2dccd; font-weight: 600; }
+.panel .note {
+  margin-top: 9px; padding-top: 8px; border-top: 1px solid rgba(180,200,210,.10);
+  font-size: 9.5px; line-height: 1.7; color: #768186; letter-spacing: .02em;
+}
+
+.swatches { display: flex; gap: 6px; margin-top: 11px; }
+.swatches i {
+  flex: 1; height: 38px; display: block; position: relative;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+}
+.swatches i span {
+  position: absolute; left: 0; right: 0; bottom: -15px; text-align: center;
+  font-family: var(--f-num); font-size: 7px; letter-spacing: .04em; color: var(--faint);
+}
+.swatches + .legend { margin-top: 20px; }
+
+.rows { display: flex; flex-direction: column; gap: 8px; margin-top: 9px; }
+.row { display: flex; align-items: baseline; gap: 10px; font-size: 10px; color: #9aa3a7; line-height: 1.65; }
+.row .n { font-family: var(--f-num); font-size: 8.5px; color: var(--gold); min-width: 16px; }
+.row b { color: #e4ded0; font-weight: 600; }
+
+/* 左下：动作 / 材质规格 */
+.specs { position: absolute; left: 56px; top: 470px; width: 390px; z-index: 20; }
+.spec-title { display: flex; align-items: center; gap: 10px; font-family: var(--f-num); font-size: 9px; letter-spacing: .28em; color: var(--gold); }
+.spec-title::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(201,163,90,.42), transparent); }
+.spec { display: flex; gap: 12px; padding: 11px 0; border-bottom: 1px solid rgba(180,200,210,.10); }
+.spec .ico {
+  width: 26px; height: 26px; flex: 0 0 26px; display: grid; place-items: center;
+  border: 1px solid rgba(201,163,90,.34); color: var(--gold);
+  font-family: var(--f-num); font-size: 10px;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+}
+.spec .t { font-size: 11px; color: #ded8ca; letter-spacing: .06em; }
+.spec .d { font-size: 9.5px; color: #7e888d; line-height: 1.7; margin-top: 3px; letter-spacing: .02em; }
+
+/* 页脚 */
+.foot {
+  position: absolute; left: 56px; right: 56px; bottom: 24px;
+  display: flex; justify-content: space-between;
+  font-family: var(--f-num); font-size: 8.5px; letter-spacing: .22em; color: var(--faint);
+  z-index: 30;
+}
+
+/* 版本水印 */
+.v2 {
+  position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%);
+  font-family: var(--f-num); font-size: 360px; line-height: 1; letter-spacing: -.02em;
+  color: transparent; -webkit-text-stroke: 1px rgba(140,180,190,.055);
+  pointer-events: none; z-index: 1;
+}

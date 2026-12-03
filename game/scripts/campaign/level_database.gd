@@ -39,31 +39,31 @@ const LEVELS := {
     "chapter4": {
         "name": "赤壁之战",
         "layers": [
-            [{"id": "c4_water", "name": "长江水寨", "type": "battle", "difficulty": 4}],
-            [{"id": "c4_fire_ship", "name": "火船", "type": "battle", "difficulty": 4}],
+            [{"id": "c4_water", "name": "长江水寨", "type": "battle", "difficulty": 4, "objective": "defend"}],
+            [{"id": "c4_fire_ship", "name": "火船", "type": "battle", "difficulty": 4, "objective": "escape"}],
             [{"id": "c4_boss", "name": "周瑜", "type": "boss", "difficulty": 6}]
         ]
     },
     "chapter5": {
         "name": "入蜀北伐",
         "layers": [
-            [{"id": "c5_jiange", "name": "剑阁", "type": "battle", "difficulty": 5}],
+            [{"id": "c5_jiange", "name": "剑阁", "type": "battle", "difficulty": 5, "objective": "kill_general"}],
             [{"id": "c5_jieting", "name": "街亭", "type": "event", "difficulty": 4}],
-            [{"id": "c5_wuzhangyuan", "name": "五丈原", "type": "battle", "difficulty": 5}],
+            [{"id": "c5_wuzhangyuan", "name": "五丈原", "type": "battle", "difficulty": 5, "objective": "capture_flag"}],
             [{"id": "c5_boss", "name": "司马懿", "type": "boss", "difficulty": 7}]
         ]
     },
     "hidden_nazhong": {
         "name": "南蛮之地",
         "layers": [
-            [{"id": "n1_poison", "name": "毒瘴林", "type": "battle", "difficulty": 5}],
+            [{"id": "n1_poison", "name": "毒瘴林", "type": "battle", "difficulty": 5, "objective": "survive"}],
             [{"id": "n1_boss", "name": "孟获与祝融", "type": "boss", "difficulty": 7}]
         ]
     },
     "hidden_beimang": {
         "name": "北邙山",
         "layers": [
-            [{"id": "b1_mix", "name": "精英混战", "type": "battle", "difficulty": 6}],
+            [{"id": "b1_mix", "name": "精英混战", "type": "battle", "difficulty": 6, "objective": "kill_general"}],
             [{"id": "b1_boss", "name": "左慈", "type": "boss", "difficulty": 8}]
         ]
     }

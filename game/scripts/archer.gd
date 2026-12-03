@@ -9,6 +9,9 @@ func _ready() -> void:
     attack_damage = 12
     attack_interval = 2.2
     current_health = maximum_health
+    if art_id == "":
+        art_id = "archer_yellow"
+    super._ready()
 
 func _attack() -> void:
     if not is_instance_valid(target):

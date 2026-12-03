@@ -235,13 +235,13 @@ func _apply_coin_collect(coin_id: int, owner_id: int, value: int) -> void:
     _apply_gold(owner_id, value)
     if NetworkManager.is_network_active():
         NetworkManager.broadcast_to_ready(self, "_client_coin_collected", [coin_id])
-    coin.queue_free()
+    coin.call_deferred("queue_free")
 
 @rpc("authority", "call_remote", "reliable")
 func _client_coin_collected(coin_id: int) -> void:
     var coin := find_coin_by_id(coin_id)
     if coin != null:
-        coin.queue_free()
+        coin.call_deferred("queue_free")
 
 func request_player_damage(owner_id: int, amount: int, source_position: Vector2) -> void:
     if is_authority:
@@ -381,13 +381,13 @@ func _apply_item_pickup(pickup_id: int, owner_id: int, item: Dictionary) -> void
     _apply_item(owner_id, item)
     if NetworkManager.is_network_active():
         NetworkManager.broadcast_to_ready(self, "_client_item_pickup", [pickup_id])
-    pickup.queue_free()
+    pickup.call_deferred("queue_free")
 
 @rpc("authority", "call_remote", "reliable")
 func _client_item_pickup(pickup_id: int) -> void:
     var pickup := find_pickup_by_id(pickup_id)
     if pickup != null:
-        pickup.queue_free()
+        pickup.call_deferred("queue_free")
 
 @rpc("any_peer", "call_remote", "reliable")
 func _server_item(owner_id: int, item: Dictionary) -> void:

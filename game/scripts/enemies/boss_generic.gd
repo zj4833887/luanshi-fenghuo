@@ -1,0 +1,172 @@
+extends "res://game/scripts/enemy.gd"
+
+signal boss_defeated
+
+const BossDatabase := preload("res://game/scripts/campaign/boss_database.gd")
+const ARROW_SCENE := preload("res://game/scenes/enemies/arrow.tscn")
+const ENEMY_SCENE := preload("res://game/scenes/enemies/enemy.tscn")
+
+var boss_id: String = "zhangjiao"
+var boss_name: String = ""
+var _config: Dictionary = {}
+var _ability_timer: float = 4.0
+var _charge_timer: float = 0.0
+var _charge_direction: float = 1.0
+var _is_charging: bool = false
+
+# Bosses that already have a dedicated 6x3 strip in res://assets/actors/.
+const BOSS_ART := {
+    "lvbu": "lvbu",
+    "zhangjiao": "spearman_yellow",
+}
+
+# Placeholder strips for bosses still awaiting art, plus a tint so each one reads
+# differently on screen. Swap the value to the real strip name once it arrives.
+const BOSS_ART_FALLBACK := {
+    "yanliang_wenchou": {"art": "spearman_blue", "tint": Color(0.72, 0.84, 1.0)},
+    "menghuo": {"art": "infantry_yellow", "tint": Color(1.0, 0.82, 0.62)},
+    "zhouyu": {"art": "archer_yellow", "tint": Color(1.0, 0.78, 0.6)},
+    "simayi": {"art": "zhugeliang", "tint": Color(0.78, 0.74, 1.0)},
+    "zuoci": {"art": "zhugeliang", "tint": Color(0.86, 0.96, 1.0)},
+}
+
+func configure(id_value: String) -> void:
+    boss_id = id_value
+    _config = BossDatabase.get_boss(boss_id)
+    if _config.is_empty():
+        _config = BossDatabase.get_boss("zhangjiao")
+    boss_name = str(_config.get("name", "Boss"))
+    maximum_health = int(_config.get("health", 800))
+    current_health = maximum_health
+    attack_damage = int(_config.get("damage", 22))
+    move_speed = float(_config.get("speed", 100.0))
+    attack_interval = float(_config.get("interval", 2.0))
+    attack_range = float(_config.get("range", 90.0))
+    coin_count = int(_config.get("coins", 12))
+    name = "Boss_%s" % boss_id
+    _apply_look()
+
+func _apply_boss_art() -> void:
+    var art_sprite := get_node_or_null("Sprite2D")
+    if art_sprite == null or not art_sprite.has_method("set_actor_id"):
+        return
+    var art_name := str(BOSS_ART.get(boss_id, ""))
+    var tint := Color(1.0, 1.0, 1.0)
+    if art_name == "" and BOSS_ART_FALLBACK.has(boss_id):
+        var fallback: Dictionary = BOSS_ART_FALLBACK[boss_id]
+        art_name = str(fallback["art"])
+        tint = fallback["tint"]
+    if art_name == "":
+        return
+    art_sprite.display_height = 178.0
+    art_sprite.set_actor_id(art_name)
+    if art_sprite.has_method("has_art") and art_sprite.has_art():
+        art_sprite.modulate = tint
+        var body_visual := get_node_or_null("Visual") as Polygon2D
+        if body_visual != null:
+            body_visual.visible = false
+
+func _apply_look() -> void:
+    var visual_node := get_node_or_null("Visual") as Polygon2D
+    if visual_node != null:
+        visual_node.color = _config.get("color", Color(0.55, 0.2, 0.2))
+    var body_shape := get_node_or_null("CollisionShape2D") as CollisionShape2D
+    if body_shape != null and body_shape.shape is RectangleShape2D:
+        var rect := body_shape.shape as RectangleShape2D
+        var size_value: Vector2 = _config.get("body_size", Vector2(64, 110))
+        rect.size = size_value
+        if visual_node != null:
+            visual_node.polygon = PackedVector2Array([
+                Vector2(-size_value.x * 0.5, -size_value.y * 0.5),
+                Vector2(size_value.x * 0.5, -size_value.y * 0.5),
+                Vector2(size_value.x * 0.5, size_value.y * 0.5),
+                Vector2(-size_value.x * 0.5, size_value.y * 0.5)
+            ])
+    var label := get_node_or_null("NameLabel") as Label
+    if label != null:
+        label.text = "%s · %s" % [boss_name, str(_config.get("title", ""))]
+    _apply_boss_art()
+
+func _physics_process(delta: float) -> void:
+    if not BattleAuthority.is_authority or current_health <= 0:
+        return
+    if _is_charging:
+        velocity.x = _charge_direction * move_speed * 3.2
+        if not is_on_floor():
+            velocity.y += gravity * delta
+        move_and_slide()
+        _sync_network_position()
+        _charge_timer -= delta
+        if _charge_timer <= 0.0:
+            _is_charging = false
+        return
+    super._physics_process(delta)
+    _tick_ability(delta)
+
+func _tick_ability(delta: float) -> void:
+    _ability_timer -= delta
+    if _ability_timer > 0.0:
+        return
+    _ability_timer = float(_config.get("ability_interval", 6.0))
+    match str(_config.get("ability", "summon")):
+        "summon":
+            _ability_summon()
+        "volley":
+            _ability_volley()
+        "charge":
+            _ability_charge()
+        "blink":
+            _ability_blink()
+
+func _ability_summon() -> void:
+    if target == null or not is_instance_valid(target):
+        return
+    var count := int(_config.get("ability_power", 2))
+    for index in count:
+        var minion := ENEMY_SCENE.instantiate()
+        minion.maximum_health = int(60 + difficulty_bonus_health())
+        minion.attack_damage = maxi(attack_damage / 3, 6)
+        get_parent().add_child(minion)
+        minion.global_position = global_position + Vector2(
+            randf_range(-140.0, 140.0), -20.0
+        )
+
+func difficulty_bonus_health() -> int:
+    return int(maximum_health * 0.08)
+
+func _ability_volley() -> void:
+    if target == null or not is_instance_valid(target):
+        return
+    var count := int(_config.get("ability_power", 3))
+    var base_direction := (target.global_position - global_position).normalized()
+    for index in count:
+        var spread := (float(index) - float(count - 1) * 0.5) * 0.16
+        var arrow := ARROW_SCENE.instantiate()
+        arrow.direction = base_direction.rotated(spread)
+        arrow.damage = maxi(attack_damage / 2, 6)
+        get_parent().add_child(arrow)
+        arrow.global_position = global_position + Vector2(0, -18)
+
+func _ability_charge() -> void:
+    if target == null or not is_instance_valid(target):
+        return
+    _charge_direction = signf(target.global_position.x - global_position.x)
+    if _charge_direction == 0.0:
+        _charge_direction = 1.0
+    _is_charging = true
+    _charge_timer = 0.45
+
+func _ability_blink() -> void:
+    if target == null or not is_instance_valid(target):
+        return
+    var offset := -signf(target.global_position.x - global_position.x)
+    if offset == 0.0:
+        offset = 1.0
+    global_position = target.global_position + Vector2(offset * 180.0, -40.0)
+    _ability_volley()
+
+func receive_authority_damage(amount: int, source_position: Vector2) -> void:
+    var was_alive := current_health > 0
+    super.receive_authority_damage(amount, source_position)
+    if was_alive and current_health <= 0:
+        boss_defeated.emit()

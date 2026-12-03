@@ -7,7 +7,7 @@ signal died
 @export var maximum_health: int = 80
 @export var attack_damage: int = 10
 @export var attack_interval: float = 1.5
-@export var attack_range: float = 42.0
+@export var attack_range: float = 60.0
 @export var coin_count: int = 1
 
 var current_health: int
@@ -23,10 +23,27 @@ const COIN_SCENE := preload("res://game/scenes/objects/coin.tscn")
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var visual: Polygon2D = get_node_or_null("Visual")
 
+@export var art_id: String = ""
+
 func _ready() -> void:
     current_health = maximum_health
+    _apply_enemy_art()
     if Progression != null:
         Progression.discover_enemy(str(get_meta("enemy_id", scene_file_path.get_file().get_basename())))
+
+func _apply_enemy_art() -> void:
+    if sprite == null or not sprite.has_method("set_actor_id"):
+        return
+    var art := art_id
+    if art == "":
+        art = str(get_meta("art_id", ""))
+    if art == "":
+        return
+    sprite.display_height = 132.0
+    sprite.set_actor_id(art)
+    if sprite.has_method("has_art") and sprite.has_art():
+        if visual != null:
+            visual.visible = false
 
 func _draw() -> void:
     if current_health <= 0 or current_health >= maximum_health:
@@ -54,7 +71,15 @@ func _physics_process(delta: float) -> void:
         _attack()
 
     if absf(direction_x) > attack_range * 0.5:
-        sprite.flip_h = direction_x < 0
+        if sprite.has_method("set_facing"):
+            sprite.set_facing(1 if direction_x > 0 else -1)
+        else:
+            sprite.flip_h = direction_x < 0
+    if sprite.has_method("play_walk"):
+        if absf(direction_x) > attack_range:
+            sprite.play_walk()
+        else:
+            sprite.play_idle()
     move_and_slide()
     _sync_network_position()
 
@@ -77,6 +102,8 @@ func receive_authority_damage(amount: int, source_position: Vector2) -> void:
         var death_effect := DEATH_EFFECT_SCENE.instantiate()
         get_parent().add_child(death_effect)
         death_effect.global_position = global_position
+        AudioDirector.play_varied("enemy_die", -6.0)
+        InputSetup.vibrate(0.3, 0.45, 0.1)
         if BattleAuthority.is_authority:
             if NetworkManager.is_network_active():
                 _sync_death_to_clients()
@@ -188,6 +215,8 @@ func _sync_network_position() -> void:
         sync_host.broadcast_enemy_position(name, global_position)
 
 func _attack() -> void:
+    if sprite.has_method("play_attack"):
+        sprite.play_attack(attack_interval * 0.6)
     if is_instance_valid(target) and target.has_method("take_damage"):
         target.take_damage(attack_damage, global_position)
 

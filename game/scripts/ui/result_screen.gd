@@ -14,6 +14,8 @@ func show_result(victory: bool, detail: String = "") -> void:
     restart_button.visible = true
     map_button.visible = true
     visible = true
+    AudioDirector.play("victory" if victory else "defeat")
+    restart_button.grab_focus()
 
 func show_connection_status(title: String, detail: String) -> void:
     title_label.text = title
