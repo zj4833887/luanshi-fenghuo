@@ -1,0 +1,77 @@
+/* ============================================================
+   总览板 · Overview Board
+   ============================================================ */
+.board {
+  position:relative; width:1920px; height:1080px; overflow:hidden;
+  background:
+    radial-gradient(1400px 900px at 80% 6%, rgba(20,92,130,.26), transparent 58%),
+    radial-gradient(1100px 800px at 8% 94%, rgba(120,30,50,.18), transparent 60%),
+    linear-gradient(168deg,#0b131c 0%, #070c12 50%, #03050a 100%);
+}
+.board .head { position:absolute; left:72px; top:64px; z-index:10; }
+.board .head .t1 {
+  font-family:var(--f-disp); font-size:52px; letter-spacing:.14em; color:#fff;
+  text-shadow:0 0 40px rgba(63,228,255,.32);
+}
+.board .head .t2 {
+  font-family:var(--f-num); font-size:11px; letter-spacing:.52em; color:var(--faint); margin-top:12px;
+}
+.board .head .t3 { font-size:12.5px; letter-spacing:.08em; color:var(--dim); margin-top:14px; line-height:2; }
+
+.board .meta { position:absolute; right:72px; top:64px; z-index:10; text-align:right; }
+.board .meta .v {
+  font-family:var(--f-num); font-size:13px; letter-spacing:.32em; color:var(--cyan);
+}
+.board .meta .s { font-family:var(--f-num); font-size:10px; letter-spacing:.3em; color:var(--faint); margin-top:8px; }
+
+/* 网格 */
+.bgrid {
+  position:absolute; left:72px; right:72px; top:224px;
+  display:grid; grid-template-columns:repeat(5,1fr); gap:16px; z-index:8;
+}
+.bcell {
+  position:relative; height:330px; overflow:hidden;
+  background:rgba(120,214,255,.10);
+  clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px);
+}
+.bcell .in {
+  position:absolute; inset:1px;
+  clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px);
+  background:linear-gradient(160deg,#101c27,#070c12);
+  overflow:hidden;
+}
+.bcell .thumb {
+  position:absolute; inset:0;
+  display:grid; place-items:center;
+}
+.bcell .thumb svg { height:100%; width:auto; }
+.bcell .cap {
+  position:absolute; left:0; right:0; bottom:0; padding:12px 15px 13px;
+  background:linear-gradient(to top, rgba(3,6,10,.96) 18%, rgba(3,6,10,.55) 60%, transparent);
+  z-index:3;
+}
+.bcell .cap .no {
+  font-family:var(--f-num); font-size:8.5px; letter-spacing:.26em; color:var(--cyan);
+}
+.bcell .cap .nm {
+  font-family:var(--f-disp); font-size:17px; letter-spacing:.12em; color:#fff; margin-top:4px;
+}
+.bcell .cap .en {
+  font-family:var(--f-num); font-size:7.5px; letter-spacing:.24em; color:var(--faint); margin-top:3px;
+}
+.bcell .cap .tg { position:absolute; right:14px; bottom:16px; }
+
+/* 大格 */
+.bcell.wide { grid-column:span 2; }
+
+/* 底部色板条 */
+.bstrip {
+  position:absolute; left:72px; right:72px; bottom:60px; z-index:9;
+  display:flex; align-items:center; justify-content:space-between;
+}
+.bstrip .sws { display:flex; gap:8px; }
+.bstrip .sws i {
+  width:46px; height:46px; display:block;
+  clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px);
+}
+.bstrip .note { font-family:var(--f-num); font-size:9.5px; letter-spacing:.28em; color:var(--faint); }

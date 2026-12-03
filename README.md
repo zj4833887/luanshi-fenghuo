@@ -10,6 +10,19 @@
 - [美术素材清单](docs/art-assets.md)
 - [UI 设计稿与组件规范](docs/ui-design.md)
 
+## 美术设计图
+
+风格化 · 东方硬核 · 赛博青焰。人物 6 张 + 场景 4 张，均为 1920 × 1080。
+
+- [设计图总览](art_design/overview.png)
+- [交互式画册](art_design/index.html)（`←` `→` 切换，可筛选人物 / 场景）
+- 说明与规范见 [art_design/README.md](art_design/README.md)
+
+| 人物 | 场景 |
+| ---- | ---- |
+| [关羽](art_design/01-guanyu.png) · [赵云](art_design/02-zhaoyun.png) · [张飞](art_design/03-zhangfei.png) | [虎牢关](art_design/07-hulao.png) |
+| [黄忠](art_design/04-huangzhong.png) · [诸葛亮](art_design/05-zhugeliang.png) · [华雄](art_design/06-huaxiong.png) | [血祭祭坛](art_design/08-altar.png) · [官渡营寨](art_design/09-guandu.png) · [洛阳焚城](art_design/10-luoyang.png) |
+
 ## 当前目标
 
 1. 确认引擎选型、团队规模与首版时间目标。

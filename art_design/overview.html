@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>乱世烽火 · 美术设计总览</title>
+<link rel="stylesheet" href="art.css">
+<link rel="stylesheet" href="board.css">
+<style>
+  .bcell .shot { position:absolute; inset:0; overflow:hidden; }
+  .bcell .shot img {
+    width:100%; height:100%; object-fit:cover; object-position:center top;
+    transform:scale(1.02);
+  }
+  .bcell .shot::after {
+    content:''; position:absolute; inset:0;
+    background:linear-gradient(to bottom, transparent 45%, rgba(3,6,10,.55) 78%, rgba(3,6,10,.92) 100%);
+  }
+  .bcell .shot.dim img { filter:saturate(.92) brightness(.92); }
+</style>
+</head>
+<body>
+<div class="board">
+  <div class="grid-overlay"></div>
+  <div class="hexfield" style="opacity:.10"></div>
+  <div class="glow-cy" style="left:600px;top:-220px;width:1100px;height:800px;opacity:.26"></div>
+
+  <div class="head">
+    <div class="t1">乱世烽火 · 美术设计总览</div>
+    <div class="t2">ART DIRECTION BOARD · V1.0</div>
+    <div class="t3">
+      东方硬核 · 赛博青焰 · 风格化战术<br>
+      人物 06 张 · 场景 04 张 · 1920 × 1080
+    </div>
+  </div>
+
+  <div class="meta">
+    <div class="v">THREE KINGDOMS · CO-OP ROGUELITE</div>
+    <div class="s">DESIGNED 2026 · INTERNAL</div>
+  </div>
+
+  <div class="bgrid" id="grid"></div>
+
+  <div class="bstrip">
+    <div class="sws">
+      <i style="background:#0b131c"></i><i style="background:#1e4a3b"></i><i style="background:#1d2c3a"></i>
+      <i style="background:#b52326"></i><i style="background:#ecc05a"></i><i style="background:#3fe4ff"></i>
+      <i style="background:#9b6bff"></i><i style="background:#eaf6ff"></i>
+    </div>
+    <div class="note">INK BLACK · VANGUARD GREEN · STEEL · CINNABAR · GILT · CYBER CYAN · CURSE VIOLET</div>
+  </div>
+
+  <div class="footline" style="bottom:22px">
+    <div>乱世烽火 · 美术设计总览</div>
+    <div class="r">11 SHEETS · 1920 × 1080 · V1.0</div>
+  </div>
+
+  <div class="scan-overlay"></div>
+  <div class="noise-overlay"></div>
+  <div class="vignette"></div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var ITEMS = [
+    { img:'01-guanyu.png',     no:'CHARACTER / 01', nm:'关羽',     en:'GUAN YU · VANGUARD' },
+    { img:'02-zhaoyun.png',    no:'CHARACTER / 02', nm:'赵云',     en:'ZHAO YUN · LANCER' },
+    { img:'03-zhangfei.png',   no:'CHARACTER / 03', nm:'张飞',     en:'ZHANG FEI · BULWARK' },
+    { img:'04-huangzhong.png', no:'CHARACTER / 04', nm:'黄忠',     en:'HUANG ZHONG · ARCHER' },
+    { img:'05-zhugeliang.png', no:'CHARACTER / 05', nm:'诸葛亮',   en:'ZHUGE LIANG · TACTICIAN' },
+    { img:'06-huaxiong.png',   no:'CHARACTER / 06', nm:'华雄',     en:'HUA XIONG · BOSS' },
+    { img:'07-hulao.png',      no:'SCENE / 01',     nm:'虎牢关',   en:'HULAO PASS · DUSK' },
+    { img:'08-altar.png',      no:'SCENE / 02',     nm:'血祭祭坛', en:'CURSE ALTAR · RITUAL' },
+    { img:'09-guandu.png',     no:'SCENE / 03',     nm:'官渡营寨', en:'GUANDU CAMP · NIGHT RAID' },
+    { img:'10-luoyang.png',    no:'SCENE / 04',     nm:'洛阳焚城', en:'LUOYANG BURNING · ESCAPE' }
+  ];
+
+  document.getElementById('grid').innerHTML = ITEMS.map(function (it) {
+    var boss = it.no.indexOf('06') > -1 ? '<div style="position:absolute;right:12px;top:12px;z-index:5">' +
+      '<span class="chip rd" style="font-size:8px;padding:3px 8px">BOSS</span></div>' : '';
+    return '<div class="bcell"><div class="in">' +
+      '<div class="shot"><img src="' + it.img + '" alt="' + it.nm + '"></div>' +
+      boss +
+      '<div class="cap"><div class="no">' + it.no + '</div>' +
+        '<div class="nm">' + it.nm + '</div>' +
+        '<div class="en">' + it.en + '</div></div>' +
+    '</div></div>';
+  }).join('');
+})();
+</script>
+</body>
+</html>

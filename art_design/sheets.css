@@ -1,0 +1,71 @@
+/* ============================================================
+   人物设计图 · 图纸容器与通用元素
+   ============================================================ */
+.sheet { position: relative; width:1920px; height:1080px; overflow:hidden; }
+.sheet { display: none; }
+.sheet:target { display: block; }
+.sheet.default { display: block; }
+body:has(.sheet:target) .sheet.default { display: none; }
+
+.stage { position:absolute; left:610px; top:96px; width:560px; height:940px; z-index:6; }
+.stage .art { position:absolute; inset:0; }
+.stage .art svg { display:block; width:560px; height:940px; }
+
+.ghost-no {
+  position:absolute; right:-20px; top:40px;
+  font-family:var(--f-num); font-size:540px; line-height:.78;
+  color:transparent; -webkit-text-stroke:1px rgba(63,228,255,.10);
+  letter-spacing:-.02em; pointer-events:none; z-index:1;
+}
+
+.lcol { position:absolute; left:72px; top:132px; width:486px; z-index:8; }
+.cn-name {
+  font-family:var(--f-disp); font-size:104px; line-height:.94;
+  letter-spacing:.06em; margin-top:12px;
+  background:linear-gradient(160deg,#fff 8%,#cfeeff 52%,var(--cyan) 100%);
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+  filter:drop-shadow(0 0 34px rgba(63,228,255,.42));
+}
+.cn-name.rd { background:linear-gradient(160deg,#fff 8%,#ffd2ca 52%,var(--red) 100%); -webkit-background-clip:text; background-clip:text; filter:drop-shadow(0 0 34px rgba(255,77,94,.42)); }
+.cn-name.gd { background:linear-gradient(160deg,#fff 8%,#fff0c8 52%,var(--gold) 100%); -webkit-background-clip:text; background-clip:text; filter:drop-shadow(0 0 34px rgba(255,194,71,.42)); }
+.cn-name.vi { background:linear-gradient(160deg,#fff 8%,#e6daff 52%,var(--violet) 100%); -webkit-background-clip:text; background-clip:text; filter:drop-shadow(0 0 34px rgba(155,107,255,.42)); }
+
+.en-name { font-family:var(--f-num); font-size:14px; letter-spacing:.5em; color:var(--faint); margin-top:16px; }
+.role-line { display:flex; gap:9px; margin-top:20px; flex-wrap:wrap; }
+
+.statblock { margin-top:32px; display:flex; flex-direction:column; gap:15px; }
+.statblock .lbl { font-size:10.5px; letter-spacing:.24em; color:var(--faint); display:flex; justify-content:space-between; margin-bottom:7px; }
+.statblock .lbl b { font-family:var(--f-num); font-size:15px; color:var(--white); letter-spacing:.04em; }
+
+.palette { margin-top:30px; }
+.palette .sws { display:flex; gap:8px; margin-top:12px; margin-bottom:22px; }
+.sw { width:56px; height:56px; position:relative;
+  clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px); }
+.sw span { position:absolute; left:0; right:0; bottom:-18px; text-align:center;
+  font-family:var(--f-num); font-size:8px; letter-spacing:.05em; color:var(--faint); }
+
+.rcol { position:absolute; left:1176px; top:132px; width:672px; z-index:8; display:flex; flex-direction:column; gap:16px; }
+.pnl-body { position:relative; z-index:2; }
+
+.skillrow { display:flex; align-items:center; gap:14px; padding:10px 0; border-bottom:1px solid rgba(120,214,255,.08); }
+.skillrow:last-child { border-bottom:0; }
+.skillrow .key { width:34px; height:34px; flex:0 0 34px; display:grid; place-items:center;
+  font-family:var(--f-num); font-size:14px; color:var(--cyan-2);
+  border:1px solid rgba(63,228,255,.42); background:rgba(63,228,255,.08);
+  clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%); }
+.skillrow .key.ult { color:#2a1a00; background:var(--gold); border-color:var(--gold-2); }
+.skillrow .nm { font-family:var(--f-disp); font-size:15.5px; letter-spacing:.14em; color:#fff; }
+.skillrow .ds { font-size:10.5px; letter-spacing:.05em; color:var(--faint); margin-top:4px; line-height:1.6; }
+.skillrow .cd { margin-left:auto; font-family:var(--f-num); font-size:12px; letter-spacing:.1em; color:var(--cyan); }
+
+.noteline { display:flex; gap:12px; padding:8px 0; }
+.noteline .n { font-family:var(--f-num); font-size:11px; color:var(--cyan); padding-top:2px; }
+.noteline .t { font-size:11.5px; line-height:1.85; color:var(--dim); letter-spacing:.04em; }
+.noteline .t b { color:#fff; font-weight:600; }
+
+/* 分栏细标 */
+.mini-kv { display:flex; flex-direction:column; gap:5px; }
+.mini-kv .k { font-family:var(--f-num); font-size:9px; letter-spacing:.24em; color:var(--faint); }
+.mini-kv .v { font-family:var(--f-num); font-size:21px; letter-spacing:.03em; color:#fff; }
+.mini-kv .v.gd { color:var(--gold); }
+.mini-kv .v.rd { color:var(--red); }
