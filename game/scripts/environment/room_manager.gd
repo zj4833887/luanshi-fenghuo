@@ -11,11 +11,16 @@ extends Node
 signal room_started(index: int, total: int)
 signal room_cleared(index: int, total: int)
 signal branch_chosen(from_node: int, to_node: int)
+## Fires with a human-readable payout line ("获得 +26 金，青釭剑") so the HUD can
+## show a toast without knowing anything about reward tables.
+signal reward_granted(text: String)
 
 const RoomGraph := preload("res://game/scripts/campaign/room_graph.gd")
 const DoorScript := preload("res://game/scripts/environment/room_door.gd")
 const LightingPipeline := preload("res://game/scripts/environment/lighting_pipeline.gd")
 const LightOccluders := preload("res://game/scripts/environment/light_occluders.gd")
+const RoomRewards := preload("res://game/scripts/campaign/room_rewards.gd")
+const ItemDatabase := preload("res://game/scripts/item_database.gd")
 
 const ROOM_WIDTH := 1400.0
 const WALL_HEIGHT := 2600.0
@@ -45,6 +50,9 @@ var _fade_rect: ColorRect
 var _doors: Array = []
 var _visited: Array = []
 var _cleared_rooms: Array = []
+## Last room payout, kept so the HUD and tests can read it after the fact.
+var last_reward: Dictionary = {}
+var last_reward_text: String = ""
 
 func setup(controller_value: Node, graph_value: Dictionary) -> void:
     controller = controller_value
@@ -130,6 +138,9 @@ func _mark_cleared() -> void:
     if _cleared_rooms.has(current_node_id):
         return
     _cleared_rooms.append(current_node_id)
+    # Pay the room before announcing the clear, so anything listening to
+    # room_cleared already sees the gold and items on the player.
+    _grant_room_reward()
     room_cleared.emit(current_room, total_rooms)
     if is_last_room():
         # Finale room: hand control back to the director so the normal level
@@ -139,6 +150,38 @@ func _mark_cleared() -> void:
             director.call("finish_level")
         return
     _open_doors()
+
+## Room-kind payout. Without this the elite and treasure doors were decoration:
+## both paid exactly what an ordinary battle room paid, i.e. nothing until the
+## level ended. Deterministic in (seed, node) so host and clients agree without
+## syncing anything.
+func _grant_room_reward() -> void:
+    var node := current_node()
+    var kind := str(node.get("kind", RoomGraph.KIND_BATTLE))
+    var depth := int(node.get("layer", 0))
+    var seed_value := int(controller.get("run_seed"))
+    var reward: Dictionary = RoomRewards.for_room(kind, depth, seed_value, current_node_id)
+    last_reward = reward
+    last_reward_text = RoomRewards.describe(reward)
+    if last_reward_text != "":
+        reward_granted.emit(last_reward_text)
+    var gold := int(reward.get("gold", 0))
+    var player: Node = controller.get("player")
+    if gold > 0 and player != null and is_instance_valid(player):
+        # `add_gold` is the player's own hook, so the HUD label, the run total and
+        # any pickup feedback all fire through the normal path.
+        if player.has_method("add_gold"):
+            player.call("add_gold", gold)
+        else:
+            player.set("gold", int(player.get("gold")) + gold)
+    for item_id in reward.get("items", []):
+        var item: Dictionary = ItemDatabase.get_item(str(item_id))
+        if item.is_empty():
+            continue
+        if player != null and is_instance_valid(player) and player.has_method("apply_item"):
+            # Goes through the authority path, so in co-op the host validates the
+            # drop instead of the client inventing one.
+            player.call("apply_item", item)
 
 # ---------------------------------------------------------------- transition
 
