@@ -48,6 +48,7 @@ function Invoke-GodotTest {
 $tests = @(
     @{ Name = "all_levels";        Scene = "res://tests/all_levels_smoke.tscn";        Lane = "core" },
     @{ Name = "campaign";          Scene = "res://tests/campaign_smoke.tscn";          Lane = "core" },
+    @{ Name = "attack";            Scene = "res://tests/attack_smoke.tscn";            Lane = "core" },
     @{ Name = "room_mode";         Scene = "res://tests/room_mode_smoke.tscn";         Lane = "rooms" },
     @{ Name = "level_playthrough"; Scene = "res://tests/level_playthrough_smoke.tscn"; Lane = "rooms" },
     @{ Name = "free_move";         Scene = "res://tests/free_move_smoke.tscn";         Lane = "feel" },
@@ -61,7 +62,7 @@ $tests = @(
 )
 
 if ($Quick) {
-    $quickNames = @("all_levels", "room_mode", "free_move", "boss_variety", "ui_flow", "network_4p")
+    $quickNames = @("all_levels", "attack", "room_mode", "free_move", "boss_variety", "ui_flow", "network_4p")
     $tests = $tests | Where-Object { $quickNames -contains $_.Name }
 }
 

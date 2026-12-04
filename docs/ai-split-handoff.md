@@ -208,7 +208,7 @@ godot_console.exe --headless --path . res://tests/level_playthrough_smoke.tscn
 powershell -NoProfile -File tests\verify_handoff.ps1 -Quick
 ```
 
-`-Quick` 只跑核心 6 项；不带参数跑全量（含房间线）。
+`-Quick` 只跑核心 7 项；不带参数跑全量（含房间线）。
 
 ### 4.5 联合自检（任何一方合并/推送前）
 
