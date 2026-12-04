@@ -3,6 +3,7 @@ extends Node
 const UISkinHelper = preload("res://game/scripts/ui/ui_skin.gd")
 
 const MANIFEST := "res://assets/ui/ui_atlas_manifest.json"
+const COMBAT_OVERLAY := "res://game/scenes/ui/combat_readability_overlay.tscn"
 const EXPECTED_PIECES := {
     "panel": 6,
     "button": 8,
@@ -46,6 +47,8 @@ func _ready() -> void:
     _check("ui_skin_fallback", UISkinHelper.atlas_piece("nope", "nope") == "")
     var style = UISkinHelper.frame_style("button", "button_1")
     _check("ui_skin_frame_style", style is StyleBoxTexture and style.texture != null)
+    _check("combat_overlay_scene_exists", ResourceLoader.exists(COMBAT_OVERLAY))
+    _check("combat_overlay_scene_loads", load(COMBAT_OVERLAY) is PackedScene)
 
     print("RESULT total=%d failed=%d" % [_total, _failed])
     get_tree().quit(1 if _failed > 0 else 0)

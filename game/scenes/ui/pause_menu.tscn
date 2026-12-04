@@ -6,36 +6,86 @@
 visible = false
 script = ExtResource("1_pause")
 
+[node name="Backdrop" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.012, 0.015, 0.02, 0.66)
+mouse_filter = 0
+
 [node name="CenterContainer" type="CenterContainer" parent="."]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
+
+[node name="PauseFrame" type="Panel" parent="CenterContainer"]
+custom_minimum_size = Vector2(620, 650)
+layout_mode = 2
+mouse_filter = 2
 
 [node name="PauseBox" type="VBoxContainer" parent="CenterContainer"]
-custom_minimum_size = Vector2(300, 0)
-theme_override_constants/separation = 16
+custom_minimum_size = Vector2(520, 560)
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
 
 [node name="Title" type="Label" parent="CenterContainer/PauseBox"]
-theme_override_font_sizes/font_size = 40
-text = "暂停"
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.94, 0.8, 1)
+theme_override_colors/font_outline_color = Color(0.02, 0.02, 0.03, 0.9)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 52
+text = "暂 停"
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="CenterContainer/PauseBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.74, 0.68, 0.52, 1)
+theme_override_font_sizes/font_size = 15
+text = "PAUSED · 战局已冻结"
+horizontal_alignment = 1
+
+[node name="GoldRule" type="ColorRect" parent="CenterContainer/PauseBox"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 2)
+color = Color(0.72, 0.56, 0.24, 0.85)
+
+[node name="StatusLabel" type="Label" parent="CenterContainer/PauseBox"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 30)
+theme_override_colors/font_color = Color(0.72, 0.68, 0.56, 1)
+theme_override_font_sizes/font_size = 16
+text = ""
 horizontal_alignment = 1
 
 [node name="ResumeButton" type="Button" parent="CenterContainer/PauseBox"]
+layout_mode = 2
 text = "继续游戏"
 
 [node name="InventoryButton" type="Button" parent="CenterContainer/PauseBox"]
+layout_mode = 2
 text = "行 囊"
 
 [node name="SettingsButton" type="Button" parent="CenterContainer/PauseBox"]
+layout_mode = 2
 text = "设 置"
 
 [node name="AbandonButton" type="Button" parent="CenterContainer/PauseBox"]
+layout_mode = 2
 text = "放弃本局"
 
-[node name="StatusLabel" type="Label" parent="CenterContainer/PauseBox"]
-theme_override_colors/font_color = Color(0.72, 0.68, 0.56, 1)
-theme_override_font_sizes/font_size = 16
-horizontal_alignment = 1
-
 [node name="MenuButton" type="Button" parent="CenterContainer/PauseBox"]
+layout_mode = 2
 text = "返回主菜单"
+
+[node name="HintLabel" type="Label" parent="CenterContainer/PauseBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.58, 0.56, 0.5, 1)
+theme_override_font_sizes/font_size = 14
+text = "A 确认 · B 返回 · 十字键选择"
+horizontal_alignment = 1

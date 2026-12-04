@@ -45,6 +45,8 @@ var _title_label: Label
 var _subtitle_label: Label
 var _kill_label: Label
 var _gold_label: Label
+var _damage_label: Label
+var _time_label: Label
 var _reward_list: HBoxContainer
 var _again_button: Button
 var _map_button: Button
@@ -55,18 +57,29 @@ func _ready() -> void:
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     _build_ui()
     if auto_demo:
-        show_result(true, 12, 340, DEMO_REWARDS)
+        show_result(true, 12, 340, DEMO_REWARDS, 860, 307.0)
 
-func show_result(victory: bool, kills: int = 0, gold: int = 0, rewards: Array = []) -> void:
+func show_result(
+    victory: bool,
+    kills: int = 0,
+    gold: int = 0,
+    rewards: Array = [],
+    damage_taken: int = 0,
+    duration_seconds: float = 0.0
+) -> void:
     _already_shown = true
     _title_label.text = "胜利" if victory else "失败"
     _title_label.add_theme_color_override(
         "font_color",
         Color(0.95, 0.91, 0.80) if victory else Color(0.86, 0.24, 0.19)
     )
-    _subtitle_label.text = "破阵 · 战报" if victory else "折戟 · 战报"
+    _subtitle_label.text = "VICTORY · 破阵战报" if victory else "DEFEAT · 折戟战报"
     _kill_label.text = str(kills)
     _gold_label.text = str(gold)
+    if _damage_label != null:
+        _damage_label.text = str(damage_taken)
+    if _time_label != null:
+        _time_label.text = _format_duration(duration_seconds)
     _rebuild_rewards(rewards)
     visible = true
     _play_intro()
@@ -89,30 +102,32 @@ func _build_ui() -> void:
     glow_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
     add_child(glow_top)
 
-    var center := CenterContainer.new()
+    var center := Control.new()
     center.name = "Center"
     center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     center.mouse_filter = Control.MOUSE_FILTER_IGNORE
     add_child(center)
 
-    var edge := Panel.new()
-    edge.name = "GoldEdge"
-    edge.custom_minimum_size = Vector2(1096, 836)
-    var edge_style := UISkin.frame_style("panel", "panel_6", Color(0, 0, 0, 0), true)
-    if edge_style != null:
-        edge_style.modulate_color = Color(0.85, 0.60, 0.50, 0.52)
-        edge.add_theme_stylebox_override("panel", edge_style)
-    edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    center.add_child(edge)
-
     _frame = Panel.new()
     _frame.name = "Frame"
     _frame.custom_minimum_size = Vector2(1080, 820)
+    _frame.anchor_left = 0.5
+    _frame.anchor_top = 0.5
+    _frame.anchor_right = 0.5
+    _frame.anchor_bottom = 0.5
+    _frame.offset_left = -540.0
+    _frame.offset_top = -410.0
+    _frame.offset_right = 540.0
+    _frame.offset_bottom = 410.0
+    _frame.grow_horizontal = Control.GROW_DIRECTION_BOTH
+    _frame.grow_vertical = Control.GROW_DIRECTION_BOTH
     var frame_style := UISkin.frame_style("panel", "panel_2", Color(0, 0, 0, 0), true)
     if frame_style != null:
         frame_style.modulate_color = Color(0.64, 0.59, 0.50)
         _frame.add_theme_stylebox_override("panel", frame_style)
     center.add_child(_frame)
+    UIFactory.add_panel_gloss(_frame)
+    UIFactory.make_responsive(_frame, Vector2(1080, 820))
 
     var margin := MarginContainer.new()
     margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -193,6 +208,9 @@ func _build_ui() -> void:
     _reward_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
     reward_column.add_child(_reward_list)
 
+    var hint := UIFactory.make_hint_label()
+    column.add_child(hint)
+
     var buttons := HBoxContainer.new()
     buttons.name = "Buttons"
     buttons.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -214,6 +232,7 @@ func _build_ui() -> void:
     _style_button(_map_button, "button_1", "button_2", "button_4")
     _map_button.pressed.connect(_on_map)
     buttons.add_child(_map_button)
+    UIFactory.link_focus_horizontal([_again_button, _map_button])
 
 func _portrait_block() -> Control:
     var holder := Control.new()
@@ -240,39 +259,40 @@ func _portrait_block() -> Control:
     return holder
 
 func _stats_block() -> Control:
-    var box := VBoxContainer.new()
-    box.name = "Stats"
-    box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    box.alignment = BoxContainer.ALIGNMENT_CENTER
-    box.add_theme_constant_override("separation", 18)
+    var grid := GridContainer.new()
+    grid.name = "Stats"
+    grid.columns = 2
+    grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    grid.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    grid.add_theme_constant_override("h_separation", 14)
+    grid.add_theme_constant_override("v_separation", 14)
+    var entries := [
+        ["击杀", "12", Color(0.90, 0.34, 0.26), "KillLabel"],
+        ["金币", "340", Color(0.94, 0.78, 0.38), "GoldLabel"],
+        ["受伤", "0", Color(0.82, 0.30, 0.48), "DamageLabel"],
+        ["用时", "--", Color(0.40, 0.76, 0.82), "TimeLabel"],
+    ]
+    for entry in entries:
+        var block := UIFactory.make_stat_block(
+            str(entry[0]), str(entry[1]), entry[2] as Color, str(entry[3])
+        )
+        grid.add_child(block)
+        var value_label := block.find_child(str(entry[3]), true, false) as Label
+        if str(entry[3]) == "KillLabel":
+            _kill_label = value_label
+        elif str(entry[3]) == "GoldLabel":
+            _gold_label = value_label
+        elif str(entry[3]) == "DamageLabel":
+            _damage_label = value_label
+        elif str(entry[3]) == "TimeLabel":
+            _time_label = value_label
+    return grid
 
-    box.add_child(_stat_row("斩杀", "KillLabel", "12", Color(0.90, 0.30, 0.24)))
-    box.add_child(_stat_row("金币", "GoldLabel", "340", Color(0.94, 0.78, 0.38)))
-
-    var bar_row := VBoxContainer.new()
-    bar_row.name = "MeritBar"
-    bar_row.add_theme_constant_override("separation", 4)
-    var bar := ProgressBar.new()
-    bar.name = "MeritProgress"
-    bar.max_value = 100.0
-    bar.value = 78.0
-    bar.show_percentage = false
-    bar.custom_minimum_size = Vector2(0, 18)
-    var styles := UISkin.bar_styles(4, Color(0.82, 0.62, 0.24), Color(0.96, 0.80, 0.42))
-    if styles.get("background") != null:
-        bar.add_theme_stylebox_override("background", styles["background"])
-    if styles.get("fill") != null:
-        bar.add_theme_stylebox_override("fill", styles["fill"])
-    bar_row.add_child(bar)
-    var merit_label := Label.new()
-    merit_label.name = "MeritLabel"
-    merit_label.text = "战功 78%"
-    merit_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-    merit_label.add_theme_font_size_override("font_size", 14)
-    merit_label.add_theme_color_override("font_color", Color(0.66, 0.60, 0.48))
-    bar_row.add_child(merit_label)
-    box.add_child(bar_row)
-    return box
+func _format_duration(seconds: float) -> String:
+    if seconds <= 0.0:
+        return "--"
+    var total := int(seconds)
+    return "%02d:%02d" % [int(total / 60.0), total % 60]
 
 func _stat_row(caption: String, label_name: String, value: String, accent: Color) -> Control:
     var row := HBoxContainer.new()
@@ -368,22 +388,22 @@ func _style_button(button: Button, normal: String, hover: String, pressed: Strin
         button.add_theme_stylebox_override("hover", hover_style)
     if pressed_style != null:
         button.add_theme_stylebox_override("pressed", pressed_style)
+    button.add_theme_stylebox_override("focus", UIFactory.gold_focus_style())
     button.add_theme_font_size_override("font_size", 24)
     button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
     button.focus_mode = Control.FOCUS_ALL
+    if not button.mouse_entered.is_connected(button.grab_focus):
+        button.mouse_entered.connect(button.grab_focus)
 
 func _play_intro() -> void:
     if _frame == null:
         return
-    _frame.pivot_offset = _frame.custom_minimum_size * 0.5
     _frame.modulate.a = 0.0
-    _frame.scale = Vector2(0.96, 0.96)
     var tween := create_tween()
     tween.set_parallel(true)
     tween.set_trans(Tween.TRANS_CUBIC)
     tween.set_ease(Tween.EASE_OUT)
     tween.tween_property(_frame, "modulate:a", 1.0, 0.35)
-    tween.tween_property(_frame, "scale", Vector2.ONE, 0.42)
     if _title_label != null:
         _title_label.modulate.a = 0.0
         tween.tween_property(_title_label, "modulate:a", 1.0, 0.5)

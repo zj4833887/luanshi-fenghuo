@@ -10,6 +10,7 @@ var _fullscreen_check: CheckButton
 var _master_value: Label
 var _music_value: Label
 var _sfx_value: Label
+var _focus_controls: Array[Control] = []
 
 func _ready() -> void:
     UIFactory.apply_theme(self)
@@ -75,6 +76,8 @@ func _build_ui() -> void:
     else:
         frame.add_theme_stylebox_override("panel", UIFactory.make_panel_style())
     center.add_child(frame)
+    UIFactory.add_panel_gloss(frame)
+    UIFactory.make_responsive(frame, Vector2(760, 620))
 
     var margin := MarginContainer.new()
     margin.name = "Margin"
@@ -121,27 +124,27 @@ func _build_ui() -> void:
     _master_slider = _add_slider_row(rows, "总音量", "Master", 0.0, 1.0)
     _master_value = _last_value_label
     _master_slider.value_changed.connect(_on_master_changed)
+    _focus_controls.append(_master_slider)
 
     _music_slider = _add_slider_row(rows, "音乐", "Music", 0.0, 1.0)
     _music_value = _last_value_label
     _music_slider.value_changed.connect(_on_music_changed)
+    _focus_controls.append(_music_slider)
 
     _sfx_slider = _add_slider_row(rows, "音效", "SFX", 0.0, 1.0)
     _sfx_value = _last_value_label
     _sfx_slider.value_changed.connect(_on_sfx_changed)
+    _focus_controls.append(_sfx_slider)
 
     _vibration_check = _add_toggle_row(rows, "手柄震动", "Rumble")
     _vibration_check.toggled.connect(_on_vibration_toggled)
+    _focus_controls.append(_vibration_check)
 
     _fullscreen_check = _add_toggle_row(rows, "全屏显示", "Fullscreen")
     _fullscreen_check.toggled.connect(_on_fullscreen_toggled)
+    _focus_controls.append(_fullscreen_check)
 
-    var hint := Label.new()
-    hint.text = "手柄：方向键切换 · A 确认 · B 返回"
-    hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    hint.add_theme_font_size_override("font_size", 14)
-    hint.add_theme_color_override("font_color", Color(0.58, 0.56, 0.50))
-    column.add_child(hint)
+    column.add_child(UIFactory.make_hint_label())
 
     var back := Button.new()
     back.name = "BackButton"
@@ -150,6 +153,8 @@ func _build_ui() -> void:
     UIFactory.prepare_button(back, Vector2(0, 62))
     back.pressed.connect(close)
     column.add_child(back)
+    _focus_controls.append(back)
+    UIFactory.link_focus_vertical(_focus_controls)
 
 var _last_value_label: Label
 

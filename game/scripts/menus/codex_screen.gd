@@ -21,10 +21,28 @@ const CHALLENGES := [
 
 func _ready() -> void:
     back_button.pressed.connect(_on_back_pressed)
+    back_button.text = "返 回"
+    UIFactory.prepare_button(back_button, Vector2(240, 48))
+    back_button.grab_focus()
+    _add_control_hint()
     summary_label.text = Progression.get_codex_summary()
     _build_items()
     _build_enemies()
     _build_challenges()
+
+func _add_control_hint() -> void:
+    var hint := UIFactory.make_hint_label()
+    hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+    hint.offset_left = -360.0
+    hint.offset_top = -122.0
+    hint.offset_right = 360.0
+    hint.offset_bottom = -94.0
+    add_child(hint)
+
+func _unhandled_input(event: InputEvent) -> void:
+    if event.is_action_pressed("ui_cancel"):
+        get_viewport().set_input_as_handled()
+        _on_back_pressed()
 
 func _build_items() -> void:
     var discovered: Array = Progression.discovered_items

@@ -1,6 +1,7 @@
 extends Control
 
 const ItemDatabase := preload("res://game/scripts/item_database.gd")
+const CombatOverlay := preload("res://game/scripts/ui/combat_readability_overlay.gd")
 
 const COLS := 6
 const ROWS := 4
@@ -49,6 +50,7 @@ var _tooltip_rarity: Label
 var _tooltip_desc: Label
 var _capacity_label: Label
 var _hint_label: Label
+var _close_button: Button = null
 
 func _ready() -> void:
     UIFactory.apply_theme(self)
@@ -61,6 +63,15 @@ func _ready() -> void:
         refresh()
     visible = false
     mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _attach_readability_overlay.call_deferred()
+
+## The inventory panel is a long-lived child of the battle HUD in every level,
+## so it is the safe place to attach the external readability layer without
+## touching game_hud.gd or the battle scene.
+func _attach_readability_overlay() -> void:
+    var host := get_parent()
+    if host is CanvasLayer:
+        CombatOverlay.attach_to_hud(host)
 
 func _process(_delta: float) -> void:
     if _tooltip == null or not _tooltip.visible:
@@ -98,6 +109,8 @@ func set_item_ids(ids: Array) -> void:
 func open() -> void:
     visible = true
     mouse_filter = Control.MOUSE_FILTER_STOP
+    if _close_button != null:
+        _close_button.grab_focus()
     if not get_tree().paused:
         get_tree().paused = true
     inventory_toggled.emit(true)
@@ -178,6 +191,8 @@ func _build_ui() -> void:
     frame.custom_minimum_size = Vector2(860, 640)
     frame.add_theme_stylebox_override("panel", _panel_style("panel_2", Color(0.64, 0.59, 0.50), true))
     center.add_child(frame)
+    UIFactory.add_panel_gloss(frame)
+    UIFactory.make_responsive(frame, Vector2(860, 640))
 
     var margin := MarginContainer.new()
     margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -231,14 +246,14 @@ func _build_ui() -> void:
     _capacity_label.add_theme_color_override("font_color", Color(0.92, 0.74, 0.34))
     capacity_box.add_child(_capacity_label)
 
-    var close_button := Button.new()
-    close_button.name = "CloseButton"
-    close_button.text = "关闭"
-    close_button.custom_minimum_size = Vector2(108, 46)
-    close_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-    _style_button(close_button, "button_6", "button_2")
-    close_button.pressed.connect(close)
-    header.add_child(close_button)
+    _close_button = Button.new()
+    _close_button.name = "CloseButton"
+    _close_button.text = "返 回"
+    _close_button.custom_minimum_size = Vector2(108, 46)
+    _close_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    _style_button(_close_button, "button_6", "button_2")
+    _close_button.pressed.connect(close)
+    header.add_child(_close_button)
 
     var rule := ColorRect.new()
     rule.name = "GoldRule"
@@ -265,6 +280,7 @@ func _build_ui() -> void:
     _hint_label.add_theme_font_size_override("font_size", 15)
     _hint_label.add_theme_color_override("font_color", Color(0.58, 0.56, 0.50))
     column.add_child(_hint_label)
+    column.add_child(UIFactory.make_hint_label())
 
     _build_tooltip()
 
@@ -457,13 +473,19 @@ func _panel_style(piece: String, tint: Color, wide: bool) -> StyleBoxTexture:
 func _style_button(button: Button, normal: String, hover: String) -> void:
     var normal_style := UISkin.frame_style("button", normal, Color(0, 0, 0, 0), false)
     var hover_style := UISkin.frame_style("button", hover, Color(0, 0, 0, 0), false)
+    var pressed_style := UISkin.frame_style("button", "button_3", Color(0, 0, 0, 0), false)
     if normal_style != null:
         button.add_theme_stylebox_override("normal", normal_style)
     if hover_style != null:
         button.add_theme_stylebox_override("hover", hover_style)
+    if pressed_style != null:
+        button.add_theme_stylebox_override("pressed", pressed_style)
+    button.add_theme_stylebox_override("focus", UIFactory.gold_focus_style())
     button.add_theme_font_size_override("font_size", 17)
     button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
     button.focus_mode = Control.FOCUS_ALL
+    if not button.mouse_entered.is_connected(button.grab_focus):
+        button.mouse_entered.connect(button.grab_focus)
 
 func _fallback_texture_box(tint: Color) -> StyleBoxTexture:
     var dummy := StyleBoxTexture.new()

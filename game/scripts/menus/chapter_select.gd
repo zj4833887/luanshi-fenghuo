@@ -26,8 +26,10 @@ func _ready() -> void:
         GameState.cycle_count + 1, GameState.selected_difficulty
     ])
     UIFactory.add_back_button(self, "返回武将", _on_back_pressed)
+    _add_control_hint()
 
     var first_button: Button = null
+    var chapter_buttons: Array[Control] = []
     var unlocked_count := 0
     for chapter_id in LevelDatabase.get_chapter_ids():
         if not Progression.is_chapter_unlocked(chapter_id):
@@ -44,16 +46,32 @@ func _ready() -> void:
         button.focus_entered.connect(_show_preview.bind(chapter_id))
         button.mouse_entered.connect(_show_preview.bind(chapter_id))
         options_box.add_child(button)
+        chapter_buttons.append(button)
         if first_button == null:
             first_button = button
+    UIFactory.link_focus_vertical(chapter_buttons)
     if unlocked_count == 0:
         status_label.text = "暂无已解锁章节"
         preview_title.text = "尚未启程"
         preview_text.text = "完成前一章后可解锁新的战场。"
     else:
-        status_label.text = "方向键选择章节 · Enter 进入战役地图"
+        status_label.text = "选择章节后进入战役地图"
         first_button.grab_focus()
         _show_preview(str(first_button.get_meta("chapter_id")))
+
+func _add_control_hint() -> void:
+    var hint := UIFactory.make_hint_label()
+    hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+    hint.offset_left = -720.0
+    hint.offset_top = -74.0
+    hint.offset_right = -96.0
+    hint.offset_bottom = -42.0
+    add_child(hint)
+
+func _unhandled_input(event: InputEvent) -> void:
+    if event.is_action_pressed("ui_cancel"):
+        get_viewport().set_input_as_handled()
+        _on_back_pressed()
 
 func _chapter_subtitle(chapter_id: String) -> String:
     var chapter := LevelDatabase.get_chapter(chapter_id)

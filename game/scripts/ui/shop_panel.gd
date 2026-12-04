@@ -68,7 +68,13 @@ func open(player_node: Node = null) -> void:
     if player_node != null:
         set_player(player_node)
     visible = true
-    if _close_button != null:
+    var focused := false
+    for button in _buy_buttons:
+        if button != null and not button.disabled:
+            button.grab_focus()
+            focused = true
+            break
+    if not focused and _close_button != null:
         _close_button.grab_focus()
 
 func close() -> void:
@@ -78,7 +84,10 @@ func close() -> void:
         get_tree().paused = false
 
 func _any_other_pause_owner() -> bool:
-    var pause_menu := get_tree().current_scene.get_node_or_null("PauseMenu")
+    var current := get_tree().current_scene
+    if current == null:
+        return false
+    var pause_menu := current.get_node_or_null("PauseMenu")
     if pause_menu != null and pause_menu.visible:
         return true
     return false
@@ -151,27 +160,32 @@ func _build_ui() -> void:
     backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     add_child(backdrop)
 
-    var center := CenterContainer.new()
+    var center := Control.new()
     center.name = "Center"
     center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     center.mouse_filter = Control.MOUSE_FILTER_IGNORE
     add_child(center)
 
-    var edge := Panel.new()
-    edge.name = "GoldEdge"
-    edge.custom_minimum_size = Vector2(1128, 738)
-    edge.add_theme_stylebox_override("panel", _gold_edge_style())
-    edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    center.add_child(edge)
-
     var frame := Panel.new()
     frame.name = "Frame"
-    frame.custom_minimum_size = Vector2(1120, 730)
+    frame.custom_minimum_size = Vector2(1120, 820)
+    frame.anchor_left = 0.5
+    frame.anchor_top = 0.5
+    frame.anchor_right = 0.5
+    frame.anchor_bottom = 0.5
+    frame.offset_left = -560.0
+    frame.offset_top = -410.0
+    frame.offset_right = 560.0
+    frame.offset_bottom = 410.0
+    frame.grow_horizontal = Control.GROW_DIRECTION_BOTH
+    frame.grow_vertical = Control.GROW_DIRECTION_BOTH
     var frame_style := UISkin.frame_style("panel", "panel_2", Color(0, 0, 0, 0), true)
     if frame_style != null:
         frame_style.modulate_color = Color(0.64, 0.59, 0.50)
         frame.add_theme_stylebox_override("panel", frame_style)
     center.add_child(frame)
+    UIFactory.add_panel_gloss(frame)
+    UIFactory.make_responsive(frame, Vector2(1120, 820))
 
     var margin := MarginContainer.new()
     margin.name = "Margin"
@@ -236,15 +250,17 @@ func _build_ui() -> void:
     _status_label.add_theme_font_size_override("font_size", 15)
     _status_label.add_theme_color_override("font_color", Color(0.66, 0.62, 0.52))
     column.add_child(_status_label)
+    column.add_child(UIFactory.make_hint_label())
 
     _close_button = Button.new()
     _close_button.name = "CloseButton"
-    _close_button.text = "离 开"
+    _close_button.text = "返 回"
     _close_button.custom_minimum_size = Vector2(240, 54)
     _close_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
     _style_button(_close_button)
     _close_button.pressed.connect(close)
     column.add_child(_close_button)
+    UIFactory.link_focus_vertical(_buy_buttons + [_close_button])
 
 func _coin_block() -> Control:
     var holder := HBoxContainer.new()
@@ -386,9 +402,12 @@ func _style_button(button: Button) -> void:
         button.add_theme_stylebox_override("pressed", pressed)
     if disabled != null:
         button.add_theme_stylebox_override("disabled", disabled)
+    button.add_theme_stylebox_override("focus", UIFactory.gold_focus_style())
     button.add_theme_font_size_override("font_size", 20)
     button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
     button.focus_mode = Control.FOCUS_ALL
+    if not button.mouse_entered.is_connected(button.grab_focus):
+        button.mouse_entered.connect(button.grab_focus)
 
 func _set_status(text: String, color: Color) -> void:
     if _status_label == null:

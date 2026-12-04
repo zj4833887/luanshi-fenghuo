@@ -2,12 +2,15 @@ extends CanvasLayer
 
 signal abandon_run_requested
 
+@onready var pause_frame: Panel = $CenterContainer/PauseFrame
+@onready var pause_box: VBoxContainer = $CenterContainer/PauseBox
 @onready var resume_button: Button = $CenterContainer/PauseBox/ResumeButton
 @onready var inventory_button: Button = $CenterContainer/PauseBox/InventoryButton
 @onready var settings_button: Button = $CenterContainer/PauseBox/SettingsButton
 @onready var abandon_button: Button = $CenterContainer/PauseBox/AbandonButton
 @onready var menu_button: Button = $CenterContainer/PauseBox/MenuButton
 @onready var status_label: Label = $CenterContainer/PauseBox/StatusLabel
+@onready var hint_label: Label = $CenterContainer/PauseBox/HintLabel
 
 var _paused: bool = false
 var _returning_to_menu: bool = false
@@ -63,7 +66,18 @@ func _ready() -> void:
     for button in [resume_button, inventory_button, settings_button, abandon_button, menu_button]:
         button.focus_mode = Control.FOCUS_ALL
         UIFactory.prepare_button(button, Vector2(360, 56))
-    UIFactory.apply_theme($CenterContainer/PauseBox)
+    UIFactory.apply_theme(pause_box)
+    UIFactory.link_focus_vertical(
+        [resume_button, inventory_button, settings_button, abandon_button, menu_button]
+    )
+    hint_label.text = UIFactory.control_hint_text()
+    var frame_style := UISkin.frame_style("panel", "panel_2", Color(0, 0, 0, 0), true)
+    if frame_style != null:
+        frame_style.modulate_color = Color(0.64, 0.59, 0.50)
+        pause_frame.add_theme_stylebox_override("panel", frame_style)
+    else:
+        pause_frame.add_theme_stylebox_override("panel", UIFactory.make_panel_style())
+    UIFactory.add_panel_gloss(pause_frame)
     _build_settings_panel.call_deferred()
 
 func _build_settings_panel() -> void:
