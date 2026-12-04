@@ -13,6 +13,13 @@ func _ready() -> void:
         parent.remove_child(self)
         get_tree().root.add_child(self)
 
+    # Synthetic keyboard events are only delivered by a real display server;
+    # the headless driver drops them, so this probe must run windowed.
+    if DisplayServer.get_name() == "headless":
+        print("RESULT skipped_headless=1")
+        get_tree().quit(0)
+        return
+
     _check("attack_has_j_key", _action_has_physical_key("attack", KEY_J))
     _check("move_right_has_d_key", _action_has_physical_key("move_right", KEY_D))
     _check("pad_attack_bound", InputSetup.has_gamepad_binding("attack"))
@@ -43,8 +50,13 @@ func _ready() -> void:
     var hp_before: int = enemy.current_health
     _check("enemy_in_range", player.attack_area.get_overlapping_bodies().has(enemy))
 
-    _tap_key(KEY_J)
+    _hold_key(KEY_J, true)
+    var registered := await _wait_until(
+        func() -> bool: return Input.is_action_pressed("attack"), 0.5
+    )
+    _check("j_key_registers_as_attack", registered)
     await get_tree().physics_frame
+    _hold_key(KEY_J, false)
     await get_tree().physics_frame
     await get_tree().physics_frame
     print("HP %d -> %d  rage=%d" % [hp_before, enemy.current_health, player.rage])
@@ -53,6 +65,9 @@ func _ready() -> void:
     await _wait_until(func() -> bool: return player.can_attack, 3.0)
     var start_x: float = player.global_position.x
     _hold_key(KEY_D, true)
+    await _wait_until(
+        func() -> bool: return Input.get_axis("move_left", "move_right") > 0.5, 0.5
+    )
     for i in range(24):
         await get_tree().physics_frame
     _hold_key(KEY_D, false)
