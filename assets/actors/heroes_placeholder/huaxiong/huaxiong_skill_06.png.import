@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cuuk7arnmy0m4"
-path="res://.godot/imported/huaxiong_skill_06.png-75fb48883c05890ea57dda5228b91bd1.ctex"
+path="res://.godot/imported/huaxiong_skill_06.png-7e2126126ee630b6a7c9ce6390a8c07f.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/huaxiong/huaxiong_skill_06.png"
-dest_files=["res://.godot/imported/huaxiong_skill_06.png-75fb48883c05890ea57dda5228b91bd1.ctex"]
+source_file="res://assets/actors/heroes_placeholder/huaxiong/huaxiong_skill_06.png"
+dest_files=["res://.godot/imported/huaxiong_skill_06.png-7e2126126ee630b6a7c9ce6390a8c07f.ctex"]
 
 [params]
 

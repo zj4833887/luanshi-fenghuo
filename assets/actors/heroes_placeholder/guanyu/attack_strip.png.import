@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cjcysievbcpwk"
-path="res://.godot/imported/attack_strip.png-286cc4767802f11e1e50d068adb3343f.ctex"
+path="res://.godot/imported/attack_strip.png-3b202df6b16fc906f369934e3cc48ebb.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/guanyu/attack_strip.png"
-dest_files=["res://.godot/imported/attack_strip.png-286cc4767802f11e1e50d068adb3343f.ctex"]
+source_file="res://assets/actors/heroes_placeholder/guanyu/attack_strip.png"
+dest_files=["res://.godot/imported/attack_strip.png-3b202df6b16fc906f369934e3cc48ebb.ctex"]
 
 [params]
 

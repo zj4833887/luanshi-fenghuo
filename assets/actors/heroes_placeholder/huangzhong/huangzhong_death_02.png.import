@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bm7y43dswt6kt"
-path="res://.godot/imported/huangzhong_death_02.png-7f14f9d2e3e9fd329311f14af6dc54b5.ctex"
+path="res://.godot/imported/huangzhong_death_02.png-42721e01e16367add426fbcc547df02d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/huangzhong/huangzhong_death_02.png"
-dest_files=["res://.godot/imported/huangzhong_death_02.png-7f14f9d2e3e9fd329311f14af6dc54b5.ctex"]
+source_file="res://assets/actors/heroes_placeholder/huangzhong/huangzhong_death_02.png"
+dest_files=["res://.godot/imported/huangzhong_death_02.png-42721e01e16367add426fbcc547df02d.ctex"]
 
 [params]
 

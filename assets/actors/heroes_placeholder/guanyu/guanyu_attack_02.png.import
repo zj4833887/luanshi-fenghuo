@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dv7l5kd24x43h"
-path="res://.godot/imported/guanyu_attack_02.png-2a2e5e8f3d37bc833fe0deb63a2f26dd.ctex"
+path="res://.godot/imported/guanyu_attack_02.png-fc100393ad0c9d1a857dd55422c84669.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/guanyu/guanyu_attack_02.png"
-dest_files=["res://.godot/imported/guanyu_attack_02.png-2a2e5e8f3d37bc833fe0deb63a2f26dd.ctex"]
+source_file="res://assets/actors/heroes_placeholder/guanyu/guanyu_attack_02.png"
+dest_files=["res://.godot/imported/guanyu_attack_02.png-fc100393ad0c9d1a857dd55422c84669.ctex"]
 
 [params]
 

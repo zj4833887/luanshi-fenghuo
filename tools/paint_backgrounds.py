@@ -1,19 +1,27 @@
-"""Paint the nine stage backdrops with multi-octave noise terrain.
+"""Paint the nine stage backdrops as ink-wash (水墨暗金) battlefields.
 
-This replaces the flat-vector placeholders with layered, atmospheric art that
-still follows the exact same delivery contract, so a real painter can overwrite
-any single file without touching code:
+The engine contract is fixed and must not drift:
 
     assets/backgrounds/layers/<stage>_{sky,far,mid,near,fore}.png   2400x1080 RGBA
     assets/backgrounds/layers/<stage>_tile.png                     1024x256  RGBA
 
-The engine only cares about the naming + size contract.  Everything here is
-generated from value noise + Pillow compositing, so it runs offline and needs
-no external image assets.
+`test_scene_controller.gd` pins the horizon contact to row 980 of the
+2400x1080 plates (`PARALLAX_ART_GROUND_Y`) and pans the plates horizontally
+with `PARALLAX_SPAN = 2400`, so:
+
+  * every plate stays exactly 2400x1080 (and the tile 1024x256),
+  * the NEAR plate keeps its ground contact on row 980,
+  * the SKY plate tiles horizontally without a visible seam, because the
+    engine slides it sideways across the whole level.
+
+Everything is generated offline from value noise + Pillow compositing, so a
+real painter can still overwrite any single file with the exact same name and
+size and the engine picks it up with zero code changes.
 
 Usage:
     python tools/paint_backgrounds.py            # all nine stages
     python tools/paint_backgrounds.py chapter1   # one stage
+    python tools/paint_backgrounds.py --stage chapter1 --stage chapter3
 """
 
 from __future__ import annotations
@@ -31,6 +39,104 @@ TILE_W, TILE_H = 1024, 256
 GROUND_Y = 980
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets" / "backgrounds" / "layers"
+
+# The palette is deliberately narrow: desaturated ink greys with a single
+# accent per stage. Saturated primaries would break the 水墨暗金 read.
+INK = (22, 24, 26)
+GOLD = (176, 138, 74)
+
+
+# --------------------------------------------------------------------------
+# compositing painter
+# --------------------------------------------------------------------------
+
+class Painter:
+    """ImageDraw wrapper that blends every shape over the plate.
+
+    Pillow's `ImageDraw` writes RGBA values *directly* into the target, so a
+    semi-transparent fill punches a hole in an opaque plate instead of
+    tinting it.  Opaque shapes are still drawn straight onto the image (they
+    behave identically and it is far faster); anything translucent is drawn
+    on a scratch tile and alpha-composited back, which is what gives soft
+    shadows and highlights their proper "over" behaviour.
+    """
+
+    def __init__(self, image: Image.Image) -> None:
+        self.image = image
+
+    @staticmethod
+    def _opaque(color) -> bool:
+        return color is None or (len(color) == 4 and color[3] >= 255)
+
+    def _blend(self, bbox, fn) -> None:
+        x0 = max(0, int(min(bbox[0], bbox[2])) - 2)
+        y0 = max(0, int(min(bbox[1], bbox[3])) - 2)
+        x1 = min(self.image.width, int(max(bbox[0], bbox[2])) + 3)
+        y1 = min(self.image.height, int(max(bbox[1], bbox[3])) + 3)
+        if x1 <= x0 or y1 <= y0:
+            return
+        scratch = Image.new("RGBA", (x1 - x0, y1 - y0), (0, 0, 0, 0))
+        fn(ImageDraw.Draw(scratch), -x0, -y0)
+        region = self.image.crop((x0, y0, x1, y1))
+        self.image.paste(Image.alpha_composite(region, scratch), (x0, y0))
+
+    def polygon(self, points, fill=None, outline=None) -> "Painter":
+        if self._opaque(fill) and outline is None:
+            ImageDraw.Draw(self.image).polygon(points, fill=fill, outline=outline)
+            return self
+        xs = [p[0] for p in points]
+        ys = [p[1] for p in points]
+        self._blend((min(xs), min(ys), max(xs), max(ys)),
+                    lambda d, ox, oy: d.polygon([(p[0] + ox, p[1] + oy) for p in points],
+                                               fill=fill, outline=outline))
+        return self
+
+    def ellipse(self, box, fill=None, outline=None) -> "Painter":
+        if self._opaque(fill) and outline is None:
+            ImageDraw.Draw(self.image).ellipse(box, fill=fill, outline=outline)
+            return self
+        self._blend(box, lambda d, ox, oy: d.ellipse(
+            [box[0] + ox, box[1] + oy, box[2] + ox, box[3] + oy],
+            fill=fill, outline=outline))
+        return self
+
+    def rectangle(self, box, fill=None, outline=None) -> "Painter":
+        if self._opaque(fill) and outline is None:
+            ImageDraw.Draw(self.image).rectangle(box, fill=fill, outline=outline)
+            return self
+        self._blend(box, lambda d, ox, oy: d.rectangle(
+            [box[0] + ox, box[1] + oy, box[2] + ox, box[3] + oy],
+            fill=fill, outline=outline))
+        return self
+
+    def line(self, points, fill=None, width: int = 1) -> "Painter":
+        if self._opaque(fill):
+            ImageDraw.Draw(self.image).line(points, fill=fill, width=width)
+            return self
+        xs = [p[0] for p in points]
+        ys = [p[1] for p in points]
+        self._blend((min(xs), min(ys), max(xs), max(ys)),
+                    lambda d, ox, oy: d.line([(p[0] + ox, p[1] + oy) for p in points],
+                                             fill=fill, width=width))
+        return self
+
+    def pieslice(self, box, start, end, fill=None, outline=None) -> "Painter":
+        if self._opaque(fill) and outline is None:
+            ImageDraw.Draw(self.image).pieslice(box, start, end, fill=fill, outline=outline)
+            return self
+        self._blend(box, lambda d, ox, oy: d.pieslice(
+            [box[0] + ox, box[1] + oy, box[2] + ox, box[3] + oy],
+            start, end, fill=fill, outline=outline))
+        return self
+
+    def arc(self, box, start, end, fill=None, width: int = 1) -> "Painter":
+        if self._opaque(fill):
+            ImageDraw.Draw(self.image).arc(box, start, end, fill=fill, width=width)
+            return self
+        self._blend(box, lambda d, ox, oy: d.arc(
+            [box[0] + ox, box[1] + oy, box[2] + ox, box[3] + oy],
+            start, end, fill=fill, width=width))
+        return self
 
 
 # --------------------------------------------------------------------------
@@ -62,16 +168,50 @@ def fbm(width: int, height: int, octaves: int, base_cells: int, seed: int,
     return out / max(total, 1e-6)
 
 
+def tileable_noise(width: int, height: int, cells: int, seed: int) -> np.ndarray:
+    """Value noise that wraps horizontally, so the plate tiles seamlessly.
+
+    The random grid is drawn three times wide and cropped back to one period,
+    which makes the left and right edges identical instead of merely similar.
+    """
+    rng = np.random.default_rng(seed)
+    grid_h = max(2, int(cells * height / max(width, 1)))
+    wide = rng.random((max(2, grid_h), max(2, cells) * 3)).astype(np.float32)
+    img = Image.fromarray((wide * 255).astype(np.uint8), mode="L")
+    img = img.resize((width * 3, height), Image.BICUBIC)
+    arr = np.asarray(img, dtype=np.float32)[:, :width] / 255.0
+    return arr
+
+
+def tileable_fbm(width: int, height: int, octaves: int, base_cells: int, seed: int,
+                 gain: float = 0.5) -> np.ndarray:
+    """FBM built from horizontally wrapping noise (seamless plates)."""
+    out = np.zeros((height, width), dtype=np.float32)
+    amp = 1.0
+    total = 0.0
+    cells = base_cells
+    for octave in range(octaves):
+        out += tileable_noise(width, height, cells, seed + octave * 977) * amp
+        total += amp
+        amp *= gain
+        cells *= 2
+    return out / max(total, 1e-6)
+
+
 def ridge_line(width: int, base_y: int, amplitude: int, cells: int, seed: int,
-               sharpness: float = 1.6) -> np.ndarray:
+               sharpness: float = 1.6, wrap: bool = True) -> np.ndarray:
     """One silhouette profile in pixel space, ridge-shaped (peaks, not blobs)."""
-    n = fbm(width, 1, 5, cells, seed, gain=0.55)[0]
+    if wrap:
+        n = tileable_fbm(width, 1, 5, cells, seed, gain=0.55)[0]
+    else:
+        n = fbm(width, 1, 5, cells, seed, gain=0.55)[0]
     shaped = np.abs(n - 0.5) * 2.0
     shaped = np.power(np.clip(shaped, 0.0, 1.0), sharpness)
     return base_y - shaped * amplitude
 
 
-def fill_below(points: np.ndarray, height: int, color: tuple[int, int, int, int]) -> Image.Image:
+def fill_below(points: np.ndarray, height: int,
+               color: tuple[int, int, int, int]) -> Image.Image:
     """Rasterise a ridge profile into a filled silhouette."""
     layer = Image.new("RGBA", (len(points), height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(layer)
@@ -98,11 +238,16 @@ def rim_light(points: np.ndarray, height: int, color: tuple[int, int, int],
 
 def soft_mask(width: int, height: int, top: int, bottom: int,
               strength: int = 90) -> Image.Image:
-    """Vertical alpha ramp used for atmospheric haze."""
+    """Vertical alpha ramp used for atmospheric haze.
+
+    The haze is ZERO at `top` and reaches full `strength` at `bottom`, so it
+    thickens towards the horizon the way real ground fog does.  Ramping the
+    other way would put a hard edge along the top of the band.
+    """
     ramp = np.zeros((height, width), dtype=np.uint8)
     span = max(bottom - top, 1)
     for y in range(top, min(bottom, height)):
-        ramp[y, :] = int(strength * (1.0 - (y - top) / span))
+        ramp[y, :] = int(strength * ((y - top) / span))
     return Image.fromarray(ramp, mode="L")
 
 
@@ -114,12 +259,43 @@ def apply_haze(image: Image.Image, fog: tuple[int, int, int], top: int, bottom: 
 
 
 def paper_grain(image: Image.Image, seed: int, amount: float = 4.0) -> Image.Image:
+    """Fine tooth so every plate reads as ink laid on paper, not as a gradient."""
     rng = np.random.default_rng(seed)
     arr = np.asarray(image, dtype=np.float32)
     noise = rng.normal(0.0, amount, (image.height, image.width, 1)).astype(np.float32)
-    rgb = np.clip(arr[:, :, :3] + noise, 0, 255)
-    arr[:, :, :3] = rgb
+    # A second, coarser pass gives the fibre structure of the paper itself.
+    coarse = rng.normal(0.0, amount * 0.55, (image.height, image.width, 1)).astype(np.float32)
+    arr[:, :, :3] = np.clip(arr[:, :, :3] + noise + coarse, 0, 255)
     return Image.fromarray(arr.astype(np.uint8), mode="RGBA")
+
+
+def darken_below(image: Image.Image, top: int, bottom: int,
+                 amount: float) -> Image.Image:
+    """Fade a plate toward black as it descends past `top`.
+
+    Distant scenery should recede into shadow near the bottom of the frame,
+    otherwise it stays a bright flat field and everything in front of it
+    loses its silhouette.
+    """
+    arr = np.asarray(image, dtype=np.float32).copy()
+    span = max(bottom - top, 1)
+    for y in range(max(0, top), min(bottom, arr.shape[0])):
+        t = (y - top) / span
+        arr[y, :, :3] *= (1.0 - amount * t)
+    return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA")
+
+
+def ink_wash(image: Image.Image, seed: int, strength: float = 0.18) -> Image.Image:
+    """Bleed the plate slightly so hard vector edges dissolve into wash.
+
+    The image is blurred and composited back over itself with low alpha, which
+    is what turns crisp polygons into something that looks brushed.
+    """
+    blurred = image.filter(ImageFilter.GaussianBlur(2.4))
+    arr = np.asarray(image, dtype=np.float32)
+    bl = np.asarray(blurred, dtype=np.float32)
+    out = arr * (1.0 - strength) + bl * strength
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGBA")
 
 
 # --------------------------------------------------------------------------
@@ -155,9 +331,12 @@ def add_glow(image: Image.Image, center: tuple[int, int], radius: int,
 
 def add_clouds(image: Image.Image, seed: int, color: tuple[int, int, int],
                alpha: int = 70, y_top: int = 40, y_bottom: int = 520,
-               scale: int = 14) -> Image.Image:
+               scale: int = 14, wrap: bool = True) -> Image.Image:
     """Volumetric-ish clouds: stretched fbm masked by a soft vertical band."""
-    n = fbm(W, H, 5, scale, seed, gain=0.58)
+    if wrap:
+        n = tileable_fbm(W, H, 5, scale, seed, gain=0.58)
+    else:
+        n = fbm(W, H, 5, scale, seed, gain=0.58)
     n = np.clip((n - 0.42) * 3.4, 0.0, 1.0)
     band = np.zeros((H, W), dtype=np.float32)
     for y in range(y_top, min(y_bottom, H)):
@@ -169,10 +348,64 @@ def add_clouds(image: Image.Image, seed: int, color: tuple[int, int, int],
     return Image.alpha_composite(image, cloud)
 
 
+def add_weather(image: Image.Image, cfg: dict, seed: int) -> Image.Image:
+    """Stage-specific sky weather: sand haze, ash fall, rain, embers, miasma."""
+    rng = np.random.default_rng(seed)
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw = Painter(layer)
+    weather = cfg.get("weather", "haze")
+    count = cfg.get("weather_count", 60)
+    if weather == "sand":
+        for _ in range(count):
+            x = int(rng.integers(0, W))
+            y = int(rng.integers(180, 820))
+            rx = int(rng.integers(90, 320))
+            ry = int(rng.integers(14, 42))
+            draw.ellipse([x - rx, y - ry, x + rx, y + ry],
+                         fill=(198, 178, 138, int(rng.integers(8, 22))))
+    elif weather == "ash":
+        for _ in range(count):
+            x = int(rng.integers(0, W))
+            y = int(rng.integers(0, 760))
+            r = int(rng.integers(1, 3))
+            draw.ellipse([x, y, x + r, y + r],
+                         fill=(70, 60, 56, int(rng.integers(30, 90))))
+    elif weather == "rain":
+        for _ in range(count * 3):
+            x = int(rng.integers(-120, W))
+            y = int(rng.integers(0, 820))
+            length = int(rng.integers(40, 130))
+            draw.line([(x, y), (x - length * 0.24, y + length)],
+                      fill=(176, 190, 200, int(rng.integers(14, 42))), width=1)
+    elif weather == "ember":
+        for _ in range(count):
+            x = int(rng.integers(0, W))
+            y = int(rng.integers(120, 900))
+            r = int(rng.integers(1, 3))
+            draw.ellipse([x, y, x + r, y + r],
+                         fill=(248, 168, 74, int(rng.integers(50, 170))))
+    elif weather == "miasma":
+        for _ in range(count):
+            x = int(rng.integers(0, W))
+            y = int(rng.integers(240, 900))
+            rx = int(rng.integers(70, 220))
+            ry = int(rng.integers(50, 150))
+            draw.ellipse([x - rx, y - ry, x + rx, y + ry],
+                         fill=(126, 168, 96, int(rng.integers(6, 16))))
+    elif weather == "petal":
+        for _ in range(count):
+            x = int(rng.integers(0, W))
+            y = int(rng.integers(0, 780))
+            r = int(rng.integers(2, 5))
+            draw.ellipse([x, y, x + r, y + r // 2],
+                         fill=(196, 168, 176, int(rng.integers(30, 90))))
+    return Image.alpha_composite(image, layer.filter(ImageFilter.GaussianBlur(1.1)))
+
+
 def add_stars(image: Image.Image, seed: int, count: int = 260) -> Image.Image:
     rng = random.Random(seed)
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(layer)
+    draw = Painter(layer)
     for _ in range(count):
         x = rng.randrange(W)
         y = rng.randrange(0, 520)
@@ -186,7 +419,7 @@ def add_fog_band(image: Image.Image, seed: int, color: tuple[int, int, int],
                  y_center: int, thickness: int, alpha: int) -> Image.Image:
     rng = random.Random(seed)
     fog = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(fog)
+    draw = Painter(fog)
     for _ in range(46):
         x = rng.randrange(-300, W)
         y = y_center + rng.randint(-thickness // 2, thickness // 2)
@@ -198,34 +431,76 @@ def add_fog_band(image: Image.Image, seed: int, color: tuple[int, int, int],
     return Image.alpha_composite(image, fog)
 
 
-def draw_tent(draw: ImageDraw.ImageDraw, x: int, base_y: int, width: int, height: int,
+def contact_shadow(draw: Painter, x: int, base_y: int, half: int,
+                   color: tuple[int, int, int, int]) -> None:
+    """Soft elliptical shadow so props sit on the ground instead of floating."""
+    draw.ellipse([x - half, base_y - half * 0.18, x + half, base_y + half * 0.26],
+                 fill=color)
+
+
+def draw_tent(draw: Painter, x: int, base_y: int, width: int, height: int,
               cloth: tuple[int, int, int, int], shadow: tuple[int, int, int, int],
               light: tuple[int, int, int, int] | None = None) -> None:
+    """A tent with volume: sagging cloth, shaded right face, lit left face.
+
+    The silhouette is a slightly concave ridge rather than a plain triangle,
+    which is what stops the row of tents reading as a row of pyramids.
+    """
     half = width // 2
-    draw.polygon([(x - half, base_y), (x, base_y - height), (x + half, base_y)], fill=cloth)
-    # shaded right face
-    draw.polygon([(x, base_y - height), (x + half, base_y), (x, base_y)], fill=shadow)
+    apex = base_y - height
+    contact_shadow(draw, x, base_y, int(half * 0.92), (0, 0, 0, 96))
+    # Concave cloth profile: wide at the hem, narrowing to a small ridge.
+    # `t` runs 0 at the hem to 1 at the ridge, and the exponent > 1 keeps the
+    # cloth taut near the peak while letting it sag outward at the ground.
+    left = []
+    right = []
+    steps = 10
+    ridge = max(6, half // 7)
+    for step in range(steps + 1):
+        t = step / steps
+        y = base_y - height * t
+        spread = ridge + (half - ridge) * ((1.0 - t) ** 1.5)
+        left.append((x - spread, y))
+        right.append((x + spread, y))
+    draw.polygon(left + right[::-1], fill=cloth)
+    # Shaded right face, inset from the ridge.
+    draw.polygon(right[1:] + [(x + ridge, base_y)], fill=shadow)
     if light is not None:
-        draw.polygon([(x - half, base_y), (x, base_y - height), (x - half // 3, base_y)],
-                     fill=light)
-    draw.line([(x, base_y - height), (x, base_y - int(height * 1.16))],
-              fill=shadow, width=4)
-    # door slit
-    draw.polygon([(x - 10, base_y), (x, base_y - int(height * 0.55)), (x + 10, base_y)],
+        # Lit left face.
+        draw.polygon(left[1:] + [(x - ridge, base_y)], fill=light)
+    # Ridge highlight along the roof edge.
+    draw.line(left, fill=(*light[:3], 130) if light else shadow, width=3)
+    # Guy ropes and centre pole.
+    draw.line([(x, apex), (x, base_y - int(height * 1.16))], fill=shadow, width=4)
+    # Door slit.
+    draw.polygon([(x - 11, base_y), (x, base_y - int(height * 0.52)), (x + 11, base_y)],
                  fill=shadow)
+    # Hem shadow so the cloth meets the dirt.
+    draw.rectangle([x - half, base_y - 7, x + half, base_y], fill=(*shadow[:3], 170))
 
 
-def draw_banner(draw: ImageDraw.ImageDraw, x: int, base_y: int, height: int,
+def draw_banner(draw: Painter, x: int, base_y: int, height: int,
                 flag: tuple[int, int, int, int], pole: tuple[int, int, int, int]) -> None:
+    """A war banner: pole, swallow-tailed cloth, gold trim, finial."""
     draw.line([(x, base_y), (x, base_y - height)], fill=pole, width=5)
     top = base_y - height
     draw.polygon([(x + 2, top + 6), (x + 58, top + 24), (x + 30, top + 42),
                   (x + 58, top + 60), (x + 2, top + 54)], fill=flag)
+    # Gold trim along the fly edge.
+    draw.line([(x + 2, top + 6), (x + 58, top + 24)], fill=(*GOLD, 190), width=2)
+    draw.line([(x + 58, top + 24), (x + 30, top + 42)], fill=(*GOLD, 150), width=2)
+    draw.line([(x + 30, top + 42), (x + 58, top + 60)], fill=(*GOLD, 150), width=2)
+    draw.line([(x + 2, top + 54), (x + 58, top + 60)], fill=(*GOLD, 120), width=2)
+    # Pole finial.
+    draw.ellipse([x - 4, base_y - height - 8, x + 4, base_y - height],
+                 fill=(*GOLD, 220))
+    contact_shadow(draw, x, base_y, 14, (0, 0, 0, 90))
 
 
-def draw_palisade(draw: ImageDraw.ImageDraw, x0: int, x1: int, base_y: int, height: int,
+def draw_palisade(draw: Painter, x0: int, x1: int, base_y: int, height: int,
                   wood: tuple[int, int, int, int],
                   dark: tuple[int, int, int, int]) -> None:
+    """A stake palisade: individual posts with lit/shadow faces and a rail."""
     step = 24
     rng = random.Random(x0 * 31 + base_y)
     for index, x in enumerate(range(x0, x1, step)):
@@ -233,21 +508,39 @@ def draw_palisade(draw: ImageDraw.ImageDraw, x0: int, x1: int, base_y: int, heig
         top = base_y - height + jitter
         draw.polygon([(x, base_y), (x + 4, top), (x + 15, top + 7), (x + 19, base_y)],
                      fill=wood)
+        # Lit left edge of every third post.
         if index % 3 == 0:
+            draw.polygon([(x, base_y), (x + 4, top), (x + 7, top + 3), (x + 3, base_y)],
+                         fill=(*GOLD, 80))
             draw.line([(x + 8, base_y), (x + 10, top + 8)], fill=dark, width=1)
+    # Horizontal rail binding the stakes together.
     draw.rectangle([x0, base_y - height * 0.45, x1, base_y - height * 0.45 + 8], fill=dark)
+    draw.rectangle([x0, base_y - height * 0.45, x1, base_y - height * 0.45 + 2],
+                   fill=(*GOLD, 70))
 
 
-def draw_wall(draw: ImageDraw.ImageDraw, base_y: int, body: tuple[int, int, int, int],
+def draw_wall(draw: Painter, base_y: int, body: tuple[int, int, int, int],
               edge: tuple[int, int, int, int], gate: bool = True) -> None:
+    """A city wall with crenellations, a gatehouse and lit windows."""
     draw.rectangle([180, base_y - 240, 2020, base_y], fill=body)
+    # Lit top edge of the wall face.
+    draw.rectangle([180, base_y - 244, 2020, base_y - 236], fill=(*edge[:3], 190))
     for x in range(180, 2020, 72):
         draw.rectangle([x, base_y - 268, x + 38, base_y - 234], fill=body)
+        draw.rectangle([x, base_y - 272, x + 38, base_y - 266], fill=(*edge[:3], 170))
     draw.rectangle([820, base_y - 430, 1240, base_y], fill=body)
     draw.rectangle([780, base_y - 462, 1280, base_y - 420], fill=edge)
+    # Hipped roof over the gatehouse.
+    draw.polygon([(770, base_y - 458), (1030, base_y - 520), (1290, base_y - 458)],
+                 fill=edge)
+    draw.polygon([(1030, base_y - 520), (1290, base_y - 458), (1030, base_y - 458)],
+                 fill=(*INK, 200))
     if gate:
         draw.pieslice([990, base_y - 210, 1070, base_y + 60], 180, 360, fill=edge)
         draw.rectangle([985, base_y - 120, 1075, base_y], fill=edge)
+        # Gate arch inner shadow.
+        draw.pieslice([1000, base_y - 200, 1060, base_y + 40], 180, 360,
+                      fill=(0, 0, 0, 140))
     for x in (860, 1120):
         draw.rectangle([x, base_y - 388, x + 96, base_y - 352], fill=edge)
         for window in range(3):
@@ -256,7 +549,7 @@ def draw_wall(draw: ImageDraw.ImageDraw, base_y: int, body: tuple[int, int, int,
                            fill=(226, 158, 66, 210))
 
 
-def draw_grass(draw: ImageDraw.ImageDraw, rng: random.Random, base_y: int,
+def draw_grass(draw: Painter, rng: random.Random, base_y: int,
                color: tuple[int, int, int, int], count: int = 420,
                spread: int = 70) -> None:
     for _ in range(count):
@@ -267,7 +560,7 @@ def draw_grass(draw: ImageDraw.ImageDraw, rng: random.Random, base_y: int,
                   fill=color, width=rng.choice([1, 1, 2]))
 
 
-def draw_rocks(draw: ImageDraw.ImageDraw, rng: random.Random, base_y: int,
+def draw_rocks(draw: Painter, rng: random.Random, base_y: int,
                light: tuple[int, int, int, int], dark: tuple[int, int, int, int]) -> None:
     for _ in range(150):
         x = rng.randrange(-40, W + 40)
@@ -278,12 +571,71 @@ def draw_rocks(draw: ImageDraw.ImageDraw, rng: random.Random, base_y: int,
         draw.ellipse([x, y, x + rx, y + max(2, ry // 2)], fill=light)
 
 
+def draw_tree(draw: Painter, x: int, base_y: int, height: int,
+              trunk: tuple[int, int, int, int], foliage: tuple[int, int, int, int],
+              rng: random.Random) -> None:
+    """A stylised ink tree: tapered trunk plus overlapping foliage blobs."""
+    contact_shadow(draw, x, base_y, height * 0.34, (0, 0, 0, 88))
+    trunk_w = max(4, height // 16)
+    draw.polygon([(x - trunk_w, base_y), (x - trunk_w // 2, base_y - height),
+                  (x + trunk_w // 2, base_y - height), (x + trunk_w, base_y)],
+                 fill=trunk)
+    canopy_base = base_y - height * 0.52
+    blobs = 7
+    for index in range(blobs):
+        angle = (index / blobs) * math.tau + rng.uniform(-0.2, 0.2)
+        radius = height * rng.uniform(0.20, 0.33)
+        cx = x + math.cos(angle) * height * 0.26
+        cy = canopy_base + math.sin(angle) * height * 0.20
+        draw.ellipse([cx - radius, cy - radius * 0.72, cx + radius, cy + radius * 0.72],
+                     fill=foliage)
+    # A couple of lit highlights on the upper-left of the canopy.
+    for index in range(3):
+        angle = math.pi * (0.75 + index * 0.16)
+        radius = height * rng.uniform(0.09, 0.15)
+        cx = x + math.cos(angle) * height * 0.24
+        cy = canopy_base + math.sin(angle) * height * 0.17
+        draw.ellipse([cx - radius, cy - radius * 0.6, cx + radius, cy + radius * 0.6],
+                     fill=(*GOLD, 44))
+
+
+def draw_watchtower(draw: Painter, x: int, base_y: int, height: int,
+                    body: tuple[int, int, int, int], dark: tuple[int, int, int, int]) -> None:
+    """A timber watchtower: splayed legs, platform, rail, canopy roof."""
+    half = height * 0.22
+    platform_y = base_y - height
+    contact_shadow(draw, x, base_y, int(half * 1.5), (0, 0, 0, 92))
+    for leg in (-1, 1):
+        # Splayed legs.
+        draw.polygon([(x + leg * half * 0.5, platform_y),
+                      (x + leg * half * 0.5 + leg * 6, platform_y),
+                      (x + leg * half * 1.25, base_y),
+                      (x + leg * half * 1.25 - leg * 12, base_y)], fill=dark)
+    # Platform deck.
+    draw.rectangle([x - half, platform_y, x + half, platform_y + 12], fill=body)
+    draw.rectangle([x - half, platform_y, x + half, platform_y + 3], fill=(*GOLD, 110))
+    # Railing.
+    for rail in range(5):
+        rx = x - half + rail * (half * 2 / 4)
+        draw.line([(rx, platform_y), (rx, platform_y - 26)], fill=dark, width=4)
+    draw.rectangle([x - half, platform_y - 28, x + half, platform_y - 22], fill=dark)
+    # Pyramid roof.
+    draw.polygon([(x - half * 1.2, platform_y - 26), (x, platform_y - 26 - height * 0.24),
+                  (x + half * 1.2, platform_y - 26)], fill=body)
+    draw.polygon([(x, platform_y - 26 - height * 0.24), (x + half * 1.2, platform_y - 26),
+                  (x, platform_y - 26)], fill=dark)
+
+
 def make_ground_tile(base: tuple[int, int, int], dark: tuple[int, int, int],
                      light: tuple[int, int, int], seed: int) -> Image.Image:
-    """Seamless ground strip: noise texture with wrap-around sampling."""
+    """Seamless ground strip: wrapping noise texture with wrapped debris.
+
+    The engine stretches this with STRETCH_TILE below the walk line, so the
+    strip has to be exactly 1024x256 and must tile with no visible seam.
+    """
     rng = np.random.default_rng(seed)
-    n = fbm(TILE_W, TILE_H, 5, 12, seed, gain=0.55)
-    n2 = fbm(TILE_W, TILE_H, 4, 48, seed + 31, gain=0.5)
+    n = tileable_fbm(TILE_W, TILE_H, 5, 12, seed, gain=0.55)
+    n2 = tileable_fbm(TILE_W, TILE_H, 4, 48, seed + 31, gain=0.5)
     mix = np.clip(n * 0.7 + n2 * 0.3, 0.0, 1.0)[:, :, None]
     base_arr = np.array(base, dtype=np.float32)[None, None, :]
     dark_arr = np.array(dark, dtype=np.float32)[None, None, :]
@@ -293,16 +645,25 @@ def make_ground_tile(base: tuple[int, int, int], dark: tuple[int, int, int],
                    base_arr + (light_arr - base_arr) * ((mix - 0.5) * 2.0))
     alpha = np.full((TILE_H, TILE_W, 1), 255.0, dtype=np.float32)
     tile = Image.fromarray(np.concatenate([rgb, alpha], axis=2).astype(np.uint8), "RGBA")
-    draw = ImageDraw.Draw(tile)
-    # pebbles, wrapped horizontally so the seam is invisible
+    draw = Painter(tile)
+    # Pebbles, drawn three times and wrapped so the seam stays invisible.
     for _ in range(260):
-        x = rng.integers(0, TILE_W)
-        y = rng.integers(0, TILE_H)
-        r = rng.integers(2, 9)
-        shade = rng.integers(0, 2)
+        x = int(rng.integers(0, TILE_W))
+        y = int(rng.integers(0, TILE_H))
+        r = int(rng.integers(2, 9))
+        shade = int(rng.integers(0, 2))
         color = light if shade else dark
         for offset in (-TILE_W, 0, TILE_W):
-            draw.ellipse([x + offset, y, x + offset + r, y + r * 0.6], fill=(*color, 120))
+            draw.ellipse([x + offset, y, x + offset + r, y + r * 0.6],
+                         fill=(*color, 150))
+    # Faint grass tufts along the top of the strip so it meets the NEAR plate.
+    for _ in range(150):
+        x = int(rng.integers(0, TILE_W))
+        y = int(rng.integers(0, 26))
+        length = int(rng.integers(4, 15))
+        lean = int(rng.integers(-5, 6))
+        draw.line([(x, y), (x + lean, y - length)], fill=(*light, 90), width=1)
+    tile = paper_grain(tile, seed + 7, 2.4)
     return tile
 
 
@@ -311,122 +672,158 @@ def make_ground_tile(base: tuple[int, int, int], dark: tuple[int, int, int],
 # --------------------------------------------------------------------------
 
 STAGES = {
+    # 黄巾之乱 — dusty yellow-grey sandstorm over a rebel camp.
     "chapter1": {
-        "sky": ((7, 13, 20), (54, 62, 52)),
-        "sun": (1760, 300, (226, 184, 104), 96),
-        "fog": (128, 140, 116),
-        "far": (26, 38, 38),
-        "mid": (18, 28, 26),
-        "near": (11, 15, 14),
-        "fore": (5, 8, 7),
-        "accent": (150, 40, 32),
-        "cloud": (150, 160, 150),
+        "sky": ((62, 58, 46), (196, 178, 132)),
+        "sun": (1620, 268, (232, 206, 150), 84),
+        "fog": (156, 146, 116),
+        "far": (78, 80, 68),
+        "mid": (58, 60, 50),
+        "near": (46, 44, 36),
+        "fore": (14, 13, 11),
+        "accent": (150, 42, 32),
+        "cloud": (176, 166, 138),
         "night": False,
         "theme": "camp",
+        "weather": "sand",
+        "weather_count": 90,
+        "ground": "dirt",
     },
+    # 讨伐董卓 — cold fortified pass, slate blue.
     "chapter2": {
-        "sky": ((6, 12, 22), (62, 68, 66)),
-        "sun": (1480, 330, (238, 202, 138), 104),
-        "fog": (132, 138, 128),
-        "far": (28, 44, 54),
-        "mid": (18, 28, 34),
-        "near": (12, 17, 19),
-        "fore": (5, 8, 10),
-        "accent": (152, 42, 32),
-        "cloud": (158, 166, 160),
+        "sky": ((30, 40, 58), (122, 136, 150)),
+        "sun": (1440, 300, (226, 214, 186), 78),
+        "fog": (120, 130, 142),
+        "far": (58, 70, 86),
+        "mid": (44, 54, 66),
+        "near": (30, 37, 45),
+        "fore": (8, 10, 14),
+        "accent": (148, 44, 34),
+        "cloud": (140, 152, 166),
         "night": False,
         "theme": "fortress",
+        "weather": "haze",
+        "weather_count": 50,
+        "ground": "stone",
     },
+    # 虎牢关 — leaden storm over the pass gate.
     "c2_hulao": {
-        "sky": ((8, 10, 18), (74, 60, 54)),
-        "sun": (1180, 300, (244, 186, 116), 92),
-        "fog": (140, 128, 112),
-        "far": (34, 38, 44),
-        "mid": (20, 24, 30),
-        "near": (13, 15, 17),
-        "fore": (5, 6, 8),
-        "accent": (168, 48, 30),
-        "cloud": (168, 158, 146),
+        "sky": ((34, 37, 46), (140, 136, 130)),
+        "sun": (1100, 268, (232, 198, 152), 70),
+        "fog": (128, 126, 122),
+        "far": (66, 68, 76),
+        "mid": (48, 50, 58),
+        "near": (33, 34, 39),
+        "fore": (9, 9, 12),
+        "accent": (162, 50, 32),
+        "cloud": (158, 158, 158),
         "night": False,
         "theme": "gate",
+        "weather": "rain",
+        "weather_count": 70,
+        "ground": "stone",
     },
+    # 洛阳焚城 — burning capital, blood-orange smoke.
     "c2_luoyang": {
-        "sky": ((18, 10, 12), (116, 58, 38)),
-        "sun": (900, 420, (248, 132, 48), 118),
-        "fog": (150, 92, 62),
-        "far": (52, 30, 28),
-        "mid": (32, 20, 20),
-        "near": (20, 13, 12),
-        "fore": (8, 5, 5),
-        "accent": (208, 92, 32),
-        "cloud": (140, 96, 82),
+        "sky": ((56, 32, 26), (204, 104, 62)),
+        "sun": (880, 420, (250, 140, 52), 118),
+        "fog": (158, 96, 62),
+        "far": (92, 56, 44),
+        "mid": (62, 38, 32),
+        "near": (43, 29, 25),
+        "fore": (12, 7, 6),
+        "accent": (206, 92, 34),
+        "cloud": (162, 108, 86),
         "night": False,
         "theme": "burning_city",
+        "weather": "ember",
+        "weather_count": 110,
+        "ground": "ash",
     },
+    # 官渡 — iron-grey river mist over the granary.
     "chapter3": {
-        "sky": ((5, 8, 16), (44, 48, 54)),
-        "sun": (1980, 240, (206, 212, 198), 74),
-        "fog": (108, 118, 124),
-        "far": (24, 32, 38),
-        "mid": (16, 22, 24),
-        "near": (10, 13, 14),
-        "fore": (4, 6, 7),
-        "accent": (140, 44, 30),
-        "cloud": (130, 138, 140),
+        "sky": ((26, 34, 44), (116, 128, 138)),
+        "sun": (1960, 236, (206, 214, 204), 66),
+        "fog": (122, 134, 140),
+        "far": (56, 68, 78),
+        "mid": (42, 52, 58),
+        "near": (28, 35, 39),
+        "fore": (7, 9, 11),
+        "accent": (138, 46, 32),
+        "cloud": (142, 152, 158),
         "night": True,
         "theme": "granary",
+        "weather": "haze",
+        "weather_count": 70,
+        "ground": "dirt",
     },
+    # 赤壁 — blood-red sunset over the river, fire ships.
     "chapter4": {
-        "sky": ((8, 12, 26), (86, 62, 50)),
-        "sun": (700, 380, (248, 148, 66), 112),
-        "fog": (128, 110, 96),
-        "far": (28, 34, 46),
-        "mid": (18, 24, 32),
-        "near": (10, 16, 22),
-        "fore": (4, 7, 10),
-        "accent": (196, 96, 34),
-        "cloud": (146, 130, 120),
+        "sky": ((42, 32, 50), (212, 112, 74)),
+        "sun": (720, 400, (252, 156, 70), 112),
+        "fog": (150, 116, 98),
+        "far": (70, 64, 80),
+        "mid": (48, 45, 58),
+        "near": (30, 29, 38),
+        "fore": (8, 7, 11),
+        "accent": (200, 98, 36),
+        "cloud": (178, 132, 112),
         "night": False,
         "theme": "river",
+        "weather": "ember",
+        "weather_count": 90,
+        "ground": "stone",
     },
+    # 入蜀北伐 — jade-green mountain haze.
     "chapter5": {
-        "sky": ((16, 20, 26), (96, 98, 88)),
-        "sun": (1720, 280, (232, 216, 168), 84),
-        "fog": (150, 152, 140),
-        "far": (44, 52, 50),
-        "mid": (26, 32, 30),
-        "near": (16, 20, 18),
-        "fore": (6, 8, 8),
-        "accent": (120, 100, 56),
-        "cloud": (170, 172, 164),
+        "sky": ((40, 50, 48), (140, 152, 130)),
+        "sun": (1700, 260, (232, 222, 176), 80),
+        "fog": (128, 140, 122),
+        "far": (66, 80, 68),
+        "mid": (46, 58, 48),
+        "near": (38, 48, 39),
+        "fore": (9, 13, 11),
+        "accent": (128, 106, 58),
+        "cloud": (178, 184, 170),
         "night": False,
         "theme": "mountain_pass",
+        "weather": "haze",
+        "weather_count": 60,
+        "ground": "grass",
     },
+    # 南蛮 — violet-green miasma over a poisonous forest.
     "hidden_nazhong": {
-        "sky": ((8, 16, 12), (52, 66, 40)),
-        "sun": (1200, 300, (176, 196, 112), 62),
-        "fog": (108, 130, 84),
-        "far": (26, 42, 28),
-        "mid": (18, 30, 20),
-        "near": (12, 20, 13),
-        "fore": (5, 9, 6),
-        "accent": (92, 132, 60),
-        "cloud": (128, 148, 112),
+        "sky": ((32, 44, 36), (126, 146, 88)),
+        "sun": (1180, 280, (186, 202, 118), 58),
+        "fog": (118, 140, 92),
+        "far": (58, 78, 50),
+        "mid": (44, 58, 42),
+        "near": (28, 40, 26),
+        "fore": (7, 12, 8),
+        "accent": (96, 138, 62),
+        "cloud": (140, 162, 120),
         "night": False,
         "theme": "jungle",
+        "weather": "miasma",
+        "weather_count": 90,
+        "ground": "grass",
     },
+    # 北邙山 — sickly moonlight over a graveyard.
     "hidden_beimang": {
-        "sky": ((10, 8, 18), (64, 54, 70)),
-        "sun": (1080, 290, (196, 172, 220), 66),
-        "fog": (112, 102, 124),
-        "far": (34, 30, 42),
-        "mid": (24, 20, 30),
-        "near": (16, 13, 20),
-        "fore": (6, 5, 9),
-        "accent": (124, 96, 156),
-        "cloud": (140, 130, 152),
+        "sky": ((22, 18, 32), (92, 82,106)),
+        "sun": (1060, 268, (206, 196, 226), 66),
+        "fog": (122, 114, 138),
+        "far": (70, 64, 82),
+        "mid": (52, 48, 62),
+        "near": (35, 32, 42),
+        "fore": (9, 8, 13),
+        "accent": (128, 100, 158),
+        "cloud": (152, 144, 166),
         "night": True,
         "theme": "graveyard",
+        "weather": "petal",
+        "weather_count": 70,
+        "ground": "stone",
     },
 }
 
@@ -436,36 +833,45 @@ STAGES = {
 # --------------------------------------------------------------------------
 
 def paint_mid_scenery(layer: Image.Image, cfg: dict, seed: int) -> Image.Image:
-    draw = ImageDraw.Draw(layer)
+    """Props layer: silhouette mass plus lit/shadow faces so nothing is flat."""
+    draw = Painter(layer)
     rng = random.Random(seed)
     theme = cfg["theme"]
     base_y = 862
     mid = cfg["mid"]
-    dark = tuple(max(0, c - 7) for c in mid)
-    light = tuple(min(255, c + 26) for c in mid)
+    dark = tuple(max(0, c - 9) for c in mid)
+    light = tuple(min(255, c + 30) for c in mid)
     accent = cfg["accent"]
 
     if theme == "camp":
-        draw_tent(draw, 360, base_y, 320, 210, (*light, 255), (*mid, 255), (*mid, 255))
-        draw_tent(draw, 700, base_y, 240, 160, (*mid, 255), (*dark, 255))
-        draw_tent(draw, 1580, base_y, 340, 220, (*light, 255), (*mid, 255), (*mid, 255))
-        draw_palisade(draw, 1000, 1440, base_y, 148, (*dark, 255), (0, 0, 0, 160))
+        # Tents scattered at varied depths instead of two identical triangles.
+        for x, width, height in ((210, 210, 132), (430, 300, 196), (690, 190, 118),
+                                 (1010, 250, 158), (1300, 300, 200), (1610, 220, 142),
+                                 (1900, 280, 178), (2180, 200, 126)):
+            jitter = rng.randint(-8, 8)
+            draw_tent(draw, x, base_y + jitter, width, height,
+                      (*light, 255), (*mid, 255), (*dark, 255))
+        draw_palisade(draw, 940, 1250, base_y, 148, (*dark, 255), (0, 0, 0, 160))
         draw_banner(draw, 1050, base_y, 280, (*accent, 255), (*dark, 255))
         draw_banner(draw, 1980, base_y, 230, (*accent, 255), (*dark, 255))
-        for torch_x in (940, 1500):
-            layer = add_glow(layer, (torch_x, base_y - 60), 70, (240, 152, 60), 82)
-            draw = ImageDraw.Draw(layer)
-            draw.ellipse([torch_x - 8, base_y - 76, torch_x + 8, base_y - 52],
-                         fill=(250, 176, 82, 230))
+        draw_watchtower(draw, 1480, base_y, 260, (*mid, 255), (*dark, 255))
+        for torch_x in (880, 1400, 1760):
+            layer = add_glow(layer, (torch_x, base_y - 60), 76, (240, 152, 60), 86)
+            draw = Painter(layer)
+            draw.ellipse([torch_x - 9, base_y - 78, torch_x + 9, base_y - 50],
+                         fill=(250, 176, 82, 235))
+            draw.line([(torch_x, base_y - 50), (torch_x, base_y)], fill=(*dark, 255), width=5)
     elif theme in ("fortress", "gate"):
         draw_wall(draw, base_y, (*mid, 255), (*dark, 255))
         draw_banner(draw, 640, base_y, 350, (*accent, 255), (*dark, 255))
         draw_banner(draw, 1420, base_y, 330, (*accent, 255), (*dark, 255))
+        draw_watchtower(draw, 250, base_y, 280, (*mid, 255), (*dark, 255))
+        draw_watchtower(draw, 2150, base_y, 280, (*mid, 255), (*dark, 255))
         for torch_x in (780, 1290):
-            layer = add_glow(layer, (torch_x, base_y - 150), 78, (244, 154, 62), 96)
-            draw = ImageDraw.Draw(layer)
-            draw.ellipse([torch_x - 9, base_y - 166, torch_x + 9, base_y - 138],
-                         fill=(252, 180, 84, 235))
+            layer = add_glow(layer, (torch_x, base_y - 150), 84, (244, 154, 62), 100)
+            draw = Painter(layer)
+            draw.ellipse([torch_x - 10, base_y - 168, torch_x + 10, base_y - 136],
+                         fill=(252, 180, 84, 238))
         if theme == "gate":
             for ladder_x in (330, 1830):
                 draw.line([(ladder_x, base_y + 100), (ladder_x + 220, base_y - 250)],
@@ -481,24 +887,29 @@ def paint_mid_scenery(layer: Image.Image, cfg: dict, seed: int) -> Image.Image:
         for index, x in enumerate((160, 700, 1300, 1840)):
             height = 300 + index * 34
             roof_y = base_y - height
+            # Body with a lit left face and a shadowed right face.
             draw.rectangle([x, roof_y, x + 290, base_y], fill=(*mid, 255))
+            draw.rectangle([x, roof_y, x + 96, base_y], fill=(*light, 110))
+            draw.rectangle([x + 214, roof_y, x + 290, base_y], fill=(*dark, 190))
             draw.polygon([(x - 54, roof_y + 8), (x + 62, roof_y - 104),
                           (x + 140, roof_y - 36), (x + 222, roof_y - 130),
                           (x + 344, roof_y + 8)], fill=(*dark, 255))
+            draw.polygon([(x - 54, roof_y + 8), (x + 62, roof_y - 104),
+                          (x + 140, roof_y - 36)], fill=(*light, 140))
             draw.polygon([(x + 156, roof_y + 4), (x + 206, roof_y + 92),
-                          (x + 262, roof_y + 4)], fill=(0, 0, 0, 200))
+                          (x + 262, roof_y + 4)], fill=(0, 0, 0, 220))
             for column in range(3):
                 wx = x + 36 + column * 80
                 draw.rectangle([wx, roof_y + 78, wx + 38, roof_y + 172],
-                               fill=(10, 6, 6, 235))
+                               fill=(10, 6, 6, 240))
             for flame in range(10):
                 fx = x + 22 + flame * 30
                 fy = roof_y + rng.randint(6, 140)
                 fh = rng.randint(40, 104)
                 draw.polygon([(fx - 13, fy + fh), (fx, fy), (fx + 14, fy + fh)],
                              fill=(224, 104 + rng.randint(0, 46), 38, 216))
-            layer = add_glow(layer, (x + 140, roof_y + 120), 130, (250, 132, 44), 108)
-            draw = ImageDraw.Draw(layer)
+            layer = add_glow(layer, (x + 140, roof_y + 120), 130, (250, 132, 44), 112)
+            draw = Painter(layer)
             draw.rectangle([x - 46, base_y - 26, x + 336, base_y], fill=(12, 8, 8, 240))
         for smoke_x in (300, 860, 1460, 2040):
             for puff in range(6):
@@ -510,44 +921,58 @@ def paint_mid_scenery(layer: Image.Image, cfg: dict, seed: int) -> Image.Image:
                     [px - radius, py - radius, px + radius, py + radius],
                     fill=(58, 42, 40, 52))
                 layer = Image.alpha_composite(layer, puff_img.filter(ImageFilter.GaussianBlur(26)))
-        draw = ImageDraw.Draw(layer)
+        draw = Painter(layer)
     elif theme == "granary":
-        for x, height in ((380, 230), (660, 264), (1520, 244), (1810, 216)):
-            draw_tent(draw, x, base_y, 270, height, (*light, 255), (*mid, 255))
+        for x, height in ((300, 190), (520, 236), (780, 208), (1500, 226), (1760, 200)):
+            draw_tent(draw, x, base_y, 260, height, (*light, 255), (*mid, 255), (*dark, 255))
         for granary_x in (960, 1180):
             draw.rectangle([granary_x, base_y - 180, granary_x + 160, base_y],
                            fill=(*mid, 255))
+            draw.rectangle([granary_x, base_y - 180, granary_x + 52, base_y],
+                           fill=(*light, 100))
             draw.polygon([(granary_x - 20, base_y - 180), (granary_x + 80, base_y - 268),
                           (granary_x + 180, base_y - 180)], fill=(*light, 255))
+            draw.polygon([(granary_x + 80, base_y - 268), (granary_x + 180, base_y - 180),
+                          (granary_x + 80, base_y - 180)], fill=(*dark, 220))
             for slat in range(4):
                 draw.line([(granary_x + 10, base_y - 150 + slat * 34),
                            (granary_x + 150, base_y - 150 + slat * 34)],
                           fill=(*dark, 255), width=3)
         draw_banner(draw, 1370, base_y, 320, (*accent, 255), (*dark, 255))
         draw_palisade(draw, 40, 340, base_y, 132, (*dark, 255), (0, 0, 0, 150))
+        draw_watchtower(draw, 2160, base_y, 250, (*mid, 255), (*dark, 255))
         for torch_x in (600, 1240, 1900):
-            layer = add_glow(layer, (torch_x, base_y - 40), 62, (238, 148, 58), 84)
-            draw = ImageDraw.Draw(layer)
-            draw.ellipse([torch_x - 7, base_y - 54, torch_x + 7, base_y - 32],
-                         fill=(248, 172, 78, 230))
+            layer = add_glow(layer, (torch_x, base_y - 40), 68, (238, 148, 58), 88)
+            draw = Painter(layer)
+            draw.ellipse([torch_x - 8, base_y - 56, torch_x + 8, base_y - 32],
+                         fill=(248, 172, 78, 232))
     elif theme == "river":
-        # distant ships on the water line
-        for index, x in enumerate((340, 840, 1440, 2000)):
+        # Distant ships with masts and sails on the water line.
+        for index, x in enumerate((260, 740, 1320, 1930)):
             width = 300 + (index * 44) % 96
             height = 66 + (index * 19) % 30
             draw.polygon([(x - width // 2, base_y), (x - width // 2 + 38, base_y + height),
                           (x + width // 2 - 30, base_y + height), (x + width // 2, base_y)],
                          fill=(*mid, 255))
+            # Hull shading and a warm rim from the sunset behind.
+            draw.polygon([(x, base_y), (x + width // 2 - 30, base_y + height),
+                          (x + width // 2, base_y)], fill=(*dark, 190))
+            draw.line([(x - width // 2, base_y), (x + width // 2, base_y)],
+                      fill=(*GOLD, 110), width=3)
             mast_top = base_y - 270 - (index * 26) % 76
             draw.line([(x, base_y), (x, mast_top)], fill=(*dark, 255), width=6)
+            sail = tuple(min(255, c + 46) for c in light)
             draw.polygon([(x + 7, mast_top + 22), (x + 168, mast_top + 78),
-                          (x + 7, mast_top + 156)], fill=(*light, 235))
+                          (x + 7, mast_top + 156)], fill=(*sail, 235))
+            draw.line([(x + 7, mast_top + 22), (x + 168, mast_top + 78)],
+                      fill=(*GOLD, 100), width=2)
         for torch_x in (680, 1220, 1780):
-            layer = add_glow(layer, (torch_x, base_y - 90), 66, (244, 152, 58), 92)
-            draw = ImageDraw.Draw(layer)
-            draw.ellipse([torch_x - 9, base_y - 106, torch_x + 9, base_y - 78],
-                         fill=(250, 176, 82, 232))
+            layer = add_glow(layer, (torch_x, base_y - 90), 72, (244, 152, 58), 96)
+            draw = Painter(layer)
+            draw.ellipse([torch_x - 10, base_y - 108, torch_x + 10, base_y - 78],
+                         fill=(250, 176, 82, 235))
     elif theme == "mountain_pass":
+        # Timber galleries cut into the slope.
         for index in range(11):
             x = 140 + index * 220
             y = base_y - 20 - (index % 3) * 34
@@ -559,42 +984,108 @@ def paint_mid_scenery(layer: Image.Image, cfg: dict, seed: int) -> Image.Image:
         for pine in range(9):
             px = 90 + pine * 268
             ph = rng.randint(150, 250)
+            contact_shadow(draw, px, base_y, 26, (0, 0, 0, 80))
             draw.line([(px, base_y), (px, base_y - ph)], fill=(*dark, 255), width=7)
             for branch in range(4):
                 by = base_y - ph * (0.45 + branch * 0.16)
                 bw = 46 - branch * 8
                 draw.polygon([(px - bw, by + 16), (px, by - 26), (px + bw, by + 16)],
                              fill=(*dark, 255))
+                # Lit left flank of each bough.
+                draw.polygon([(px - bw, by + 16), (px, by - 26), (px - bw * 0.3, by + 12)],
+                             fill=(*light, 90))
     elif theme == "jungle":
         for totem_x in (480, 1240, 1940):
+            contact_shadow(draw, totem_x + 22, base_y, 46, (0, 0, 0, 84))
             draw.rectangle([totem_x, base_y - 240, totem_x + 44, base_y],
                            fill=(56, 44, 30, 255))
+            draw.rectangle([totem_x, base_y - 240, totem_x + 14, base_y],
+                           fill=(84, 68, 46, 255))
             draw.ellipse([totem_x - 16, base_y - 288, totem_x + 60, base_y - 216],
                          fill=(96, 58, 36, 255))
             draw.ellipse([totem_x + 2, base_y - 272, totem_x + 16, base_y - 258],
                          fill=(226, 172, 88, 235))
             draw.ellipse([totem_x + 26, base_y - 272, totem_x + 40, base_y - 258],
                          fill=(226, 172, 88, 235))
+        # Broad-leaf palms: the fronds droop away from the crown, which is what
+        # separates a palm from a spider.
         for palm in range(8):
             px = 60 + palm * 300
-            ph = rng.randint(220, 340)
-            draw.line([(px, base_y), (px + rng.randint(-30, 30), base_y - ph)],
-                      fill=(*dark, 255), width=9)
-            for leaf in range(5):
-                angle = -1.2 + leaf * 0.55
-                lx = px + math.cos(angle) * 110
-                ly = base_y - ph + math.sin(angle) * 54
-                draw.polygon([(px, base_y - ph), (lx - 22, ly + 14), (lx + 22, ly + 14)],
+            ph = rng.randint(200, 320)
+            lean = rng.randint(-26, 26)
+            crown_y = base_y - ph
+            contact_shadow(draw, px, base_y, 34, (0, 0, 0, 78))
+            # Trunk with a slight lean and a swollen base.
+            draw.polygon([(px - 9, base_y), (px + 9, base_y),
+                          (px + lean + 4, crown_y), (px + lean - 4, crown_y)],
+                         fill=(*dark, 255))
+            draw.polygon([(px - 9, base_y), (px - 3, base_y),
+                          (px + lean - 2, crown_y), (px + lean - 4, crown_y)],
+                         fill=(*light, 60))
+            for leaf in range(6):
+                angle = math.pi * (0.12 + leaf * 0.152)
+                reach = rng.randint(96, 150)
+                lx = px + lean + math.cos(angle) * reach
+                # The blade tip falls below the crown, giving the droop.
+                ly = crown_y + abs(math.sin(angle)) * 34 + rng.randint(0, 26)
+                mid_x = (px + lean + lx) * 0.5
+                mid_y = crown_y - 26
+                draw.polygon([(px + lean, crown_y - 6), (mid_x, mid_y),
+                              (lx, ly), (lx - 16, ly + 16), (mid_x - 14, mid_y + 18)],
+                             fill=(*dark, 255))
+                draw.polygon([(px + lean, crown_y - 6), (mid_x, mid_y),
+                              (lx, ly), (lx - 16, ly + 16)],
+                             fill=(*light, 55))
+        # Bamboo stands: segmented culms with leaf sprays near the top.
+        for bamboo in range(11):
+            bx = 120 + bamboo * 196 + rng.randint(-40, 40)
+            bh = rng.randint(190, 320)
+            bx += rng.randint(-14, 14)
+            contact_shadow(draw, bx, base_y, 20, (0, 0, 0, 66))
+            seg = 6
+            for index in range(seg):
+                y0 = base_y - bh * index / seg
+                y1 = base_y - bh * (index + 1) / seg
+                draw.line([(bx, y0), (bx, y1)], fill=(*dark, 255),
+                          width=max(3, 8 - index))
+                draw.line([(bx - 5, y1), (bx + 5, y1)], fill=(*light, 70), width=2)
+            for spray in range(4):
+                angle = math.pi * (0.18 + spray * 0.21)
+                lx = bx + math.cos(angle) * rng.randint(38, 66)
+                ly = base_y - bh + math.sin(angle) * rng.randint(26, 46)
+                draw.polygon([(bx, base_y - bh + 8), (lx - 12, ly + 8), (lx + 12, ly + 8)],
                              fill=(*dark, 255))
     elif theme == "graveyard":
+        # Headstones: a slab with a rounded top, tilted slightly, half sunk in
+        # a low mound. A round mound plus a thin post would read as a goblet.
         for index in range(15):
             x = 110 + index * 156
-            height = rng.randint(56, 136)
-            width = rng.randint(44, 96)
-            draw.ellipse([x - width, base_y - height, x + width, base_y + 14],
-                         fill=(*mid, 255))
-            draw.rectangle([x - 7, base_y - height - 96, x + 7, base_y - 6],
-                           fill=(*dark, 255))
+            slab_w = rng.randint(34, 58)
+            slab_h = rng.randint(70, 128)
+            tilt = rng.randint(-7, 7)
+            top_y = base_y - slab_h
+            contact_shadow(draw, x, base_y, slab_w + 16, (0, 0, 0, 76))
+            # Mound of disturbed earth around the base.
+            draw.ellipse([x - slab_w * 1.7, base_y - 24, x + slab_w * 1.7, base_y + 16],
+                         fill=(*mid, 235))
+            draw.ellipse([x - slab_w * 1.7, base_y - 24, x, base_y + 16],
+                         fill=(*light, 60))
+            # Slab body plus rounded cap, sheared by the tilt.
+            draw.polygon([(x - slab_w // 2 + tilt, top_y + 22),
+                          (x - slab_w // 2, top_y + 22),
+                          (x - slab_w // 2, base_y + 4),
+                          (x - slab_w // 2 + tilt, base_y + 4)], fill=(*dark, 255))
+            draw.ellipse([x - slab_w // 2 - tilt, top_y, x + slab_w // 2 + tilt,
+                          top_y + 44], fill=(*dark, 255))
+            # Lit left face of the stone.
+            draw.polygon([(x - slab_w // 2 + tilt, top_y + 22),
+                          (x - slab_w // 2 - tilt, top_y + 22),
+                          (x - slab_w // 2 - tilt, base_y + 4),
+                          (x - slab_w // 2 + tilt, base_y + 4)], fill=(*light, 95))
+            # Weathered inscription band.
+            draw.rectangle([x - slab_w // 2 + tilt, top_y + 42,
+                            x + slab_w // 2 + tilt, top_y + 54],
+                           fill=(*light, 55))
         for stele in range(6):
             x = 240 + stele * 372
             draw.polygon([(x, base_y), (x + 20, base_y - 196), (x + 84, base_y)],
@@ -603,39 +1094,178 @@ def paint_mid_scenery(layer: Image.Image, cfg: dict, seed: int) -> Image.Image:
                           (x + 66, base_y - 8)], fill=(*mid, 255))
         for wisp in range(7):
             wx = 200 + wisp * 320
-            layer = add_glow(layer, (wx, base_y - 220), 54, (150, 196, 220), 46)
-            draw = ImageDraw.Draw(layer)
-        draw = ImageDraw.Draw(layer)
+            layer = add_glow(layer, (wx, base_y - 220), 58, (150, 196, 220), 50)
+            draw = Painter(layer)
+        draw = Painter(layer)
     return layer
 
 
+def paint_ground(cfg: dict, seed: int) -> Image.Image:
+    """The NEAR plate: a textured battlefield floor, not a black band.
+
+    The ground contact stays on row 980 (`GROUND_Y`) so the engine can align
+    the plate with the physical walk line.
+    """
+    rng = random.Random(seed)
+    base = cfg["near"]
+    light = tuple(min(255, c + 26) for c in base)
+    dark = tuple(max(0, c - 9) for c in base)
+    accent = cfg["accent"]
+    kind = cfg.get("ground", "dirt")
+
+    # --- textured surface, generated as noise so it has real grain ----------
+    texture = tileable_fbm(W, H, 6, 9, seed, gain=0.55)
+    fine = tileable_fbm(W, H, 4, 40, seed + 5, gain=0.5)
+    mix = np.clip(texture * 0.66 + fine * 0.34, 0.0, 1.0)
+    base_arr = np.array(base, dtype=np.float32)[None, None, :]
+    light_arr = np.array(light, dtype=np.float32)[None, None, :]
+    dark_arr = np.array(dark, dtype=np.float32)[None, None, :]
+    rgb = np.where(mix[:, :, None] < 0.5,
+                   dark_arr + (base_arr - dark_arr) * (mix[:, :, None] * 2.0),
+                   base_arr + (light_arr - base_arr) * ((mix[:, :, None] - 0.5) * 2.0))
+
+    # Vertical falloff: the floor is brightest just under the horizon (where
+    # the light rakes across it) and sinks into shadow toward the camera, so
+    # the ground reads as a receding plane instead of a flat slab.
+    depth = np.zeros((H, 1), dtype=np.float32)
+    for y in range(H):
+        if y <= GROUND_Y:
+            depth[y, 0] = 0.78
+        else:
+            t = (y - GROUND_Y) / float(H - GROUND_Y)
+            depth[y, 0] = 0.78 + 0.34 * t
+    rgb = rgb * depth[:, :, None]
+    # A warm rim of light along the horizon line.
+    rim = np.zeros((H, 1), dtype=np.float32)
+    for y in range(GROUND_Y - 26, GROUND_Y + 26):
+        if 0 <= y < H:
+            rim[y, 0] = 1.0 - abs(y - GROUND_Y) / 26.0
+    rgb = np.clip(rgb + rim[:, :, None] * np.array(cfg["fog"], dtype=np.float32)[None, None, :] * 0.30,
+                  0, 255)
+
+    # The plate must be TRANSPARENT above the horizon, otherwise it covers the
+    # sky, far and mid plates the engine stacks underneath it. The ground
+    # contact sits on row 980; the edge itself is given a slight wobble so it
+    # does not read as a ruler-straight line.
+    horizon = ridge_line(W, GROUND_Y - 6, 16, 26, seed + 31, 2.4)
+    alpha = np.zeros((H, W), dtype=np.float32)
+    for x in range(W):
+        edge = float(horizon[x])
+        for y in range(max(0, int(edge) - 2), H):
+            alpha[y, x] = 1.0
+
+    arr = np.concatenate([rgb, (alpha * 255.0)[:, :, None]], axis=2)
+    near = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA")
+    draw = Painter(near)
+
+    # --- horizon blend: a soft haze band welds ground to the mid layer -----
+    blend = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    bd = Painter(blend)
+    for y in range(GROUND_Y - 150, GROUND_Y + 20):
+        t = 1.0 - abs(y - GROUND_Y) / 170.0
+        bd.rectangle([0, y, W, y + 1], fill=(*cfg["fog"], int(78 * max(t, 0.0))))
+    near = Image.alpha_composite(near, blend.filter(ImageFilter.GaussianBlur(22)))
+    draw = Painter(near)
+
+    # --- scattered debris -------------------------------------------------
+    if kind == "stone":
+        for _ in range(190):
+            x = rng.randrange(-40, W + 40)
+            y = rng.randrange(GROUND_Y - 10, min(GROUND_Y + 92, H))
+            rx = rng.randint(6, 26)
+            ry = max(2, int(rx * rng.uniform(0.3, 0.55)))
+            draw.ellipse([x, y, x + rx, y + ry], fill=(*dark, 185))
+            draw.ellipse([x, y, x + rx, y + max(2, ry // 2)], fill=(*light, 140))
+    else:
+        draw_rocks(draw, rng, GROUND_Y + 10, (*light, 130), (*dark, 170))
+        draw_grass(draw, rng, GROUND_Y + 26, (*light, 150), 520, 46)
+
+    # Wheel ruts / plough lines give the floor a direction.
+    for _ in range(9):
+        rx = rng.randrange(W)
+        draw.line([(rx, GROUND_Y + 34), (rx + rng.randint(320, 760), GROUND_Y + 52)],
+                  fill=(*dark, 110), width=rng.randint(3, 8))
+
+    # Scattered accents: broken spears, shields, crates. Sparse and dim so
+    # they read as debris rather than as gameplay objects.
+    for _ in range(22):
+        x = rng.randrange(W)
+        y = GROUND_Y + rng.randint(6, 74)
+        if rng.random() < 0.45:
+            # A broken shaft lying at an angle.
+            length = rng.randint(30, 80)
+            draw.line([(x, y), (x + length, y + rng.randint(-8, 8))],
+                      fill=(*dark, 185), width=rng.randint(2, 4))
+        else:
+            # A discarded round shield.
+            r = rng.randint(9, 18)
+            draw.ellipse([x, y - r * 0.4, x + r, y + r * 0.6], fill=(*dark, 170))
+            draw.ellipse([x + r * 0.2, y - r * 0.4, x + r * 0.8, y + r * 0.2],
+                         fill=(*accent, 90))
+
+    near = paper_grain(near, seed + 9, 2.8)
+    return near
+
+
 def paint_foreground(cfg: dict, seed: int) -> Image.Image:
-    """Transparent foreground: only edges, never the centre of the screen."""
+    """Transparent foreground: mist, embers and edge fronds only.
+
+    This plate is composited over the battle, so it must stay mostly
+    transparent and never obscure the action in the middle of the screen.
+    """
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(layer)
+    draw = Painter(layer)
     rng = random.Random(seed)
     fore = cfg["fore"]
     theme = cfg["theme"]
 
-    # corner branches / reeds
+    # Out-of-focus reeds along the extreme edges only. Blades are drawn as
+    # tapering curves that arc away from the base, which reads as wind-blown
+    # grass rather than as a bare stick or a mushroom. The whole plate is
+    # blurred at the end, which sells the "close to camera" depth of field.
+    leaf = tuple(min(255, c + 16) for c in fore)
     for side in (0, 1):
+        direction = 1 if side == 0 else -1
         for index in range(9):
-            base_x = -30 + index * 96 if side == 0 else W + 30 - index * 96
-            height = rng.randint(220, 460)
-            lean = rng.randint(-40, 40)
-            draw.line([(base_x, H + 20), (base_x + lean, H + 20 - height)],
-                      fill=(*fore, 255), width=rng.randint(6, 12))
-            for twig in range(3):
-                t = 0.45 + twig * 0.16
-                tx = base_x + lean * t
-                ty = H + 20 - height * t
-                draw.line([(tx, ty), (tx + rng.randint(30, 78) * (1 if side == 0 else -1),
-                                      ty - rng.randint(18, 46))],
-                          fill=(*fore, 255), width=4)
+            base_x = -20 + index * 74 if side == 0 else W + 20 - index * 74
+            height = rng.randint(170, 380)
+            lean = rng.randint(20, 90) * direction
+            # A blade is a quadratic arc; sample it and taper the width.
+            steps = 12
+            points = []
+            for step in range(steps + 1):
+                t = step / steps
+                # Arc: rises then leans over.
+                x = base_x + lean * (t ** 1.7)
+                y = H + 20 - height * math.sin(t * math.pi * 0.5)
+                points.append((x, y))
+            for step in range(steps):
+                width = max(1, int((1.0 - step / steps) * rng.randint(4, 9)))
+                draw.line([points[step], points[step + 1]],
+                          fill=(*fore, 205), width=width)
+            # A seed head on roughly half the blades.
+            if rng.random() < 0.45:
+                tip_x, tip_y = points[-1]
+                draw.ellipse([tip_x - 4, tip_y - 16, tip_x + 4, tip_y + 4],
+                             fill=(*leaf, 185))
 
     if theme in ("camp", "granary", "fortress", "gate"):
-        draw_banner(draw, 120, H + 40, 620, (*cfg["accent"], 210), (*fore, 255))
-        draw_banner(draw, W - 120, H + 40, 560, (*cfg["accent"], 200), (*fore, 255))
+        draw_banner(draw, 120, H + 40, 620, (*cfg["accent"], 190), (*fore, 235))
+        draw_banner(draw, W - 120, H + 40, 560, (*cfg["accent"], 180), (*fore, 235))
+
+    # Drifting mist wisps across the lower third: soft, low alpha.
+    mist = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    md = Painter(mist)
+    for _ in range(34):
+        x = rng.randrange(-400, W)
+        y = rng.randrange(560, H)
+        rx = rng.randint(260, 620)
+        ry = rng.randint(22, 64)
+        md.ellipse([x - rx, y - ry, x + rx, y + ry],
+                   fill=(*cfg["fog"], rng.randint(10, 26)))
+    layer = Image.alpha_composite(layer, mist.filter(ImageFilter.GaussianBlur(34)))
+    draw = Painter(layer)
+
     if theme == "burning_city":
         for _ in range(90):
             x = rng.randrange(W)
@@ -643,94 +1273,121 @@ def paint_foreground(cfg: dict, seed: int) -> Image.Image:
             r = rng.randint(1, 3)
             draw.ellipse([x, y, x + r, y + r],
                          fill=(250, 150 + rng.randint(0, 70), 60, rng.randint(90, 220)))
-    if theme in ("jungle", "graveyard"):
+    elif theme in ("jungle", "graveyard"):
         for _ in range(70):
             x = rng.randrange(W)
             y = rng.randrange(80, 560)
             r = rng.randint(1, 3)
             draw.ellipse([x, y, x + r, y + r],
                          fill=(150, 220, 170, rng.randint(50, 140)))
-    if theme == "river":
+    elif theme == "river":
         for _ in range(40):
             x = rng.randrange(W)
             y = rng.randrange(700, 1000)
             length = rng.randint(60, 200)
             draw.line([(x, y), (x + length, y)], fill=(190, 210, 220, rng.randint(24, 60)),
                       width=2)
-    # vignette: darken the very bottom so the HUD reads
+    elif theme == "camp":
+        for _ in range(46):
+            x = rng.randrange(W)
+            y = rng.randrange(420, 900)
+            r = rng.randint(1, 3)
+            draw.ellipse([x, y, x + r, y + r],
+                         fill=(226, 172, 96, rng.randint(30, 90)))
+
+    # Vignette: darken the very bottom so the HUD reads against it.
     vignette = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    vd = ImageDraw.Draw(vignette)
+    vd = Painter(vignette)
     for y in range(H - 220, H):
         a = int(120 * (y - (H - 220)) / 220)
         vd.rectangle([0, y, W, y + 1], fill=(*fore, a))
-    return Image.alpha_composite(layer, vignette)
+    layer = Image.alpha_composite(layer, vignette)
+    # Soften the whole plate: the foreground is the closest thing to camera,
+    # so a little blur sells the depth of field against the sharp mid layer.
+    return layer.filter(ImageFilter.GaussianBlur(3.2))
 
 
 def paint_stage(stage: str, cfg: dict) -> dict[str, Image.Image]:
     seed = sum(ord(c) for c in stage) * 7 + 13
 
-    # ---- sky ------------------------------------------------------------
+    # ---- sky -------------------------------------------------------------
+    # Seamless horizontally: the engine pans this plate across the level, so
+    # the left and right edges must meet exactly.
     sky = vertical_gradient(cfg["sky"][0], cfg["sky"][1])
     if cfg["night"]:
         sky = add_stars(sky, seed + 1)
-    sky = add_clouds(sky, seed + 2, cfg["cloud"], alpha=86 if not cfg["night"] else 54,
+    sky = add_clouds(sky, seed + 2, cfg["cloud"], alpha=88 if not cfg["night"] else 56,
                      y_top=30, y_bottom=560, scale=12)
-    sky = add_clouds(sky, seed + 3, cfg["cloud"], alpha=48, y_top=260, y_bottom=760,
+    sky = add_clouds(sky, seed + 3, cfg["cloud"], alpha=50, y_top=260, y_bottom=780,
                      scale=30)
+    sky = add_weather(sky, cfg, seed + 6)
     sx, sy, scol, sstr = cfg["sun"]
     sky = add_glow(sky, (sx, sy), 340, scol, sstr // 2, falloff=2.6)
     sky = add_glow(sky, (sx, sy), 120, scol, sstr, falloff=1.7)
-    sky = paper_grain(sky, seed + 4, 2.2)
+    sky = paper_grain(sky, seed + 4, 2.4)
 
-    # ---- far ------------------------------------------------------------
+    # ---- far -------------------------------------------------------------
+    # Distant mass: three ranges so it never reads as one flat silhouette.
     far = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    profile = ridge_line(W, 806, 300, 5, seed + 11, 1.4)
-    far = Image.alpha_composite(far, fill_below(profile, H, (*cfg["far"], 255)))
-    profile2 = ridge_line(W, 838, 190, 9, seed + 12, 1.8)
-    far = Image.alpha_composite(far, fill_below(profile2, H, (*cfg["far"], 235)))
-    far = Image.alpha_composite(far, rim_light(profile, H, cfg["fog"], 2, 92))
-    far = apply_haze(far, cfg["fog"], 470, 830, 96)
-    far = add_fog_band(far, seed + 13, cfg["fog"], 800, 150, 84)
+    # Three ranges, palest and furthest back, so the plate reads as receding
+    # depth rather than one black mass sitting behind the props.
+    far_tone = tuple(min(255, c + 42) for c in cfg["far"])
+    profile3 = ridge_line(W, 742, 250, 7, seed + 17, 1.2)
+    far = Image.alpha_composite(far, fill_below(profile3, H, (*cfg["fog"], 175)))
+    profile = ridge_line(W, 790, 300, 5, seed + 11, 1.4)
+    far = Image.alpha_composite(far, fill_below(profile, H, (*far_tone, 255)))
+    profile2 = ridge_line(W, 830, 190, 9, seed + 12, 1.8)
+    far = Image.alpha_composite(far, fill_below(profile2, H, (*cfg["far"], 240)))
+    far = Image.alpha_composite(far, rim_light(profile, H, cfg["fog"], 2, 120))
+    # Distant ranges sink into shadow toward the bottom of the plate. Without
+    # this the far layer stays a bright, flat wash all the way down and the
+    # mid props lose their silhouette against it.
+    far = darken_below(far, 690, H, 0.52)
+    far = apply_haze(far, cfg["fog"], 430, 830, 62)
+    far = add_fog_band(far, seed + 13, cfg["fog"], 790, 130, 58)
     far = paper_grain(far, seed + 14, 2.0)
 
-    # ---- mid ------------------------------------------------------------
+    # ---- mid -------------------------------------------------------------
     mid = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    profile3 = ridge_line(W, 872, 128, 13, seed + 21, 2.1)
-    mid = Image.alpha_composite(mid, fill_below(profile3, H, (*cfg["mid"], 255)))
+    profile_mid = ridge_line(W, 872, 128, 13, seed + 21, 2.1)
+    mid = Image.alpha_composite(mid, fill_below(profile_mid, H, (*cfg["mid"], 255)))
     mid = paint_mid_scenery(mid, cfg, seed + 22)
-    mid = add_fog_band(mid, seed + 23, cfg["fog"], 880, 120, 52)
+    # Soften the prop edges so they read as brushed ink rather than vector.
+    mid = ink_wash(mid, seed + 25, 0.22)
+    mid = add_fog_band(mid, seed + 23, cfg["fog"], 880, 120, 56)
     mid = paper_grain(mid, seed + 24, 2.4)
 
     # ---- near (ground) --------------------------------------------------
-    near = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ground_profile = ridge_line(W, GROUND_Y - 6, 16, 26, seed + 31, 2.4)
-    near = Image.alpha_composite(near, fill_below(ground_profile, H, (*cfg["near"], 255)))
-    near_draw = ImageDraw.Draw(near)
-    base = cfg["near"]
-    light = tuple(min(255, c + 20) for c in base)
-    dark = tuple(max(0, c - 6) for c in base)
-    rng = random.Random(seed + 32)
-    draw_rocks(near_draw, rng, GROUND_Y + 10, (*light, 110), (*dark, 150))
-    draw_grass(near_draw, rng, GROUND_Y + 26, (*light, 130), 520, 46)
-    for rut in range(7):
-        rx = rng.randrange(W)
-        near_draw.line([(rx, GROUND_Y + 40), (rx + rng.randint(300, 700), GROUND_Y + 52)],
-                       fill=(*dark, 90), width=rng.randint(3, 7))
-    near = paper_grain(near, seed + 33, 2.6)
+    near = paint_ground(cfg, seed + 31)
 
     # ---- fore -----------------------------------------------------------
     fore = paint_foreground(cfg, seed + 41)
     fore = paper_grain(fore, seed + 42, 1.6)
 
-    tile_base = tuple(min(255, c + 16) for c in cfg["near"])
-    tile = make_ground_tile(tile_base, cfg["near"], light, seed + 51)
+    tile_base = tuple(min(255, c + 18) for c in cfg["near"])
+    tile_light = tuple(min(255, c + 40) for c in cfg["near"])
+    tile = make_ground_tile(tile_base, cfg["near"], tile_light, seed + 51)
 
     return {"sky": sky, "far": far, "mid": mid, "near": near, "fore": fore, "tile": tile}
 
 
 def main(argv: list[str]) -> int:
     OUT.mkdir(parents=True, exist_ok=True)
-    targets = argv[1:] or list(STAGES.keys())
+    targets: list[str] = []
+    argv = list(argv[1:])
+    while argv:
+        token = argv.pop(0)
+        if token in ("--stage", "-s"):
+            if not argv:
+                print("--stage needs a value")
+                return 2
+            targets.append(argv.pop(0))
+        elif token.startswith("--stage="):
+            targets.append(token.split("=", 1)[1])
+        else:
+            targets.append(token)
+    if not targets:
+        targets = list(STAGES.keys())
     unknown = [t for t in targets if t not in STAGES]
     if unknown:
         print("unknown stage(s):", ", ".join(unknown))
@@ -747,3 +1404,14 @@ def main(argv: list[str]) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv))
+
+
+
+
+
+
+
+
+
+
+

@@ -341,6 +341,16 @@ const SKILL_ICON_BY_KEY := {
     "heal": "icon_leaf_stem",
     "wind": "icon_waves",
     "poison": "icon_leaf_stem",
+    "pierce": "icon_bow_arrow",
+    "rain": "icon_arrow_up",
+    "aim": "icon_moon",
+    "fire": "icon_flag_red",
+    "formation": "icon_waves",
+    "east_wind": "icon_waves",
+    "meditate": "icon_moon",
+    "split": "icon_sword_2",
+    "bleed": "icon_sword_1",
+    "execute": "icon_sword_3",
 }
 
 func _icon_for_skill(entry: Dictionary, ultimate: bool) -> String:

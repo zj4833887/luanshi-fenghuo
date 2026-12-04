@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c7vgyplp0v3m6"
-path="res://.godot/imported/zhangfei_idle_06.png-79930cdcad1f21460505744180fd90db.ctex"
+path="res://.godot/imported/zhangfei_idle_06.png-580273212368e6270d8cbcc8fb2e71a6.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/zhangfei/zhangfei_idle_06.png"
-dest_files=["res://.godot/imported/zhangfei_idle_06.png-79930cdcad1f21460505744180fd90db.ctex"]
+source_file="res://assets/actors/heroes_placeholder/zhangfei/zhangfei_idle_06.png"
+dest_files=["res://.godot/imported/zhangfei_idle_06.png-580273212368e6270d8cbcc8fb2e71a6.ctex"]
 
 [params]
 

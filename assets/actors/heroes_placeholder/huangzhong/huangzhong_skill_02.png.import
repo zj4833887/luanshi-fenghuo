@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://xsfawga83bx6"
-path="res://.godot/imported/huangzhong_skill_02.png-a651f428eefac1dcd62a802498b7db52.ctex"
+path="res://.godot/imported/huangzhong_skill_02.png-eeffb03467c6b35c4da2d8052e1af738.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/huangzhong/huangzhong_skill_02.png"
-dest_files=["res://.godot/imported/huangzhong_skill_02.png-a651f428eefac1dcd62a802498b7db52.ctex"]
+source_file="res://assets/actors/heroes_placeholder/huangzhong/huangzhong_skill_02.png"
+dest_files=["res://.godot/imported/huangzhong_skill_02.png-eeffb03467c6b35c4da2d8052e1af738.ctex"]
 
 [params]
 

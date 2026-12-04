@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b72q0flcskei"
-path="res://.godot/imported/zhugeliang_walk_01.png-8f88135f8985eea5287cf8c4d08fe53b.ctex"
+path="res://.godot/imported/zhugeliang_walk_01.png-688989442fdb81b21278aaaf844aed54.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/zhugeliang/zhugeliang_walk_01.png"
-dest_files=["res://.godot/imported/zhugeliang_walk_01.png-8f88135f8985eea5287cf8c4d08fe53b.ctex"]
+source_file="res://assets/actors/heroes_placeholder/zhugeliang/zhugeliang_walk_01.png"
+dest_files=["res://.godot/imported/zhugeliang_walk_01.png-688989442fdb81b21278aaaf844aed54.ctex"]
 
 [params]
 

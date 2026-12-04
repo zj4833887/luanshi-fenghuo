@@ -97,7 +97,7 @@ func _ready() -> void:
     _initialize_seed()
     _apply_level_theme()
     _show_level_name()
-    AudioDirector.play_music("battle")
+    AudioDirector.play_music("boss" if is_boss_level else "battle")
     NetworkManager.player_registered.connect(_on_player_registered)
     NetworkManager.player_removed.connect(_on_player_removed)
     NetworkManager.disconnected_from_host.connect(_on_host_disconnected)

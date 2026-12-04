@@ -8,10 +8,11 @@
 - 代码：`main` 分支已推送到 `https://github.com/zj4833887/luanshi-fenghuo.git`。
 - 引擎：**Godot 4.2.2 + GDScript**（不是 Unity，不转 Unity）。
 - 已实现：7 章 25 关可进、6 武将、7 个 Boss 实体、单人 + 局域网联机、38 道具/诅咒/锦囊/祭坛、护送/焚粮、HUD、选将页、水墨特效、物件图标。
-- 视觉 2.5D：第 1–5 章与 2 个隐藏章已有 5 层视差背景 + 地面 tile。
+- 视觉 2.5D：9 个背景 ID（第 1–5 章、虎牢关/洛阳、2 个隐藏章）各有 5 层视差背景 + 地面 tile，已重导入生效。
+- 六武将动作库已落地：关羽/赵云/黄忠/诸葛亮为画师原图切片，张飞/华雄当前为供体换色（可玩，等原创图替换）。
+- 音频手感：61 个 wav、`audio_director.gd`、打击停顿/震屏/伤害数字、完整手柄映射均已接入，`feel_smoke` 全绿。
 - 真 2.5D 竖深原型独立可跑，但**未接主线**；正式关卡仍是单轴横版。
-- 已接入正式图：11 套角色 18 帧图集、14 张头像、7 张章节背景、42 张特效帧、物件图标。
-- **未收到**：`art_incoming/` 那批「9 Boss 序列帧 + 65 UI + 分层关卡背景」的交付包（301 文件）。当前本机 Downloads 里只有 TapNow 的 JPG 概念图，没有这套可拆件 PNG。继续前先在下一节确认素材到位。
+- **仍未收到**：画师的 `art_incoming/bg/` 分层背景与新版头像/特效逐帧包。当前背景是本仓库程序化绘制的可替换版，同尺寸同名覆盖 `assets/backgrounds/layers/` 即可，代码零改动。
 
 ## 1. 新电脑首次跑通（5 分钟）
 
@@ -100,10 +101,20 @@ pwsh -NoProfile -File tests\verify_network_surface.ps1
 
 ## 4. 当前还差什么（按优先级）
 
-1. **关卡背景 6 套分层**（最疼）：测试平原 / 黄巾营地 / 颍川 / 广宗 / 虎牢关 / 洛阳焚城，每套 5 层 PNG + 1 张 1024×256 无缝 tile。现在是 7 张章节背景，不是分层战斗背景。
-2. **六武将完整动作库**：关羽/赵云/张飞/黄忠/诸葛亮/华雄，每人 待机8/行走8/普攻6/技能10/受击3/死亡8。当前只有待机/行走/攻击三组，且张飞/华雄无正式图集。扩展点在 `game/scripts/combat/actor_animation.gd`（现在只有 IDLE/WALK/ATTACK 状态）。
-3. **精英将领 + 词缀色变层**：ENM-101 精英将领正式版；护盾冷蓝 / 狂暴暗红 / 召唤紫 / 火矢橙四个色变层。关联 `game/scripts/enemies/`；召唤/火矢行为本身也还没真正生效。
-4. **P2 内容**：剩余关卡分层背景、38 个道具图标、4 剧情插画、约 25 场景模块、主菜单背景、7 章节地图底图。
+1. **张飞 / 华雄原创动作条带**：六组动作（idle8/walk8/attack6/skill10/hit3/death8），单帧 256×420，脚底 `y=392`，朝右，≥40px 透明边。放 `art_incoming/` 后用 `tools/slice_actor_sheets.py` 切到 `assets/actors/heroes/<id>/`。
+2. **精英将领 + 词缀色变层**：`elite_general` 一套六组 + 护盾冷蓝/狂暴暗红/召唤紫/火矢橙四层。关联 `game/scripts/enemies/`。
+3. **水墨特效 6 组改 512×512@15fps 逐帧**（现为整版网格）：arrow4/burst6/impact6/slash8/bigburst8/dissolve10。
+4. **13 张头像改 1024×1024 透明 PNG**（现为灰底 JPG，抠图易脏边）。
+5. **P2 内容**：30 个道具图标 256×256、4 张剧情插画 1920×1080、约 15 件场景物件、主菜单背景 1 张、7 张章节地图底图。
+
+### 关卡背景如何替换成画师版本
+
+九个背景 ID：`chapter1` `c2_hulao` `c2_luoyang` `chapter2` `chapter3` `chapter4` `chapter5` `hidden_nazhong` `hidden_beimang`。
+每套 6 文件，命名 `<id>_sky|far|mid|near|fore|tile.png`，直接覆盖 `assets/backgrounds/layers/` 后重新导入：
+
+```powershell
+godot_console.exe --headless --path . --import
+```
 
 ## 5. 提交与推送
 

@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bfuvn3hsqq2r6"
-path="res://.godot/imported/skill_strip.png-0ea04e97133f07b4e102e4ce4b323f59.ctex"
+path="res://.godot/imported/skill_strip.png-ac3eee8ad4c980ee2196b5cfe36a93f2.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/zhaoyun/skill_strip.png"
-dest_files=["res://.godot/imported/skill_strip.png-0ea04e97133f07b4e102e4ce4b323f59.ctex"]
+source_file="res://assets/actors/heroes_placeholder/zhaoyun/skill_strip.png"
+dest_files=["res://.godot/imported/skill_strip.png-ac3eee8ad4c980ee2196b5cfe36a93f2.ctex"]
 
 [params]
 

@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://etkwwoayywk0"
-path="res://.godot/imported/idle_strip.png-7cb09aad5876073686315d3eb470cc2f.ctex"
+path="res://.godot/imported/idle_strip.png-d74d46e9cce50bc5f933b21eab602f98.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/zhugeliang/idle_strip.png"
-dest_files=["res://.godot/imported/idle_strip.png-7cb09aad5876073686315d3eb470cc2f.ctex"]
+source_file="res://assets/actors/heroes_placeholder/zhugeliang/idle_strip.png"
+dest_files=["res://.godot/imported/idle_strip.png-d74d46e9cce50bc5f933b21eab602f98.ctex"]
 
 [params]
 

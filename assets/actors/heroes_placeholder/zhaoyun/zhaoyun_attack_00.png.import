@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d4cafp5dde2k"
-path="res://.godot/imported/zhaoyun_attack_00.png-0ab184035e9c7dd1670510b3efbe2de8.ctex"
+path="res://.godot/imported/zhaoyun_attack_00.png-e924ba3be256500e5494d2e350e67de0.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/zhaoyun/zhaoyun_attack_00.png"
-dest_files=["res://.godot/imported/zhaoyun_attack_00.png-0ab184035e9c7dd1670510b3efbe2de8.ctex"]
+source_file="res://assets/actors/heroes_placeholder/zhaoyun/zhaoyun_attack_00.png"
+dest_files=["res://.godot/imported/zhaoyun_attack_00.png-e924ba3be256500e5494d2e350e67de0.ctex"]
 
 [params]
 

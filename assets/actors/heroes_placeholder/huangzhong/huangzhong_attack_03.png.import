@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bruoivs06xfvf"
-path="res://.godot/imported/huangzhong_attack_03.png-1297fd3c3d5cdd2c460e14cf6972769d.ctex"
+path="res://.godot/imported/huangzhong_attack_03.png-77b5d0b9a39cf1f1102aa9fbe5b7d542.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/huangzhong/huangzhong_attack_03.png"
-dest_files=["res://.godot/imported/huangzhong_attack_03.png-1297fd3c3d5cdd2c460e14cf6972769d.ctex"]
+source_file="res://assets/actors/heroes_placeholder/huangzhong/huangzhong_attack_03.png"
+dest_files=["res://.godot/imported/huangzhong_attack_03.png-77b5d0b9a39cf1f1102aa9fbe5b7d542.ctex"]
 
 [params]
 

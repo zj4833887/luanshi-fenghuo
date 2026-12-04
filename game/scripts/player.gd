@@ -86,6 +86,7 @@ const SKILL_SLASH_SCENE := preload("res://game/scenes/vfx/skill_slash.tscn")
 const ULTIMATE_SLASH_SCENE := preload("res://game/scenes/vfx/ultimate_slash.tscn")
 
 var _shake_strength: float = 0.0
+var _shake_decay: float = 48.0
 var _hit_stop_active: bool = false
 var _skill_timer: float = 0.0
 var _ultimate_timer: float = 0.0
@@ -329,7 +330,7 @@ func _process(delta: float) -> void:
         return
     _tick_burn(delta)
     if _shake_strength > 0.0:
-        _shake_strength = maxf(_shake_strength - 48.0 * delta, 0.0)
+        _shake_strength = maxf(_shake_strength - _shake_decay * delta, 0.0)
         camera.offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * _shake_strength
     else:
         camera.offset = Vector2.ZERO
@@ -472,6 +473,7 @@ func _attack() -> void:
 
 func _deal_damage(attack_kind: String = "basic") -> void:
     var hit_any: bool = false
+    var any_crit: bool = false
     var targets: Array[Node] = []
     for body in attack_area.get_overlapping_bodies():
         if body == self:
@@ -484,18 +486,40 @@ func _deal_damage(attack_kind: String = "basic") -> void:
             targets.append(body)
     for body in targets:
         if body.has_method("take_damage"):
+            var is_crit := attack_kind == "skill" and character_id == "huangzhong"
+            var impact_kind := "crit" if is_crit else "hit"
             body.take_damage(attack_damage, global_position)
-            var impact_kind := "crit" if attack_kind == "skill" and character_id == "huangzhong" else "hit"
             VfxDirector.impact(get_parent(), body.global_position, impact_kind)
-            _spawn_damage_number(body.global_position, attack_damage)
+            _spawn_damage_number(body.global_position, attack_damage, is_crit)
             _emit_hit_event(body, attack_damage, attack_kind)
             hit_any = true
+            any_crit = any_crit or is_crit
     if hit_any:
-        _shake_camera()
-        _start_hit_stop()
-        AudioDirector.play_varied("hit")
-        InputSetup.vibrate(0.35, 0.55, 0.08)
+        _hit_feedback("crit" if any_crit else "hit")
+    else:
+        # Whiffing must still read as a swing, just a lighter one.
+        AudioDirector.play_varied("whiff", -12.0)
     add_rage(3)
+
+## Shared feedback bundle for a landed strike: camera kick, hit-stop, audio and
+## rumble all scale off the same tier so the punch feels consistent.
+func _hit_feedback(tier: String) -> void:
+    match tier:
+        "crit":
+            _shake_camera(16.0, 90.0)
+            _start_hit_stop(0.11)
+            AudioDirector.play_varied("hit_crit", -2.0)
+            InputSetup.vibrate(0.55, 0.9, 0.14)
+        "ultimate":
+            _shake_camera(20.0, 100.0)
+            _start_hit_stop(0.15)
+            AudioDirector.play_varied("hit_crit", 0.0)
+            InputSetup.vibrate(0.8, 1.0, 0.22)
+        _:
+            _shake_camera(9.0, 60.0)
+            _start_hit_stop(0.06)
+            AudioDirector.play_varied("hit_flesh", -1.0)
+            InputSetup.vibrate(0.35, 0.55, 0.08)
 
 func _in_attack_arc(target_position: Vector2) -> bool:
     var offset: Vector2 = target_position - global_position
@@ -559,26 +583,36 @@ func _spawn_hit_effect(position: Vector2) -> void:
     get_parent().add_child(effect)
     effect.global_position = position
 
-func _spawn_damage_number(position: Vector2, amount: int) -> void:
+func _spawn_damage_number(position: Vector2, amount: int, crit: bool = false) -> void:
     var damage_number := DAMAGE_NUMBER_SCENE.instantiate()
+    # Crits pop bigger and gold; normal hits stay small and white so the
+    # screen does not turn into a wall of text.
+    if damage_number.has_method("set_hit_style"):
+        damage_number.set_hit_style(crit)
+    if crit:
+        damage_number.scale = Vector2(1.35, 1.35)
+        damage_number.set("lifetime", 0.8)
     get_parent().add_child(damage_number)
     damage_number.global_position = position + Vector2(0, -48)
     damage_number.set_amount(amount)
 
-func _shake_camera() -> void:
-    _shake_strength = 9.0
+func _shake_camera(strength: float = 9.0, decay: float = 60.0) -> void:
+    _shake_strength = maxf(_shake_strength, strength)
+    _shake_decay = decay
 
-func _start_hit_stop() -> void:
+## Freezes the frame briefly on impact. Longer stops read as heavier hits, so
+## duration is scaled per attack tier instead of a flat value.
+func _start_hit_stop(duration: float = 0.06) -> void:
     if _hit_stop_active:
         return
     _hit_stop_active = true
-    Engine.time_scale = 0.05
-    await get_tree().create_timer(0.05, true, false, true).timeout
+    Engine.time_scale = 0.04
+    await get_tree().create_timer(duration, true, false, true).timeout
     Engine.time_scale = 1.0
     _hit_stop_active = false
 
 func _shake_camera_strong() -> void:
-    _shake_strength = 15.0
+    _shake_camera(18.0, 95.0)
 
 func _start_dash() -> void:
     can_dash = false
@@ -613,9 +647,10 @@ func _use_skill_slot(slot: int) -> bool:
     if sprite.has_method("play_skill"):
         sprite.play_skill(maxf(_slot_durations[slot - 1] * 0.6, 0.5))
     AudioDirector.play_varied("slash_heavy", -2.0)
-    _shake_camera()
-    _start_hit_stop()
+    _shake_camera(13.0, 80.0)
+    _start_hit_stop(0.09)
     AudioDirector.play("hit_crit", -3.0)
+    AudioDirector.play_varied("skill_cast", -6.0)
     InputSetup.vibrate(0.45, 0.7, 0.1)
     add_rage(10)
     if slot == 1:
@@ -660,6 +695,7 @@ func get_skill_loadout() -> Array[Dictionary]:
             var active: Dictionary = actives[index]
             entry["name"] = str(active.get("name", entry["name"]))
             entry["desc"] = str(active.get("desc", ""))
+            entry["key"] = str(active.get("key", "skill_%d" % (index + 1)))
             entry["cooldown"] = float(active.get("cooldown", skill_cooldown))
         entry["ready"] = get_skill_slot_ready(index + 1)
         entry["progress"] = get_skill_slot_progress(index + 1)
@@ -677,7 +713,8 @@ func _use_ultimate() -> void:
     _active_attack_id = BattleAuthority.begin_attack()
     _active_proc = 1.0
     AudioDirector.play("slash_heavy", 0.0)
-    AudioDirector.play("boss_roar", -10.0)
+    AudioDirector.play("ultimate_activate", -2.0)
+    AudioDirector.play("boss_roar", -12.0)
     InputSetup.vibrate(0.8, 1.0, 0.4)
     _emit_skill_cast("ultimate")
     rage -= ultimate_rage_cost
@@ -699,13 +736,11 @@ func _use_ultimate() -> void:
             if absf(offset.x) <= ultimate_radius and absf(offset.y) <= ultimate_radius:
                 body.take_damage(ultimate_damage, global_position)
                 VfxDirector.impact(get_parent(), body.global_position, "ultimate")
-                _spawn_damage_number(body.global_position, ultimate_damage)
+                _spawn_damage_number(body.global_position, ultimate_damage, true)
                 _emit_hit_event(body, ultimate_damage, "ultimate")
                 hit_any = true
         if hit_any:
-            _shake_camera()
-            _start_hit_stop()
-            AudioDirector.play("hit_crit", -1.0)
+            _hit_feedback("ultimate")
 
     is_ultimate_active = false
 
@@ -728,6 +763,8 @@ func receive_authority_player_damage(amount: int, source_position: Vector2) -> v
         amount -= absorbed
         shield_changed.emit(shield_points)
         BattleAuthority.broadcast_player_shield(network_owner_id, shield_points)
+        AudioDirector.play_varied("shield_block", -3.0)
+        InputSetup.vibrate(0.2, 0.3, 0.06)
     if amount <= 0:
         return
     current_health = maxi(current_health - amount, 0)
@@ -736,6 +773,8 @@ func receive_authority_player_damage(amount: int, source_position: Vector2) -> v
         sprite.play_hit(0.22)
     VfxDirector.impact(get_parent(), global_position, "hurt")
     AudioDirector.play_varied("hurt", -3.0)
+    _shake_camera(12.0, 85.0)
+    _start_hit_stop(0.05)
     InputSetup.vibrate(0.6, 0.9, 0.16)
     var knockback_direction := signf(global_position.x - source_position.x)
     velocity.x += knockback_direction * 160.0
@@ -750,6 +789,7 @@ func receive_authority_player_damage(amount: int, source_position: Vector2) -> v
     if current_health == 0:
         if sprite.has_method("play_death"):
             sprite.play_death()
+        AudioDirector.play("player_death", -2.0)
         BattleAuthority.handle_player_downed(self)
 
 func receive_authority_player_health(current: int, maximum: int) -> void:

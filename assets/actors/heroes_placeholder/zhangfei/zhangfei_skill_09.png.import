@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b4ufx4m442ayg"
-path="res://.godot/imported/zhangfei_skill_09.png-6d9c7263bd0d41bb8431527c0f800dd5.ctex"
+path="res://.godot/imported/zhangfei_skill_09.png-e0f88cc619617456ddd0a75555cbf7a0.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/zhangfei/zhangfei_skill_09.png"
-dest_files=["res://.godot/imported/zhangfei_skill_09.png-6d9c7263bd0d41bb8431527c0f800dd5.ctex"]
+source_file="res://assets/actors/heroes_placeholder/zhangfei/zhangfei_skill_09.png"
+dest_files=["res://.godot/imported/zhangfei_skill_09.png-e0f88cc619617456ddd0a75555cbf7a0.ctex"]
 
 [params]
 

@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bwvav1ii2lawu"
-path="res://.godot/imported/zhaoyun_walk_06.png-2a8bdc466346849da6a81b1f3f53f48e.ctex"
+path="res://.godot/imported/zhaoyun_walk_06.png-9f5407305519f1c9ce21dd8c34b0fcae.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/zhaoyun/zhaoyun_walk_06.png"
-dest_files=["res://.godot/imported/zhaoyun_walk_06.png-2a8bdc466346849da6a81b1f3f53f48e.ctex"]
+source_file="res://assets/actors/heroes_placeholder/zhaoyun/zhaoyun_walk_06.png"
+dest_files=["res://.godot/imported/zhaoyun_walk_06.png-9f5407305519f1c9ce21dd8c34b0fcae.ctex"]
 
 [params]
 

@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ck6wera8tks3o"
-path="res://.godot/imported/skill_strip.png-0ec0ec1a548ac1df3a62bf7b7f871b53.ctex"
+path="res://.godot/imported/skill_strip.png-85eca257033b26067bf734257bcf93da.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/huangzhong/skill_strip.png"
-dest_files=["res://.godot/imported/skill_strip.png-0ec0ec1a548ac1df3a62bf7b7f871b53.ctex"]
+source_file="res://assets/actors/heroes_placeholder/huangzhong/skill_strip.png"
+dest_files=["res://.godot/imported/skill_strip.png-85eca257033b26067bf734257bcf93da.ctex"]
 
 [params]
 

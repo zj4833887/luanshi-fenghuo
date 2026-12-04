@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dvq40f84duulj"
-path="res://.godot/imported/zhangfei_walk_04.png-be7c507ec63dcd543c9872742d2caa1a.ctex"
+path="res://.godot/imported/zhangfei_walk_04.png-e73649c4ca995d872700956ea4a280cc.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/zhangfei/zhangfei_walk_04.png"
-dest_files=["res://.godot/imported/zhangfei_walk_04.png-be7c507ec63dcd543c9872742d2caa1a.ctex"]
+source_file="res://assets/actors/heroes_placeholder/zhangfei/zhangfei_walk_04.png"
+dest_files=["res://.godot/imported/zhangfei_walk_04.png-e73649c4ca995d872700956ea4a280cc.ctex"]
 
 [params]
 

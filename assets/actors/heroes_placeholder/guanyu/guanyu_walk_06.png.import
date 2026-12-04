@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://nw61jhlfnaix"
-path="res://.godot/imported/guanyu_walk_06.png-cf88acc6b826dad913191258a82ce27e.ctex"
+path="res://.godot/imported/guanyu_walk_06.png-fa873dbb4055e6fb34716eb9a34d20cd.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/guanyu/guanyu_walk_06.png"
-dest_files=["res://.godot/imported/guanyu_walk_06.png-cf88acc6b826dad913191258a82ce27e.ctex"]
+source_file="res://assets/actors/heroes_placeholder/guanyu/guanyu_walk_06.png"
+dest_files=["res://.godot/imported/guanyu_walk_06.png-fa873dbb4055e6fb34716eb9a34d20cd.ctex"]
 
 [params]
 

@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://vtqoo1ycjln3"
-path="res://.godot/imported/zhangfei_death_04.png-fc00e6da27f5ec28bd6746b51dff00f2.ctex"
+path="res://.godot/imported/zhangfei_death_04.png-8298439c006eb186496d9d0ffe160448.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/zhangfei/zhangfei_death_04.png"
-dest_files=["res://.godot/imported/zhangfei_death_04.png-fc00e6da27f5ec28bd6746b51dff00f2.ctex"]
+source_file="res://assets/actors/heroes_placeholder/zhangfei/zhangfei_death_04.png"
+dest_files=["res://.godot/imported/zhangfei_death_04.png-8298439c006eb186496d9d0ffe160448.ctex"]
 
 [params]
 

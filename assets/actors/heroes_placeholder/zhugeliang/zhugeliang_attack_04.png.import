@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dgkiebkyafi3"
-path="res://.godot/imported/zhugeliang_attack_04.png-6f970d748d3b9cb0f20bb8019dd9e52a.ctex"
+path="res://.godot/imported/zhugeliang_attack_04.png-5e7c3627c9ec04e0fc8890e6fdaaf79b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/zhugeliang/zhugeliang_attack_04.png"
-dest_files=["res://.godot/imported/zhugeliang_attack_04.png-6f970d748d3b9cb0f20bb8019dd9e52a.ctex"]
+source_file="res://assets/actors/heroes_placeholder/zhugeliang/zhugeliang_attack_04.png"
+dest_files=["res://.godot/imported/zhugeliang_attack_04.png-5e7c3627c9ec04e0fc8890e6fdaaf79b.ctex"]
 
 [params]
 

@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b6wjpemtgey23"
-path="res://.godot/imported/death_strip.png-4ba0f40e1a5788b8efd766ac5e405332.ctex"
+path="res://.godot/imported/death_strip.png-7d79922a041280cf56d0441a7da7dab5.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/guanyu/death_strip.png"
-dest_files=["res://.godot/imported/death_strip.png-4ba0f40e1a5788b8efd766ac5e405332.ctex"]
+source_file="res://assets/actors/heroes_placeholder/guanyu/death_strip.png"
+dest_files=["res://.godot/imported/death_strip.png-7d79922a041280cf56d0441a7da7dab5.ctex"]
 
 [params]
 

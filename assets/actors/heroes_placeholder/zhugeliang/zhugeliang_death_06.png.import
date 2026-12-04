@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://djo0ua75a0fjj"
-path="res://.godot/imported/zhugeliang_death_06.png-7c0177fb9dfce5b81f902bd6cc62d2f4.ctex"
+path="res://.godot/imported/zhugeliang_death_06.png-fb4c53918588ac75da48fdcdd8d5b7f1.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/zhugeliang/zhugeliang_death_06.png"
-dest_files=["res://.godot/imported/zhugeliang_death_06.png-7c0177fb9dfce5b81f902bd6cc62d2f4.ctex"]
+source_file="res://assets/actors/heroes_placeholder/zhugeliang/zhugeliang_death_06.png"
+dest_files=["res://.godot/imported/zhugeliang_death_06.png-fb4c53918588ac75da48fdcdd8d5b7f1.ctex"]
 
 [params]
 

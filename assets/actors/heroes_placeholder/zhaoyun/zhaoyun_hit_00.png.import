@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bq2kj4t1h2hos"
-path="res://.godot/imported/zhaoyun_hit_00.png-08b75b78efbd2d9d35ea70aef4b5658d.ctex"
+path="res://.godot/imported/zhaoyun_hit_00.png-6ece9af8ca818006ffcbb96bd66f70f2.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/zhaoyun/zhaoyun_hit_00.png"
-dest_files=["res://.godot/imported/zhaoyun_hit_00.png-08b75b78efbd2d9d35ea70aef4b5658d.ctex"]
+source_file="res://assets/actors/heroes_placeholder/zhaoyun/zhaoyun_hit_00.png"
+dest_files=["res://.godot/imported/zhaoyun_hit_00.png-6ece9af8ca818006ffcbb96bd66f70f2.ctex"]
 
 [params]
 

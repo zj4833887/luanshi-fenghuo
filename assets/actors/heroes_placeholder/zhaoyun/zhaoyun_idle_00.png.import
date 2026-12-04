@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c0hrs6vhvmhxt"
-path="res://.godot/imported/zhaoyun_idle_00.png-0528b56a81901e0ae531a94606b5db54.ctex"
+path="res://.godot/imported/zhaoyun_idle_00.png-e2e3d3289fb806136c935fe0e51a4c20.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/zhaoyun/zhaoyun_idle_00.png"
-dest_files=["res://.godot/imported/zhaoyun_idle_00.png-0528b56a81901e0ae531a94606b5db54.ctex"]
+source_file="res://assets/actors/heroes_placeholder/zhaoyun/zhaoyun_idle_00.png"
+dest_files=["res://.godot/imported/zhaoyun_idle_00.png-e2e3d3289fb806136c935fe0e51a4c20.ctex"]
 
 [params]
 

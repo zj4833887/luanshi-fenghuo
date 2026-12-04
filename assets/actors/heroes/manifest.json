@@ -1,0 +1,260 @@
+[
+  {
+    "hero": "guanyu",
+    "mode": "derive",
+    "source": "guanyu.png",
+    "actions": {
+      "idle": {
+        "frames": 8,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "walk": {
+        "frames": 8,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "attack": {
+        "frames": 6,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "skill": {
+        "frames": 10,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "hit": {
+        "frames": 3,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "death": {
+        "frames": 8,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      }
+    }
+  },
+  {
+    "hero": "huangzhong",
+    "mode": "derive",
+    "source": "huangzhong.png",
+    "actions": {
+      "idle": {
+        "frames": 8,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "walk": {
+        "frames": 8,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "attack": {
+        "frames": 6,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "skill": {
+        "frames": 10,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "hit": {
+        "frames": 3,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "death": {
+        "frames": 8,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      }
+    }
+  },
+  {
+    "hero": "huaxiong",
+    "mode": "rebuild",
+    "source": "infantry_blue.png",
+    "actions": {
+      "idle": {
+        "frames": 8,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "walk": {
+        "frames": 8,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "attack": {
+        "frames": 6,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "skill": {
+        "frames": 10,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "hit": {
+        "frames": 3,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "death": {
+        "frames": 8,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      }
+    }
+  },
+  {
+    "hero": "zhangfei",
+    "mode": "rebuild",
+    "source": "spearman_blue.png",
+    "actions": {
+      "idle": {
+        "frames": 8,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "walk": {
+        "frames": 8,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "attack": {
+        "frames": 6,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "skill": {
+        "frames": 10,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "hit": {
+        "frames": 3,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "death": {
+        "frames": 8,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      }
+    }
+  },
+  {
+    "hero": "zhaoyun",
+    "mode": "derive",
+    "source": "zhaoyun.png",
+    "actions": {
+      "idle": {
+        "frames": 8,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "walk": {
+        "frames": 8,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "attack": {
+        "frames": 6,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "skill": {
+        "frames": 10,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "hit": {
+        "frames": 3,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "death": {
+        "frames": 8,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      }
+    }
+  },
+  {
+    "hero": "zhugeliang",
+    "mode": "derive",
+    "source": "zhugeliang.png",
+    "actions": {
+      "idle": {
+        "frames": 8,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "walk": {
+        "frames": 8,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "attack": {
+        "frames": 6,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "skill": {
+        "frames": 10,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "hit": {
+        "frames": 3,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      },
+      "death": {
+        "frames": 8,
+        "width": 256,
+        "height": 420,
+        "foot_y": 392
+      }
+    }
+  }
+]

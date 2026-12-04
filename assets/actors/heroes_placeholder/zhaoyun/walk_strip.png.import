@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bwy8donahi33x"
-path="res://.godot/imported/walk_strip.png-b5e05cc29d25ad122414650890aa94c1.ctex"
+path="res://.godot/imported/walk_strip.png-d037b5dbd8e13da441b73e35151f7411.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/zhaoyun/walk_strip.png"
-dest_files=["res://.godot/imported/walk_strip.png-b5e05cc29d25ad122414650890aa94c1.ctex"]
+source_file="res://assets/actors/heroes_placeholder/zhaoyun/walk_strip.png"
+dest_files=["res://.godot/imported/walk_strip.png-d037b5dbd8e13da441b73e35151f7411.ctex"]
 
 [params]
 

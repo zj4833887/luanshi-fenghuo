@@ -27,7 +27,7 @@ func _ready() -> void:
 	NetworkManager.reconnecting.connect(_on_reconnecting)
 	NetworkManager.reconnect_succeeded.connect(_on_reconnect_succeeded)
 	NetworkManager.reconnect_failed.connect(_on_reconnect_failed)
-	AudioDirector.play_music("battle")
+	AudioDirector.play_music("menu")
 	single_player_button.grab_focus()
 
 func _on_host_pressed() -> void:

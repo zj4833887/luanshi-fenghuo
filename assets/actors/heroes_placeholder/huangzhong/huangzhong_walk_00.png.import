@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b660rjthfljvp"
-path="res://.godot/imported/huangzhong_walk_00.png-640f453ffcada4fd4662abdf8b5ed596.ctex"
+path="res://.godot/imported/huangzhong_walk_00.png-d6e779886e04f2e99a8deebd9dabdbf5.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/huangzhong/huangzhong_walk_00.png"
-dest_files=["res://.godot/imported/huangzhong_walk_00.png-640f453ffcada4fd4662abdf8b5ed596.ctex"]
+source_file="res://assets/actors/heroes_placeholder/huangzhong/huangzhong_walk_00.png"
+dest_files=["res://.godot/imported/huangzhong_walk_00.png-d6e779886e04f2e99a8deebd9dabdbf5.ctex"]
 
 [params]
 

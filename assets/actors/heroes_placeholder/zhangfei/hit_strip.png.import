@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bjo2ofx8ugtug"
-path="res://.godot/imported/hit_strip.png-5e829750e3aab3da66a6540268c1a69d.ctex"
+path="res://.godot/imported/hit_strip.png-56b50331dad439a248b02378c1bd862c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/zhangfei/hit_strip.png"
-dest_files=["res://.godot/imported/hit_strip.png-5e829750e3aab3da66a6540268c1a69d.ctex"]
+source_file="res://assets/actors/heroes_placeholder/zhangfei/hit_strip.png"
+dest_files=["res://.godot/imported/hit_strip.png-56b50331dad439a248b02378c1bd862c.ctex"]
 
 [params]
 

@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c7f20of0bw6mg"
-path="res://.godot/imported/huangzhong_idle_05.png-c9c70484dbe11e075180547d5ffe48c2.ctex"
+path="res://.godot/imported/huangzhong_idle_05.png-b97b313b0548b81b843f70560390030e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/huangzhong/huangzhong_idle_05.png"
-dest_files=["res://.godot/imported/huangzhong_idle_05.png-c9c70484dbe11e075180547d5ffe48c2.ctex"]
+source_file="res://assets/actors/heroes_placeholder/huangzhong/huangzhong_idle_05.png"
+dest_files=["res://.godot/imported/huangzhong_idle_05.png-b97b313b0548b81b843f70560390030e.ctex"]
 
 [params]
 

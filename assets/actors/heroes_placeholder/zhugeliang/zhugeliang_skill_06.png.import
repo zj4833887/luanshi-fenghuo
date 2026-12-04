@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dyavm00s7ripw"
-path="res://.godot/imported/zhugeliang_skill_06.png-c0b87ae2357270d8c9d9d38661802f6f.ctex"
+path="res://.godot/imported/zhugeliang_skill_06.png-348b1398e8e98a4a2b0145175893b095.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/zhugeliang/zhugeliang_skill_06.png"
-dest_files=["res://.godot/imported/zhugeliang_skill_06.png-c0b87ae2357270d8c9d9d38661802f6f.ctex"]
+source_file="res://assets/actors/heroes_placeholder/zhugeliang/zhugeliang_skill_06.png"
+dest_files=["res://.godot/imported/zhugeliang_skill_06.png-348b1398e8e98a4a2b0145175893b095.ctex"]
 
 [params]
 

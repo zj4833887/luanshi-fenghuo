@@ -9,15 +9,37 @@ const SFX_NAMES := [
     "slash", "slash_heavy", "hit", "hit_crit", "hurt", "death", "enemy_die",
     "coin", "pickup", "chest", "jump", "dash", "ui_click", "ui_confirm",
     "boss_roar", "gate_hit", "victory", "defeat", "arrow",
+    # --- combat detail (generated, shipped as wav) ---
+    "hit_flesh", "hit_clang", "spear_thrust", "bow_release", "arrow_impact",
+    "shield_block", "parry", "whiff", "telegraph",
+    # --- magic / status ---
+    "magic_cast", "heal", "buff_apply", "debuff", "poison_tick", "talisman",
+    "skill_cast", "ultimate_cast", "ultimate_activate", "revive_sustain",
+    # --- boss voice lines ---
+    "boss_zhangjiao", "boss_lvbu", "boss_zhouyu", "boss_simayi", "boss_zuoci",
+    "boss_menghuo", "boss_phase", "boss_death", "player_death",
+    # --- pickups & economy ---
+    "coin_1", "coin_2", "gold_pickup", "chest_open", "rare_pickup",
+    # --- ui ---
+    "ui_move", "ui_hover", "ui_open", "ui_close", "ui_back", "ui_locked",
+    "ui_denied", "node_enter",
     # --- synthesized fallbacks ---
-    "level_up", "revive", "talisman", "skill_cast", "ultimate_cast", "ui_denied",
+    "level_up", "revive",
     "combo", "guard", "land", "stagger", "low_health", "wave_clear",
 ]
 
 const GENERATED_DIR := "res://assets/audio/generated/"
 const SFX_DIR := "res://assets/audio/"
-const MUSIC_PATH := "res://assets/audio/music_battle.wav"
 const MUSIC_DIR := "res://assets/audio/generated/"
+
+## Music tracks that ship as real files. Keys are the short name passed to
+## play_music(), values are the file basename under res://assets/audio/.
+const MUSIC_TRACKS := {
+    "battle": "music_battle",
+    "menu": "music_menu",
+    "boss": "music_boss",
+    "results": "music_results",
+}
 
 ## Minimum gap between two plays of the same key, in milliseconds.
 const RETRIGGER_GUARD_MS := 24
@@ -30,8 +52,16 @@ var _music: AudioStreamPlayer
 var master_volume_db: float = 0.0
 var sfx_volume_db: float = -4.0
 var music_volume_db: float = -18.0
+## Per-category trims so the mix can be rebalanced without touching call sites.
+var category_offset_db := {
+    "combat": 0.0,
+    "ui": -6.0,
+    "pickup": -3.0,
+    "voice": -2.0,
+}
 var _ready_done: bool = false
 var _last_played: Dictionary = {}
+var _track_muted: bool = false
 
 func _ready() -> void:
     process_mode = Node.PROCESS_MODE_ALWAYS
@@ -71,13 +101,28 @@ func _load_streams() -> void:
         if synthesized != null:
             _streams[sound_name] = synthesized
             _generated[sound_name] = true
-    if ResourceLoader.exists(MUSIC_PATH):
-        var music_stream := load(MUSIC_PATH) as AudioStreamWAV
+    for track_key in MUSIC_TRACKS:
+        var basename: String = MUSIC_TRACKS[track_key]
+        var music_stream := _load_music_stream(basename)
         if music_stream != null:
-            music_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-            music_stream.loop_begin = 0
-            music_stream.loop_end = music_stream.data.size() / 2
-            _streams["music_battle"] = music_stream
+            _streams["music_" + track_key] = music_stream
+
+func _load_music_stream(basename: String) -> AudioStream:
+    var path: String = SFX_DIR + basename + ".wav"
+    if not ResourceLoader.exists(path):
+        path = MUSIC_DIR + basename + ".wav"
+        if not ResourceLoader.exists(path):
+            return null
+    var stream := load(path) as AudioStream
+    if stream == null:
+        return null
+    if stream is AudioStreamWAV:
+        var wav := stream as AudioStreamWAV
+        var bytes_per_frame: int = 4 if wav.stereo else 2
+        wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+        wav.loop_begin = 0
+        wav.loop_end = int(wav.data.size() / bytes_per_frame)
+    return stream
 
 ## Runtime synthesis for placeholder SFX. Produces a short mono 22050Hz
 ## waveform with a decaying envelope so the key is audible instead of silent.
@@ -158,15 +203,30 @@ func play(sound_name: String, volume_offset: float = 0.0, pitch: float = 1.0) ->
     var player := _pool[_index]
     _index = (_index + 1) % _pool.size()
     player.stream = _streams[sound_name]
-    player.volume_db = sfx_volume_db + volume_offset
+    player.volume_db = sfx_volume_db + volume_offset + float(category_offset_db.get(category_of(sound_name), 0.0))
     player.pitch_scale = clampf(pitch * randf_range(0.96, 1.05), 0.5, 2.0)
     player.play()
 
 func play_varied(sound_name: String, volume_offset: float = 0.0) -> void:
     play(sound_name, volume_offset, randf_range(0.94, 1.08))
 
+## Sound keys are grouped so the mix can be trimmed per family.
+func category_of(sound_name: String) -> String:
+    if sound_name.begins_with("ui_") or sound_name == "node_enter":
+        return "ui"
+    if sound_name.begins_with("coin") or sound_name in ["gold_pickup", "pickup", "chest", "chest_open", "rare_pickup", "item"]:
+        return "pickup"
+    if sound_name.begins_with("boss_") or sound_name.begins_with("player_death") or sound_name == "death":
+        return "voice"
+    return "combat"
+
+func set_category_offset(category: String, value_db: float) -> void:
+    category_offset_db[category] = value_db
+
 func play_music(track: String = "battle") -> void:
     if not _ready_done or _music == null:
+        return
+    if _track_muted:
         return
     if _music.playing and _music.get_meta("track", "") == track:
         return
@@ -180,6 +240,20 @@ func play_music(track: String = "battle") -> void:
     _music.set_meta("track", track)
     _music.volume_db = music_volume_db
     _music.play()
+
+## Mutes music without forgetting the current track, so the same bed can be
+## resumed after a pause overlay.
+func pause_music() -> void:
+    _track_muted = true
+    if _music != null:
+        _music.stop()
+
+func resume_music() -> void:
+    _track_muted = false
+    if _music == null or not _music.stream:
+        return
+    if not _music.playing:
+        _music.play()
 
 ## Looping placeholder bed so play_music() always has something to play.
 func _synthesize_music(track: String) -> AudioStreamWAV:

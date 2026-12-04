@@ -15,7 +15,10 @@ func _toggle_pause() -> void:
     get_tree().paused = _paused
     visible = _paused
     if _paused:
+        AudioDirector.pause_music()
         resume_button.grab_focus()
+    else:
+        AudioDirector.resume_music()
 
 func _ready() -> void:
     process_mode = Node.PROCESS_MODE_ALWAYS

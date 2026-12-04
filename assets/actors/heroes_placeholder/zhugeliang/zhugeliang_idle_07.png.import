@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bffdhoortk4q5"
-path="res://.godot/imported/zhugeliang_idle_07.png-70a02f58ab5bfa2a71fdcb635d3d39ae.ctex"
+path="res://.godot/imported/zhugeliang_idle_07.png-c3bb1987587310081a40f5d05bbfd1fd.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/actors/heroes/zhugeliang/zhugeliang_idle_07.png"
-dest_files=["res://.godot/imported/zhugeliang_idle_07.png-70a02f58ab5bfa2a71fdcb635d3d39ae.ctex"]
+source_file="res://assets/actors/heroes_placeholder/zhugeliang/zhugeliang_idle_07.png"
+dest_files=["res://.godot/imported/zhugeliang_idle_07.png-c3bb1987587310081a40f5d05bbfd1fd.ctex"]
 
 [params]
 
