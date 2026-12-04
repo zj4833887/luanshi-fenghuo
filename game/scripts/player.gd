@@ -21,6 +21,11 @@ const SKILL_SCRIPTS := {
 const SKILL_SLOT_COUNT := 4
 const SKILL_SLOT_ACTIONS := ["skill_1", "skill_2", "skill_3", "skill_4"]
 
+## World Y past which a fall can no longer be recovered by jumping; the ground
+## surface sits at ~670 and the visual strip ends near 900.
+const FALL_RESCUE_Y := 860.0
+const FALL_RESCUE_Y_TARGET := 560.0
+
 signal health_changed(current: int, maximum: int)
 signal shield_changed(current: int)
 signal died
@@ -88,6 +93,7 @@ const ULTIMATE_SLASH_SCENE := preload("res://game/scenes/vfx/ultimate_slash.tscn
 var _shake_strength: float = 0.0
 var _shake_decay: float = 48.0
 var _hit_stop_active: bool = false
+var _hit_stop_token: int = 0
 var _skill_timer: float = 0.0
 var _ultimate_timer: float = 0.0
 var _slot_cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0]
@@ -99,7 +105,24 @@ var network_owner_id: int = 1
 var is_local_player: bool = false
 var _position_sync_timer: float = 0.0
 var _active_attack_id: int = 0
+var _fall_rescue_cooldown: float = 0.0
 var _active_proc: float = 1.0
+
+func _rescue_from_fall() -> void:
+    var x := global_position.x
+    if camera != null:
+        var half_view := get_viewport().get_visible_rect().size.x * 0.5 / maxf(camera.zoom.x, 0.01)
+        x = clampf(
+            x,
+            camera.get_screen_center_position().x - half_view + 120.0,
+            camera.get_screen_center_position().x + half_view - 120.0
+        )
+    global_position = Vector2(x, FALL_RESCUE_Y_TARGET)
+    velocity = Vector2.ZERO
+    if _fall_rescue_cooldown <= 0.0:
+        _fall_rescue_cooldown = 1.0
+        invulnerable_time_left = maxf(invulnerable_time_left, 1.0)
+        AudioDirector.play_varied("dash")
 var _item_runtime: Node
 var talisman: Dictionary = {}
 var talisman_ready_at: float = 0.0
@@ -223,6 +246,11 @@ func _apply_character_art() -> void:
 func _physics_process(delta: float) -> void:
     if not is_local_player:
         return
+    # Fell out of the arena (past the ground strip): put the player back on
+    # the walkable surface with a short grace window instead of soft-locking.
+    if global_position.y > FALL_RESCUE_Y:
+        _rescue_from_fall()
+        return
     if is_downed:
         velocity.x = 0.0
         if not is_on_floor():
@@ -321,6 +349,8 @@ func depth_distance_to(target_position: Vector2) -> float:
     return absf((target_position.y - global_position.y) - depth_offset * 0.55)
 
 func _process(delta: float) -> void:
+    if _fall_rescue_cooldown > 0.0:
+        _fall_rescue_cooldown = maxf(_fall_rescue_cooldown - delta, 0.0)
     if invulnerable_time_left > 0.0:
         invulnerable_time_left = maxf(invulnerable_time_left - delta, 0.0)
     for index in SKILL_SLOT_COUNT:
@@ -606,10 +636,25 @@ func _start_hit_stop(duration: float = 0.06) -> void:
     if _hit_stop_active:
         return
     _hit_stop_active = true
+    _hit_stop_token += 1
+    var token := _hit_stop_token
     Engine.time_scale = 0.04
-    await get_tree().create_timer(duration, true, false, true).timeout
-    Engine.time_scale = 1.0
-    _hit_stop_active = false
+    # Real-time timer: the old scaled timer made a 0.06s hit-stop last ~1.5s
+    # of wall time, and overlapping hits could leave the whole game at 4%
+    # speed — which reads as "the character cannot move".
+    var timer := get_tree().create_timer(duration, true, false, false)
+    await timer.timeout
+    if not is_instance_valid(self):
+        return
+    if token == _hit_stop_token:
+        Engine.time_scale = 1.0
+        _hit_stop_active = false
+
+func _exit_tree() -> void:
+    # Never leave the whole engine frozen if the player dies mid hit-stop.
+    if _hit_stop_active:
+        Engine.time_scale = 1.0
+        _hit_stop_active = false
 
 func _shake_camera_strong() -> void:
     _shake_camera(18.0, 95.0)

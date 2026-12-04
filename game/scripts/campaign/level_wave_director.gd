@@ -308,4 +308,9 @@ func _pick_spawn_position() -> Vector2:
     var direction := -1.0 if randf() < 0.5 else 1.0
     var distance := randf_range(520.0, 760.0)
     var y_offset := randf_range(-120.0, 40.0)
-    return anchor + Vector2(direction * distance, y_offset)
+    var pos := anchor + Vector2(direction * distance, y_offset)
+    if controller != null and is_instance_valid(controller):
+        var rooms: Node = controller.get("room_manager")
+        if rooms != null and rooms.has_method("clamp_position"):
+            pos = rooms.clamp_position(pos)
+    return pos

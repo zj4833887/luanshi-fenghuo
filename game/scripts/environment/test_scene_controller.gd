@@ -17,6 +17,7 @@ const ItemDatabase := preload("res://game/scripts/item_database.gd")
 const LevelDatabase := preload("res://game/scripts/campaign/level_database.gd")
 const ChapterMechanics := preload("res://game/scripts/environment/chapter_mechanics.gd")
 const LevelWaveDirector := preload("res://game/scripts/campaign/level_wave_director.gd")
+const RoomManager := preload("res://game/scripts/environment/room_manager.gd")
 const LevelWaves := preload("res://game/scripts/campaign/level_waves.gd")
 
 const CHAPTER_THEMES := {
@@ -93,6 +94,7 @@ var _parallax_layers: Array = []
 var _parallax_focus_x: float = PARALLAX_ANCHOR_X
 var chapter_mechanics: Node2D
 var wave_director: Node
+var room_manager: Node
 
 func _ready() -> void:
     _initialize_seed()
@@ -348,6 +350,8 @@ func _build_parallax_layers(backdrop_layer: CanvasLayer, key: String) -> bool:
     return true
 
 func _get_parallax_focus_x() -> float:
+    if room_manager != null and is_instance_valid(room_manager):
+        return float(room_manager.call("parallax_anchor_x"))
     if player != null and is_instance_valid(player):
         return player.global_position.x
     for peer_id in _player_nodes:
@@ -398,11 +402,19 @@ func _update_parallax_backdrop(delta: float) -> void:
         layer.size = texture_size * screen_per_px
         # 0 = pinned to the anchor, 1 = locked to the camera (nearest layer).
         var depth := clampf(float(entry["shift"]) / 200.0, 0.0, 1.0)
-        var art_center_world_x := PARALLAX_ANCHOR_X \
-            + (_parallax_focus_x - PARALLAX_ANCHOR_X) * (1.0 - depth * 0.92)
+        var anchor_x := PARALLAX_ANCHOR_X
+        if room_manager != null and is_instance_valid(room_manager):
+            anchor_x = float(room_manager.call("parallax_anchor_x"))
+        var art_center_world_x := anchor_x \
+            + (_parallax_focus_x - anchor_x) * (1.0 - depth * 0.92)
         var center_screen_x := (art_center_world_x - cam_pos.x) * zoom + viewport_size.x * 0.5
+        var plate_w := texture_size.x * screen_per_px
+        # The painted plate must always cover the viewport; near the room edge
+        # the parallax offset would otherwise expose a strip of raw sky.
+        var left_x := minf(center_screen_x - plate_w * 0.5, 0.0)
+        left_x = maxf(left_x, viewport_size.x - plate_w)
         layer.position = Vector2(
-            center_screen_x - texture_size.x * screen_per_px * 0.5,
+            left_x,
             ground_screen_y - PARALLAX_ART_GROUND_Y * screen_per_px
         )
 
@@ -1172,6 +1184,22 @@ func _setup_wave_director() -> void:
     if not started:
         wave_director.queue_free()
         wave_director = null
+        return
+    _setup_room_manager()
+
+func _setup_room_manager() -> void:
+    if wave_director == null:
+        return
+    if is_boss_level:
+        return
+    var rooms: int = wave_director.call("total_waves")
+    if rooms <= 1:
+        return
+    room_manager = RoomManager.new()
+    room_manager.name = "RoomManager"
+    add_child(room_manager)
+    room_manager.setup(self, rooms)
+    room_manager.connect_director(wave_director)
 
 func _setup_chapter_mechanics() -> void:
     var mechanic_ids: Array = ChapterMechanics.CHAPTER_MECHANIC_IDS.get(chapter_id, [])

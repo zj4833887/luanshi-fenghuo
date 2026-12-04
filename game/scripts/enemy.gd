@@ -194,12 +194,16 @@ func _spawn_death_rewards(position_value: Vector2) -> void:
             coin.global_position = coin_position
 
 func apply_difficulty_tier(tier: int) -> void:
-    var health_scale := 1.0 + 0.15 * float(tier - 1)
-    var damage_scale := 1.0 + 0.10 * float(tier - 1)
+    var health_scale := 1.0 + 0.24 * float(tier - 1)
+    var damage_scale := 1.0 + 0.16 * float(tier - 1)
     maximum_health = int(maximum_health * health_scale)
     current_health = maximum_health
     attack_damage = int(attack_damage * damage_scale)
     coin_count = 1 + int(tier / 3.0)
+    # Higher tiers hit harder AND strike more often, so standing still in a
+    # crowd stops being viable.
+    attack_interval = maxf(attack_interval * (1.0 - 0.045 * float(tier - 1)), 0.55)
+    move_speed *= 1.0 + 0.05 * float(tier - 1)
 
 func apply_cycle_scale(cycle: int) -> void:
     if cycle <= 0:
