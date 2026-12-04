@@ -43,9 +43,10 @@ const CAMERA_ZOOM_MULTIPLIER := 1.12
 ## piece. 200 puts the character at roughly a quarter of the screen height,
 ## matching the reference co-op brawlers, while staying clear of the HUD.
 const HERO_DISPLAY_HEIGHT := 200.0
-## Nudges the frame down a touch so there is room for the foreground occluders
-## without pushing the walk line under the HUD.
-const CAMERA_VERTICAL_BIAS := -24.0
+## Keeps the walk line around 65% of the frame height: high enough that the
+## front depth lane still clears the HUD card, low enough to leave sky for the
+## painted backdrop.
+const CAMERA_VERTICAL_BIAS := 0.0
 const JUMP_BUFFER_TIME := 0.12
 const COYOTE_TIME := 0.10
 const ATTACK_BUFFER_TIME := 0.18
@@ -86,7 +87,10 @@ signal revived(health_restored: int)
 @export var revive_health_ratio: float = 0.3
 @export var revive_invulnerability: float = 1.5
 @export var depth_speed: float = 320.0
-@export var depth_limit: float = 190.0
+## Depth band half-height. 150 keeps the whole strip on screen above the HUD
+## card once the camera bias and zoom are applied; the old 190 let the front
+## lane walk down behind the HUD.
+@export var depth_limit: float = 150.0
 @export var depth_dodge_threshold: float = 40.0
 
 var current_health: int
