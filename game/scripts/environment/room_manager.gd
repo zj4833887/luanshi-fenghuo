@@ -1,4 +1,4 @@
-﻿extends Node
+extends Node
 
 ## Room-by-room exploration. Rooms are nodes of a branching graph (see
 ## campaign/room_graph.gd) laid out on a 2D grid, so a run snakes through the
@@ -132,7 +132,7 @@ func _mark_cleared() -> void:
     if is_last_room():
         # Finale room: hand control back to the director so the normal level
         # completion path (reward, result screen, progression) runs.
-        var director := controller.get("wave_director")
+        var director: Node = controller.get("wave_director")
         if director != null and is_instance_valid(director) and director.has_method("finish_level"):
             director.call("finish_level")
         return
