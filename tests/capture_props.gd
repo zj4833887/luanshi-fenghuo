@@ -11,11 +11,11 @@ func _ready() -> void:
     get_tree().root.add_child(scene)
     get_tree().current_scene = scene
     await get_tree().create_timer(0.5).timeout
-    var types := ["chest", "shrine", "war_drum", "gambling", "furnace", "blood_altar"]
+    var types := ["chest", "shrine", "war_drum", "gambling", "furnace", "blood_altar", "shop"]
     for index in range(types.size()):
         var prop: Node = PropDirector.instantiate_prop(types[index])
         scene.add_child(prop)
-        prop.global_position = Vector2(560.0 + index * 150.0, 628.0)
+        prop.global_position = Vector2(360.0 + index * 165.0, 628.0)
     await get_tree().create_timer(0.4).timeout
     await RenderingServer.frame_post_draw
     var image := get_viewport().get_texture().get_image()

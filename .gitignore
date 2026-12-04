@@ -39,3 +39,7 @@ art_incoming/_v3_pack/
 # v7 source-delivery PDF is 22 MB of verification thumbnails; keep it locally
 # for provenance but out of git (the real assets live under assets/).
 art_incoming/_v7_pdf/
+# 分层背景的原始投放（41MB）与 assets/backgrounds/layers/ 完全重复；
+# 真正入库的是切好的图层，这里只保留目录结构说明。
+art_incoming/bg/
+art_incoming/bg_v6_preview/

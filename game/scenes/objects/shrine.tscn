@@ -1,7 +1,8 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://game/scripts/objects/shrine.gd" id="1_shrine"]
 [ext_resource type="Texture2D" path="res://assets/ui/props/shrine.png" id="2_tex"]
+[ext_resource type="Script" path="res://game/scripts/objects/prop_label.gd" id="3_plabel"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_shrine"]
 size = Vector2(72, 64)
@@ -30,3 +31,4 @@ theme_override_constants/outline_size = 4
 theme_override_font_sizes/font_size = 14
 text = "神龛"
 horizontal_alignment = 1
+script = ExtResource("3_plabel")

@@ -12,6 +12,7 @@ extends RefCounted
 
 const KIND_NAMES := {
     "tent": "Tent",
+    "stall": "Stall",
     "fence": "Fence",
     "banner": "Banner",
     "brazier": "Brazier",
@@ -65,6 +66,8 @@ static func build(kind: String, position: Vector2, seed_value: int = 0) -> Node2
     match normalized:
         "tent":
             _build_tent(root, rng)
+        "stall":
+            _build_stall(root, rng)
         "fence":
             _build_fence(root, rng)
         "banner":
@@ -92,6 +95,8 @@ static func z_index_for(kind: String) -> int:
         "fence":
             return Z_FENCE
         "tent":
+            return Z_TENT
+        "stall":
             return Z_TENT
         "banner":
             return Z_BANNER
@@ -160,6 +165,130 @@ static func _build_tent(root: Node2D, rng: RandomNumberGenerator) -> void:
         Vector2(0.0, -116.0),
     ]), GOLD, 4)
     _attach_occluder(root, _rect_points(Vector2(170.0, 82.0), Vector2(0.0, -41.0)), "tent")
+
+## 军需铺摊位：战斗层专用的暖色版本。
+## `_build_tent` 的颜色是按「远景雾化」调的，直接放到玩家面前会塌成一块黑。
+## 这里用同样的几何，但换成受光的赭黄布面 + 木架，远看就是一个亮着的商摊。
+static func _build_stall(root: Node2D, _rng: RandomNumberGenerator) -> void:
+    const CANVAS_LIT := Color(0.72, 0.56, 0.33, 1.0)
+    const CANVAS_SHADE := Color(0.40, 0.30, 0.17, 1.0)
+    const CANVAS_EDGE := Color(0.93, 0.79, 0.52, 0.55)
+    const WOOD_POST := Color(0.24, 0.17, 0.10, 1.0)
+
+    _add_shadow(root, Vector2(126.0, 18.0), Vector2(0.0, -2.0))
+    # 后柱 + 横梁：先立骨架，布面才有支撑感。
+    for side in [-1.0, 1.0]:
+        _add_line(root, "Post", PackedVector2Array([
+            Vector2(side * 88.0, 0.0),
+            Vector2(side * 88.0, -104.0),
+        ]), WOOD_POST, 7.0, 1)
+        _add_line(root, "PostLit", PackedVector2Array([
+            Vector2(side * 88.0 - 2.0, -4.0),
+            Vector2(side * 88.0 - 2.0, -100.0),
+        ]), Color(0.46, 0.34, 0.20, 0.8), 2.0, 2)
+    _add_line(root, "Beam", PackedVector2Array([
+        Vector2(-96.0, -104.0),
+        Vector2(96.0, -104.0),
+    ]), WOOD_POST, 6.0, 2)
+    # 顶棚：前低后高的斜布，迎光面亮、背光面压深。
+    _add_shaded_polygon(root, "Canopy", PackedVector2Array([
+        Vector2(-104.0, -104.0),
+        Vector2(-74.0, -148.0),
+        Vector2(74.0, -148.0),
+        Vector2(104.0, -104.0),
+    ]), CANVAS_LIT, Color.WHITE, Color(0.62, 0.58, 0.55, 1.0), 3)
+    _add_shaded_polygon(root, "CanopyShade", PackedVector2Array([
+        Vector2(0.0, -148.0),
+        Vector2(74.0, -148.0),
+        Vector2(104.0, -104.0),
+        Vector2(0.0, -104.0),
+    ]), CANVAS_SHADE, Color.WHITE, Color(0.58, 0.54, 0.50, 1.0), 4)
+    # 布面褶皱：两三条竖向暗线，避免顶棚变成一块纯色梯形。
+    for offset in [-52.0, -6.0, 44.0]:
+        _add_line(root, "CanopyFold", PackedVector2Array([
+            Vector2(offset * 0.72, -146.0),
+            Vector2(offset, -106.0),
+        ]), Color(0.30, 0.21, 0.11, 0.42), 2.0, 5)
+    # 前沿垂边 + 金线，商摊的「招牌感」全靠这一条。
+    _add_polygon(root, "Valance", PackedVector2Array([
+        Vector2(-104.0, -104.0),
+        Vector2(104.0, -104.0),
+        Vector2(104.0, -88.0),
+        Vector2(88.0, -94.0),
+        Vector2(64.0, -88.0),
+        Vector2(40.0, -94.0),
+        Vector2(16.0, -88.0),
+        Vector2(-8.0, -94.0),
+        Vector2(-32.0, -88.0),
+        Vector2(-56.0, -94.0),
+        Vector2(-80.0, -88.0),
+        Vector2(-104.0, -94.0),
+    ]), Color(0.34, 0.11, 0.09, 1.0), 5)
+    _add_line(root, "ValanceTrim", PackedVector2Array([
+        Vector2(-102.0, -102.0),
+        Vector2(102.0, -102.0),
+    ]), GOLD, 2.4, 6)
+    # 柜台：玩家视觉上「站在这儿交易」的落点。
+    _add_shaded_polygon(root, "Counter", PackedVector2Array([
+        Vector2(-92.0, 0.0),
+        Vector2(-92.0, -50.0),
+        Vector2(92.0, -50.0),
+        Vector2(92.0, 0.0),
+    ]), Color(0.30, 0.21, 0.13, 1.0), Color.WHITE, Color(0.55, 0.50, 0.46, 1.0), 4)
+    _add_polygon(root, "CounterTop", PackedVector2Array([
+        Vector2(-100.0, -50.0),
+        Vector2(100.0, -50.0),
+        Vector2(100.0, -60.0),
+        Vector2(-100.0, -60.0),
+    ]), Color(0.44, 0.31, 0.18, 1.0), 5)
+    _add_line(root, "CounterEdge", PackedVector2Array([
+        Vector2(-100.0, -60.0),
+        Vector2(100.0, -60.0),
+    ]), Color(0.86, 0.68, 0.38, 0.6), 1.8, 6)
+    # 柜台上的货：两只陶罐 + 一摞铜钱，给摊子一点「有东西可买」的信息。
+    _add_polygon(root, "JarA", PackedVector2Array([
+        Vector2(-58.0, -60.0),
+        Vector2(-64.0, -76.0),
+        Vector2(-56.0, -84.0),
+        Vector2(-44.0, -84.0),
+        Vector2(-36.0, -76.0),
+        Vector2(-42.0, -60.0),
+    ]), Color(0.36, 0.26, 0.19, 1.0), 6)
+    _add_line(root, "JarALip", PackedVector2Array([
+        Vector2(-60.0, -80.0),
+        Vector2(-40.0, -80.0),
+    ]), Color(0.55, 0.42, 0.28, 0.9), 1.6, 7)
+    _add_polygon(root, "JarB", PackedVector2Array([
+        Vector2(18.0, -60.0),
+        Vector2(13.0, -72.0),
+        Vector2(21.0, -79.0),
+        Vector2(31.0, -79.0),
+        Vector2(38.0, -72.0),
+        Vector2(34.0, -60.0),
+    ]), Color(0.31, 0.22, 0.16, 1.0), 6)
+    for index in 3:
+        _add_line(root, "Coins", PackedVector2Array([
+            Vector2(-8.0, -62.0 - float(index) * 3.0),
+            Vector2(6.0, -62.0 - float(index) * 3.0),
+        ]), Color(0.80, 0.62, 0.28, 0.95), 2.6, 6 + index)
+    # 檐下灯笼：暖光点，告诉玩家「这里能交互」。
+    _add_line(root, "LanternCord", PackedVector2Array([
+        Vector2(-74.0, -104.0),
+        Vector2(-74.0, -84.0),
+    ]), Color(0.10, 0.08, 0.06, 0.85), 1.4, 6)
+    _add_polygon(root, "Lantern", PackedVector2Array([
+        Vector2(-84.0, -84.0),
+        Vector2(-64.0, -84.0),
+        Vector2(-66.0, -62.0),
+        Vector2(-82.0, -62.0),
+    ]), Color(0.98, 0.60, 0.24, 0.95), 7)
+    _add_polygon(root, "LanternCore", PackedVector2Array([
+        Vector2(-79.0, -81.0),
+        Vector2(-69.0, -81.0),
+        Vector2(-70.0, -66.0),
+        Vector2(-78.0, -66.0),
+    ]), Color(1.0, 0.90, 0.62, 1.0), 8)
+    _attach_occluder(root, _rect_points(Vector2(208.0, 150.0), Vector2(0.0, -75.0)), "stall")
 
 static func _build_fence(root: Node2D, rng: RandomNumberGenerator) -> void:
     _add_shadow(root, Vector2(96.0, 10.0), Vector2(0.0, -1.0))

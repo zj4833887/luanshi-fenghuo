@@ -93,6 +93,11 @@ func _test_shop_prop() -> void:
         await get_tree().process_frame
         _check("shop_has_collision", shop.get_node_or_null("CollisionShape2D") != null)
         _check("shop_has_label", shop.get_node_or_null("Label") != null)
+        # 军需铺以前挂的是 assets/ui/icon/icon_tent.png（米色三角占位图），
+        # 进关卡像个白三角。现在必须是程序化摊位，占位贴图保持隐藏。
+        _check("shop_has_stall_art", shop.get_node_or_null("Stall") != null)
+        var placeholder := shop.get_node_or_null("Visual") as Sprite2D
+        _check("shop_placeholder_hidden", placeholder != null and not placeholder.visible)
         shop.queue_free()
     var panel := SHOP_SCENE.instantiate()
     add_child(panel)

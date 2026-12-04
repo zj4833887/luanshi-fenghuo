@@ -4,6 +4,7 @@ extends Node
 const ACTIONS_WITH_KEYS := [
     "move_left", "move_right", "move_up", "move_down",
     "jump", "attack", "dash", "skill", "ultimate", "talisman", "revive",
+    "interact",
     "skill_1", "skill_2", "skill_3", "skill_4",
 ]
 
@@ -11,6 +12,7 @@ const ACTIONS_WITH_KEYS := [
 const GAMEPLAY_ACTIONS := [
     "move_left", "move_right", "jump", "attack", "dash", "skill", "ultimate",
     "talisman", "revive", "move_up", "move_down",
+    "interact",
     "skill_1", "skill_2", "skill_3", "skill_4",
 ]
 
@@ -24,7 +26,10 @@ const PAD_BUTTONS := {
     "jump": [JOY_BUTTON_A],
     # Hold-to-revive on a face button that nothing else uses.
     "revive": [JOY_BUTTON_BACK],
-    "talisman": [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_DPAD_UP],
+    # 面键已经排满（A 攻击/跳、B 冲刺、X 技能、Y 大招），交互放在十字键上，
+    # 符箓只保留 LB，避免「按上开商店」和「按上扔符」互相抢。
+    "talisman": [JOY_BUTTON_LEFT_SHOULDER],
+    "interact": [JOY_BUTTON_DPAD_UP],
     # D-pad drives the 8-way move axes; right stick mirrors it.
     "move_left": [JOY_BUTTON_DPAD_LEFT],
     "move_right": [JOY_BUTTON_DPAD_RIGHT],
@@ -68,6 +73,7 @@ const PAD_FALLBACK_KEYS := {
     "ultimate": KEY_U,
     "talisman": KEY_T,
     "revive": KEY_E,
+    "interact": KEY_F,
     "move_up": KEY_W,
     "move_down": KEY_S,
     "skill_1": KEY_1,
