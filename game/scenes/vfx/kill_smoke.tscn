@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/scripts/vfx/kill_smoke.gd" id="1_smoke"]
+
+[node name="KillSmoke" type="Node2D"]
+script = ExtResource("1_smoke")
+
+[node name="Ink" type="AnimatedSprite2D" parent="."]

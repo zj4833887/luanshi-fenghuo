@@ -21,3 +21,12 @@ docs/parallel/
 *.zip
 ref-zcool/
 UI设计图/
+
+# Art intake: keep the drop folder, ignore extracted output and reports
+art_incoming/*_extracted/
+art_incoming/ingest_report.json
+art_incoming/bg_ingest_report.json
+art_incoming/_bg_backup/
+# Raw artist drops are duplicated by the sliced assets under assets/; keep the
+# folder + README in git so the pipeline is documented, not the 54MB source zip.
+art_incoming/_v3_pack/

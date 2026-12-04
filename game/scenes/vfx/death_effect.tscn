@@ -4,5 +4,6 @@
 
 [node name="DeathEffect" type="Node2D"]
 script = ExtResource("1_death")
+lifetime = 0.52
 
 [node name="Ink" type="AnimatedSprite2D" parent="."]

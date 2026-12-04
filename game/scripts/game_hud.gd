@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 const CharacterDatabase := preload("res://game/scripts/characters/character_database.gd")
+const UISkin := preload("res://game/scripts/ui/ui_skin.gd")
 
 const INK := Color(0.035, 0.043, 0.050)
 const PAPER := Color(0.93, 0.90, 0.82)
@@ -42,6 +43,8 @@ var talisman_bar: ProgressBar
 var skill_state: Label
 var talisman_state: Label
 var rage_state: Label
+var skill_slot_states: Array[Label] = []
+var skill_slot_bars: Array[ProgressBar] = []
 var objective_label: Label
 var element_label: Label
 var network_label: Label
@@ -53,6 +56,13 @@ var level_label: Label
 var player_portrait: TextureRect
 var player_name_label: Label
 var player_role_label: Label
+var downed_panel: Panel
+var downed_title: Label
+var downed_timer: Label
+var downed_hint: Label
+var downed_bar: ProgressBar
+var teammate_down_panel: Panel
+var teammate_down_label: Label
 
 var objective_manager: Node = null
 var point_general_platform: Node = null
@@ -141,20 +151,46 @@ func _build_ui() -> void:
     element_label = _label(card, "五行：未激活", 13, MUTED, Vector2(132, 92), Vector2(278, 20))
     _label(card, "WASD 移动 · 空格 跳跃 · J 普攻 · K 冲刺", 12, Color(0.62, 0.60, 0.55), Vector2(132, 126), Vector2(282, 36))
 
+    # Downed / revive overlay ----------------------------------------------
+    downed_panel = _panel(root, Vector2(620, 180), Color(0.62, 0.18, 0.14, 0.96))
+    _anchor(downed_panel, 0.5, 0.5, 0.5, 0.5, -310, -90, 310, 90)
+    downed_panel.visible = false
+    downed_title = _label(downed_panel, "倒地！等待队友救援", 32, Color(1.0, 0.82, 0.64),
+        Vector2(20, 14), Vector2(580, 48), HORIZONTAL_ALIGNMENT_CENTER)
+    downed_timer = _label(downed_panel, "", 22, PAPER,
+        Vector2(20, 60), Vector2(580, 30), HORIZONTAL_ALIGNMENT_CENTER)
+    downed_bar = _bar(downed_panel, Vector2(80, 102), Vector2(460, 24), BLOOD, BLOOD_LIGHT)
+    downed_hint = _label(downed_panel, "队友靠近后按住 E 救援", 15, MUTED,
+        Vector2(20, 134), Vector2(580, 30), HORIZONTAL_ALIGNMENT_CENTER)
+
+    teammate_down_panel = _panel(root, Vector2(360, 132), Color(0.62, 0.18, 0.14, 0.92))
+    _anchor(teammate_down_panel, 1.0, 0.0, 1.0, 0.0, -396, 148, -36, 280)
+    teammate_down_panel.visible = false
+    teammate_down_label = _label(teammate_down_panel, "", 15, Color(1.0, 0.86, 0.72),
+        Vector2(14, 8), Vector2(332, 116))
+
     # Skill dock ------------------------------------------------------------
     var dock := Control.new()
     dock.name = "SkillDock"
     dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
     root.add_child(dock)
     _anchor(dock, 0.5, 1.0, 0.5, 1.0, -268, -146, 268, -34)
-    _skill_slot(dock, Vector2(0, 0), "J", "斩", false)
-    _skill_slot(dock, Vector2(106, 0), "K", "突", false)
-    skill_state = _skill_slot(dock, Vector2(212, 0), "L", "技", false)
-    rage_state = _skill_slot(dock, Vector2(318, 0), "U", "绝", true)
-    talisman_state = _skill_slot(dock, Vector2(432, 0), "T", "囊", false)
-    talisman_bar = _bar(dock, Vector2(435, 101), Vector2(88, 4), JADE, Color(0.55, 0.92, 0.86))
-    skill_bar = _bar(dock, Vector2(215, 101), Vector2(88, 4), GOLD_DARK, GOLD)
-    rage_bar = _bar(dock, Vector2(321, 101), Vector2(100, 4), Color(0.40, 0.10, 0.08), BLOOD_LIGHT)
+    skill_slot_states.clear()
+    skill_slot_bars.clear()
+    for slot in 4:
+        var state_label := _skill_slot(
+            dock, Vector2(slot * 106, 0), str(slot + 1), "技%d" % (slot + 1), false
+        )
+        skill_slot_states.append(state_label)
+        skill_slot_bars.append(
+            _bar(dock, Vector2(slot * 106 + 3, 101), Vector2(88, 4), GOLD_DARK, GOLD)
+        )
+    skill_state = skill_slot_states[0]
+    skill_bar = skill_slot_bars[0]
+    rage_state = _skill_slot(dock, Vector2(424, 0), "U", "绝", true)
+    talisman_state = _skill_slot(dock, Vector2(538, 0), "T", "囊", false)
+    talisman_bar = _bar(dock, Vector2(541, 101), Vector2(88, 4), JADE, Color(0.55, 0.92, 0.86))
+    rage_bar = _bar(dock, Vector2(427, 101), Vector2(100, 4), Color(0.40, 0.10, 0.08), BLOOD_LIGHT)
     skill_bar.max_value = 100.0
     skill_bar.value = 100.0
     rage_bar.max_value = 100.0
@@ -162,7 +198,7 @@ func _build_ui() -> void:
     rage_state.text = "0%"
     talisman_state.text = "0%"
     talisman_bar.visible = false
-    skill_bar.visible = false
+    skill_bar.visible = true
     rage_bar.visible = false
 
 
@@ -170,6 +206,16 @@ func _panel(parent: Control, panel_size: Vector2, accent: Color) -> Panel:
     var panel := Panel.new()
     panel.size = panel_size
     panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    var textured: StyleBoxTexture = UISkin.frame_style("panel", "panel_1")
+    if textured != null:
+        textured.texture_margin_left = 28
+        textured.texture_margin_right = 28
+        textured.texture_margin_top = 28
+        textured.texture_margin_bottom = 28
+        textured.modulate_color = Color(accent.r * 0.55 + 0.45, accent.g * 0.55 + 0.45, accent.b * 0.55 + 0.45, 1.0)
+        panel.add_theme_stylebox_override("panel", textured)
+        parent.add_child(panel)
+        return panel
     var style := StyleBoxFlat.new()
     style.bg_color = Color(0.022, 0.030, 0.036, 0.86)
     style.border_color = accent
@@ -205,18 +251,9 @@ func _bar(parent: Control, pos: Vector2, bar_size: Vector2, fill: Color, edge: C
     bar.size = bar_size
     bar.show_percentage = false
     bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    var back := StyleBoxFlat.new()
-    back.bg_color = Color(0.015, 0.020, 0.024, 0.92)
-    back.border_color = Color(0.16, 0.15, 0.13, 1.0)
-    back.set_border_width_all(1)
-    back.set_corner_radius_all(2)
-    var front := StyleBoxFlat.new()
-    front.bg_color = fill
-    front.border_color = edge
-    front.set_border_width_all(1)
-    front.set_corner_radius_all(2)
-    bar.add_theme_stylebox_override("background", back)
-    bar.add_theme_stylebox_override("fill", front)
+    var styles := UISkin.bar_styles(1, fill, edge)
+    bar.add_theme_stylebox_override("background", styles["background"])
+    bar.add_theme_stylebox_override("fill", styles["fill"])
     bar.add_theme_font_size_override("font_size", 12)
     bar.add_theme_color_override("font_color", PAPER)
     parent.add_child(bar)
@@ -229,7 +266,10 @@ func _skill_slot(parent: Control, pos: Vector2, key: String, title: String, ulti
     var slot := _panel(parent, slot_size, accent)
     slot.position = pos
     _label(slot, key, 12, GOLD if not ultimate else Color(1.0, 0.55, 0.40), Vector2(6, 2), Vector2(30, 20))
-    _label(slot, title, 27, PAPER if not ultimate else Color(1.0, 0.76, 0.60), Vector2(0, 26), Vector2(slot_size.x, 44), HORIZONTAL_ALIGNMENT_CENTER)
+    var title_label := _label(slot, title, 20 if not ultimate else 27,
+        PAPER if not ultimate else Color(1.0, 0.76, 0.60),
+        Vector2(0, 26), Vector2(slot_size.x, 44), HORIZONTAL_ALIGNMENT_CENTER)
+    title_label.name = "SkillTitle"
     return _label(slot, "就绪", 11, MUTED, Vector2(0, 82), Vector2(slot_size.x - 8, 16), HORIZONTAL_ALIGNMENT_CENTER)
 
 
@@ -277,6 +317,10 @@ func _connect_single_player(player_node: Node) -> void:
     player_node.gold_changed.connect(_on_player_gold_changed.bind(player_node))
     player_node.item_acquired.connect(_on_player_item_acquired.bind(player_node))
     player_node.rage_changed.connect(_on_player_rage_changed.bind(player_node))
+    if player_node.has_signal("downed_state_changed"):
+        player_node.downed_state_changed.connect(
+            _on_player_downed_state_changed.bind(player_node)
+        )
     if player_node.has_signal("owner_ready"):
         player_node.owner_ready.connect(_on_player_owner_ready.bind(player_node))
     if player_node.get("is_local_player") == true and player == null:
@@ -291,7 +335,11 @@ func _refresh_player_identity(player_node: Node) -> void:
     var character_id := str(player_node.get("character_id"))
     var character := CharacterDatabase.get_character(character_id)
     player_name_label.text = str(character.get("name", "武将"))
-    player_role_label.text = str(character.get("role", ""))
+    var passive: Dictionary = character.get("passive", {})
+    var role_text := str(character.get("role", ""))
+    if not passive.is_empty():
+        role_text = "%s · %s" % [str(passive.get("name", "")), role_text]
+    player_role_label.text = role_text
     var portrait_name := str(PLAYER_PORTRAITS.get(character_id, "guanyu"))
     var portrait_path := "res://assets/portraits/%s.png" % portrait_name
     if ResourceLoader.exists(portrait_path):
@@ -336,7 +384,24 @@ func _process(_delta: float) -> void:
         kill_count += _last_enemy_count - enemy_count
         kill_label.text = "击杀: %d" % kill_count
     _last_enemy_count = enemy_count
-    if player != null and is_instance_valid(player) and player.has_method("get_skill_progress"):
+    if player != null and is_instance_valid(player) and player.has_method("get_skill_loadout"):
+        var loadout: Array = player.get_skill_loadout()
+        for index in skill_slot_states.size():
+            if index >= loadout.size():
+                continue
+            var entry: Dictionary = loadout[index]
+            var progress := float(entry.get("progress", 1.0))
+            if index < skill_slot_bars.size():
+                skill_slot_bars[index].value = progress * 100.0
+            var state_label: Label = skill_slot_states[index]
+            if state_label != null:
+                state_label.text = "就绪" if progress >= 0.999 else "%d%%" % int(progress * 100.0)
+            if state_label != null and state_label.get_parent() is Control:
+                var parent_slot := state_label.get_parent() as Control
+                var title_label := parent_slot.get_node_or_null("SkillTitle") as Label
+                if title_label != null:
+                    title_label.text = str(entry.get("name", ""))
+    elif player != null and is_instance_valid(player) and player.has_method("get_skill_progress"):
         var skill_progress: float = player.get_skill_progress()
         skill_bar.value = skill_progress * 100.0
         if skill_state != null:
@@ -368,6 +433,35 @@ func _process(_delta: float) -> void:
             objective_label.text = "点将台充能 %.0f%%（站入圈内坚守）" % (
                 point_general_platform.progress / 18.0 * 100.0
             )
+    _refresh_downed_overlay()
+
+func _refresh_downed_overlay() -> void:
+    if player != null and is_instance_valid(player) and bool(player.get("is_downed")):
+        var remaining := float(player.get("downed_time_left"))
+        var progress := float(player.get("revive_progress"))
+        downed_panel.visible = true
+        downed_timer.text = "等待队友救援 %.0fs" % ceilf(remaining)
+        downed_bar.value = progress * 100.0
+        downed_hint.text = "救援中 %d%%" % int(progress * 100.0) if progress > 0.0 \
+            else "队友靠近后按住 E 救援"
+    else:
+        downed_panel.visible = false
+    var lines: Array[String] = []
+    for candidate in get_tree().get_nodes_in_group("players"):
+        if candidate == player or not bool(candidate.get("is_downed")):
+            continue
+        lines.append("%s 倒地 · 剩余 %.0fs · 救援 %d%%" % [
+            str(candidate.get("character_name")),
+            ceilf(float(candidate.get("downed_time_left"))),
+            int(float(candidate.get("revive_progress")) * 100.0),
+        ])
+    teammate_down_panel.visible = not lines.is_empty()
+    teammate_down_label.text = "\n".join(lines)
+
+func _on_player_downed_state_changed(
+    _is_downed: bool, _remaining: float, _progress: float, _player_node: Node
+) -> void:
+    _refresh_downed_overlay()
 
 
 func setup_objective(manager: Node) -> void:

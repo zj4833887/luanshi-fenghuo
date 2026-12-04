@@ -1,0 +1,589 @@
+{
+  "sheets": [
+    "1796341185623",
+    "1796341188923",
+    "1796341192027",
+    "1796341196501",
+    "1796341200558",
+    "1796341204101",
+    "1796341207218"
+  ],
+  "pieces": [
+    {
+      "name": "panel_1",
+      "source": "TapNow_1796341185623_P1-2_交付_UI_面板_6_态_1.png",
+      "x": 8,
+      "y": 8,
+      "w": 256,
+      "h": 256,
+      "file": "assets/ui/panel/panel_1.png"
+    },
+    {
+      "name": "panel_2",
+      "source": "TapNow_1796341185623_P1-2_交付_UI_面板_6_态_1.png",
+      "x": 272,
+      "y": 8,
+      "w": 256,
+      "h": 256,
+      "file": "assets/ui/panel/panel_2.png"
+    },
+    {
+      "name": "panel_3",
+      "source": "TapNow_1796341185623_P1-2_交付_UI_面板_6_态_1.png",
+      "x": 536,
+      "y": 8,
+      "w": 256,
+      "h": 256,
+      "file": "assets/ui/panel/panel_3.png"
+    },
+    {
+      "name": "panel_4",
+      "source": "TapNow_1796341185623_P1-2_交付_UI_面板_6_态_1.png",
+      "x": 8,
+      "y": 272,
+      "w": 256,
+      "h": 256,
+      "file": "assets/ui/panel/panel_4.png"
+    },
+    {
+      "name": "panel_5",
+      "source": "TapNow_1796341185623_P1-2_交付_UI_面板_6_态_1.png",
+      "x": 272,
+      "y": 272,
+      "w": 256,
+      "h": 256,
+      "file": "assets/ui/panel/panel_5.png"
+    },
+    {
+      "name": "panel_6",
+      "source": "TapNow_1796341185623_P1-2_交付_UI_面板_6_态_1.png",
+      "x": 536,
+      "y": 272,
+      "w": 256,
+      "h": 256,
+      "file": "assets/ui/panel/panel_6.png"
+    },
+    {
+      "name": "button_1",
+      "source": "TapNow_1796341188923_P1-2_交付_UI_按钮_8_态_1.png",
+      "x": 8,
+      "y": 8,
+      "w": 512,
+      "h": 192,
+      "file": "assets/ui/button/button_1.png"
+    },
+    {
+      "name": "button_2",
+      "source": "TapNow_1796341188923_P1-2_交付_UI_按钮_8_态_1.png",
+      "x": 528,
+      "y": 8,
+      "w": 512,
+      "h": 192,
+      "file": "assets/ui/button/button_2.png"
+    },
+    {
+      "name": "button_3",
+      "source": "TapNow_1796341188923_P1-2_交付_UI_按钮_8_态_1.png",
+      "x": 1048,
+      "y": 8,
+      "w": 512,
+      "h": 192,
+      "file": "assets/ui/button/button_3.png"
+    },
+    {
+      "name": "button_4",
+      "source": "TapNow_1796341188923_P1-2_交付_UI_按钮_8_态_1.png",
+      "x": 1568,
+      "y": 8,
+      "w": 512,
+      "h": 192,
+      "file": "assets/ui/button/button_4.png"
+    },
+    {
+      "name": "button_5",
+      "source": "TapNow_1796341188923_P1-2_交付_UI_按钮_8_态_1.png",
+      "x": 8,
+      "y": 216,
+      "w": 512,
+      "h": 192,
+      "file": "assets/ui/button/button_5.png"
+    },
+    {
+      "name": "button_6",
+      "source": "TapNow_1796341188923_P1-2_交付_UI_按钮_8_态_1.png",
+      "x": 528,
+      "y": 216,
+      "w": 512,
+      "h": 192,
+      "file": "assets/ui/button/button_6.png"
+    },
+    {
+      "name": "button_7",
+      "source": "TapNow_1796341188923_P1-2_交付_UI_按钮_8_态_1.png",
+      "x": 1048,
+      "y": 216,
+      "w": 512,
+      "h": 192,
+      "file": "assets/ui/button/button_7.png"
+    },
+    {
+      "name": "button_8",
+      "source": "TapNow_1796341188923_P1-2_交付_UI_按钮_8_态_1.png",
+      "x": 1568,
+      "y": 216,
+      "w": 512,
+      "h": 192,
+      "file": "assets/ui/button/button_8.png"
+    },
+    {
+      "name": "bar_1",
+      "source": "TapNow_1796341192027_P1-2_交付_UI_血条_12_件_1.png",
+      "x": 8,
+      "y": 8,
+      "w": 256,
+      "h": 64,
+      "file": "assets/ui/bar/bar_1.png"
+    },
+    {
+      "name": "bar_2",
+      "source": "TapNow_1796341192027_P1-2_交付_UI_血条_12_件_1.png",
+      "x": 272,
+      "y": 8,
+      "w": 256,
+      "h": 64,
+      "file": "assets/ui/bar/bar_2.png"
+    },
+    {
+      "name": "bar_3",
+      "source": "TapNow_1796341192027_P1-2_交付_UI_血条_12_件_1.png",
+      "x": 536,
+      "y": 8,
+      "w": 256,
+      "h": 64,
+      "file": "assets/ui/bar/bar_3.png"
+    },
+    {
+      "name": "bar_4",
+      "source": "TapNow_1796341192027_P1-2_交付_UI_血条_12_件_1.png",
+      "x": 800,
+      "y": 8,
+      "w": 256,
+      "h": 64,
+      "file": "assets/ui/bar/bar_4.png"
+    },
+    {
+      "name": "bar_5",
+      "source": "TapNow_1796341192027_P1-2_交付_UI_血条_12_件_1.png",
+      "x": 8,
+      "y": 80,
+      "w": 256,
+      "h": 64,
+      "file": "assets/ui/bar/bar_5.png"
+    },
+    {
+      "name": "bar_6",
+      "source": "TapNow_1796341192027_P1-2_交付_UI_血条_12_件_1.png",
+      "x": 272,
+      "y": 80,
+      "w": 256,
+      "h": 64,
+      "file": "assets/ui/bar/bar_6.png"
+    },
+    {
+      "name": "bar_7",
+      "source": "TapNow_1796341192027_P1-2_交付_UI_血条_12_件_1.png",
+      "x": 536,
+      "y": 80,
+      "w": 256,
+      "h": 64,
+      "file": "assets/ui/bar/bar_7.png"
+    },
+    {
+      "name": "bar_8",
+      "source": "TapNow_1796341192027_P1-2_交付_UI_血条_12_件_1.png",
+      "x": 800,
+      "y": 80,
+      "w": 256,
+      "h": 64,
+      "file": "assets/ui/bar/bar_8.png"
+    },
+    {
+      "name": "bar_9",
+      "source": "TapNow_1796341192027_P1-2_交付_UI_血条_12_件_1.png",
+      "x": 8,
+      "y": 152,
+      "w": 256,
+      "h": 64,
+      "file": "assets/ui/bar/bar_9.png"
+    },
+    {
+      "name": "bar_10",
+      "source": "TapNow_1796341192027_P1-2_交付_UI_血条_12_件_1.png",
+      "x": 272,
+      "y": 152,
+      "w": 256,
+      "h": 64,
+      "file": "assets/ui/bar/bar_10.png"
+    },
+    {
+      "name": "bar_11",
+      "source": "TapNow_1796341192027_P1-2_交付_UI_血条_12_件_1.png",
+      "x": 536,
+      "y": 152,
+      "w": 256,
+      "h": 64,
+      "file": "assets/ui/bar/bar_11.png"
+    },
+    {
+      "name": "bar_12",
+      "source": "TapNow_1796341192027_P1-2_交付_UI_血条_12_件_1.png",
+      "x": 800,
+      "y": 152,
+      "w": 256,
+      "h": 64,
+      "file": "assets/ui/bar/bar_12.png"
+    },
+    {
+      "name": "rarity_1",
+      "source": "TapNow_1796341196501_P1-2_交付_UI_稀有度_4_档_1.png",
+      "x": 8,
+      "y": 8,
+      "w": 512,
+      "h": 192,
+      "file": "assets/ui/rarity/rarity_1.png"
+    },
+    {
+      "name": "rarity_2",
+      "source": "TapNow_1796341196501_P1-2_交付_UI_稀有度_4_档_1.png",
+      "x": 528,
+      "y": 8,
+      "w": 512,
+      "h": 192,
+      "file": "assets/ui/rarity/rarity_2.png"
+    },
+    {
+      "name": "rarity_3",
+      "source": "TapNow_1796341196501_P1-2_交付_UI_稀有度_4_档_1.png",
+      "x": 1048,
+      "y": 8,
+      "w": 512,
+      "h": 192,
+      "file": "assets/ui/rarity/rarity_3.png"
+    },
+    {
+      "name": "rarity_4",
+      "source": "TapNow_1796341196501_P1-2_交付_UI_稀有度_4_档_1.png",
+      "x": 1568,
+      "y": 8,
+      "w": 512,
+      "h": 192,
+      "file": "assets/ui/rarity/rarity_4.png"
+    },
+    {
+      "name": "slot_1",
+      "source": "TapNow_1796341200558_P1-2_交付_UI_技能槽_4_个_1.png",
+      "x": 8,
+      "y": 8,
+      "w": 256,
+      "h": 256,
+      "file": "assets/ui/slot/slot_1.png"
+    },
+    {
+      "name": "slot_2",
+      "source": "TapNow_1796341200558_P1-2_交付_UI_技能槽_4_个_1.png",
+      "x": 272,
+      "y": 8,
+      "w": 256,
+      "h": 256,
+      "file": "assets/ui/slot/slot_2.png"
+    },
+    {
+      "name": "slot_3",
+      "source": "TapNow_1796341200558_P1-2_交付_UI_技能槽_4_个_1.png",
+      "x": 536,
+      "y": 8,
+      "w": 256,
+      "h": 256,
+      "file": "assets/ui/slot/slot_3.png"
+    },
+    {
+      "name": "slot_4",
+      "source": "TapNow_1796341200558_P1-2_交付_UI_技能槽_4_个_1.png",
+      "x": 800,
+      "y": 8,
+      "w": 256,
+      "h": 256,
+      "file": "assets/ui/slot/slot_4.png"
+    },
+    {
+      "name": "icon_bell",
+      "source": "TapNow_1796341204101_P1-2_交付_UI_图标_24_个_1.png",
+      "x": 74,
+      "y": 70,
+      "w": 124,
+      "h": 140,
+      "file": "assets/ui/icon/icon_bell.png"
+    },
+    {
+      "name": "icon_shield_cross",
+      "source": "TapNow_1796341204101_P1-2_交付_UI_图标_24_个_1.png",
+      "x": 346,
+      "y": 86,
+      "w": 109,
+      "h": 108,
+      "file": "assets/ui/icon/icon_shield_cross.png"
+    },
+    {
+      "name": "icon_bow_arrow",
+      "source": "TapNow_1796341204101_P1-2_交付_UI_图标_24_个_1.png",
+      "x": 614,
+      "y": 67,
+      "w": 113,
+      "h": 138,
+      "file": "assets/ui/icon/icon_bow_arrow.png"
+    },
+    {
+      "name": "icon_coin_circle",
+      "source": "TapNow_1796341204101_P1-2_交付_UI_图标_24_个_1.png",
+      "x": 874,
+      "y": 82,
+      "w": 108,
+      "h": 108,
+      "file": "assets/ui/icon/icon_coin_circle.png"
+    },
+    {
+      "name": "icon_drum",
+      "source": "TapNow_1796341204101_P1-2_交付_UI_图标_24_个_1.png",
+      "x": 1142,
+      "y": 72,
+      "w": 101,
+      "h": 114,
+      "file": "assets/ui/icon/icon_drum.png"
+    },
+    {
+      "name": "icon_funnel",
+      "source": "TapNow_1796341204101_P1-2_交付_UI_图标_24_个_1.png",
+      "x": 1394,
+      "y": 94,
+      "w": 124,
+      "h": 110,
+      "file": "assets/ui/icon/icon_funnel.png"
+    },
+    {
+      "name": "icon_arrow_up",
+      "source": "TapNow_1796341204101_P1-2_交付_UI_图标_24_个_1.png",
+      "x": 94,
+      "y": 330,
+      "w": 84,
+      "h": 136,
+      "file": "assets/ui/icon/icon_arrow_up.png"
+    },
+    {
+      "name": "icon_flag_red",
+      "source": "TapNow_1796341204101_P1-2_交付_UI_图标_24_个_1.png",
+      "x": 352,
+      "y": 316,
+      "w": 110,
+      "h": 158,
+      "file": "assets/ui/icon/icon_flag_red.png"
+    },
+    {
+      "name": "icon_rocket_stand",
+      "source": "TapNow_1796341204101_P1-2_交付_UI_图标_24_个_1.png",
+      "x": 610,
+      "y": 350,
+      "w": 108,
+      "h": 132,
+      "file": "assets/ui/icon/icon_rocket_stand.png"
+    },
+    {
+      "name": "icon_wheat",
+      "source": "TapNow_1796341204101_P1-2_交付_UI_图标_24_个_1.png",
+      "x": 883,
+      "y": 326,
+      "w": 90,
+      "h": 156,
+      "file": "assets/ui/icon/icon_wheat.png"
+    },
+    {
+      "name": "icon_leaf_stem",
+      "source": "TapNow_1796341204101_P1-2_交付_UI_图标_24_个_1.png",
+      "x": 1138,
+      "y": 354,
+      "w": 108,
+      "h": 120,
+      "file": "assets/ui/icon/icon_leaf_stem.png"
+    },
+    {
+      "name": "icon_ring_crest",
+      "source": "TapNow_1796341204101_P1-2_交付_UI_图标_24_个_1.png",
+      "x": 1386,
+      "y": 310,
+      "w": 124,
+      "h": 160,
+      "file": "assets/ui/icon/icon_ring_crest.png"
+    },
+    {
+      "name": "icon_moon",
+      "source": "TapNow_1796341204101_P1-2_交付_UI_图标_24_个_1.png",
+      "x": 145,
+      "y": 603,
+      "w": 65,
+      "h": 122,
+      "file": "assets/ui/icon/icon_moon.png"
+    },
+    {
+      "name": "icon_mountain_snow",
+      "source": "TapNow_1796341204101_P1-2_交付_UI_图标_24_个_1.png",
+      "x": 330,
+      "y": 630,
+      "w": 144,
+      "h": 92,
+      "file": "assets/ui/icon/icon_mountain_snow.png"
+    },
+    {
+      "name": "icon_flag_red_2",
+      "source": "TapNow_1796341204101_P1-2_交付_UI_图标_24_个_1.png",
+      "x": 620,
+      "y": 598,
+      "w": 102,
+      "h": 132,
+      "file": "assets/ui/icon/icon_flag_red_2.png"
+    },
+    {
+      "name": "icon_helmet_face",
+      "source": "TapNow_1796341204101_P1-2_交付_UI_图标_24_个_1.png",
+      "x": 894,
+      "y": 614,
+      "w": 69,
+      "h": 116,
+      "file": "assets/ui/icon/icon_helmet_face.png"
+    },
+    {
+      "name": "icon_cone_skirt",
+      "source": "TapNow_1796341204101_P1-2_交付_UI_图标_24_个_1.png",
+      "x": 1146,
+      "y": 602,
+      "w": 92,
+      "h": 128,
+      "file": "assets/ui/icon/icon_cone_skirt.png"
+    },
+    {
+      "name": "icon_scroll",
+      "source": "TapNow_1796341204101_P1-2_交付_UI_图标_24_个_1.png",
+      "x": 1382,
+      "y": 602,
+      "w": 149,
+      "h": 124,
+      "file": "assets/ui/icon/icon_scroll.png"
+    },
+    {
+      "name": "icon_shield_round",
+      "source": "TapNow_1796341204101_P1-2_交付_UI_图标_24_个_1.png",
+      "x": 74,
+      "y": 858,
+      "w": 124,
+      "h": 144,
+      "file": "assets/ui/icon/icon_shield_round.png"
+    },
+    {
+      "name": "icon_sword_1",
+      "source": "TapNow_1796341204101_P1-2_交付_UI_图标_24_个_1.png",
+      "x": 342,
+      "y": 859,
+      "w": 124,
+      "h": 146,
+      "file": "assets/ui/icon/icon_sword_1.png"
+    },
+    {
+      "name": "icon_sword_2",
+      "source": "TapNow_1796341204101_P1-2_交付_UI_图标_24_个_1.png",
+      "x": 598,
+      "y": 850,
+      "w": 128,
+      "h": 148,
+      "file": "assets/ui/icon/icon_sword_2.png"
+    },
+    {
+      "name": "icon_sword_3",
+      "source": "TapNow_1796341204101_P1-2_交付_UI_图标_24_个_1.png",
+      "x": 862,
+      "y": 850,
+      "w": 128,
+      "h": 148,
+      "file": "assets/ui/icon/icon_sword_3.png"
+    },
+    {
+      "name": "icon_tent",
+      "source": "TapNow_1796341204101_P1-2_交付_UI_图标_24_个_1.png",
+      "x": 1122,
+      "y": 862,
+      "w": 140,
+      "h": 132,
+      "file": "assets/ui/icon/icon_tent.png"
+    },
+    {
+      "name": "icon_waves",
+      "source": "TapNow_1796341204101_P1-2_交付_UI_图标_24_个_1.png",
+      "x": 1392,
+      "y": 873,
+      "w": 129,
+      "h": 102,
+      "file": "assets/ui/icon/icon_waves.png"
+    },
+    {
+      "name": "frame_circle_gold",
+      "source": "TapNow_1796341207218_P1-2_交付_UI_头像框_Buff_冷却_1.png",
+      "x": 136,
+      "y": 136,
+      "w": 256,
+      "h": 256,
+      "file": "assets/ui/portrait/frame_circle_gold.png"
+    },
+    {
+      "name": "frame_circle_red",
+      "source": "TapNow_1796341207218_P1-2_交付_UI_头像框_Buff_冷却_1.png",
+      "x": 656,
+      "y": 136,
+      "w": 256,
+      "h": 256,
+      "file": "assets/ui/portrait/frame_circle_red.png"
+    },
+    {
+      "name": "frame_circle_plain",
+      "source": "TapNow_1796341207218_P1-2_交付_UI_头像框_Buff_冷却_1.png",
+      "x": 1176,
+      "y": 136,
+      "w": 256,
+      "h": 256,
+      "file": "assets/ui/portrait/frame_circle_plain.png"
+    },
+    {
+      "name": "frame_square_gold",
+      "source": "TapNow_1796341207218_P1-2_交付_UI_头像框_Buff_冷却_1.png",
+      "x": 1566,
+      "y": 6,
+      "w": 516,
+      "h": 516,
+      "file": "assets/ui/portrait/frame_square_gold.png"
+    },
+    {
+      "name": "frame_circle_large",
+      "source": "TapNow_1796341207218_P1-2_交付_UI_头像框_Buff_冷却_1.png",
+      "x": 9,
+      "y": 529,
+      "w": 510,
+      "h": 510,
+      "file": "assets/ui/portrait/frame_circle_large.png"
+    },
+    {
+      "name": "frame_square_maroon",
+      "source": "TapNow_1796341207218_P1-2_交付_UI_头像框_Buff_冷却_1.png",
+      "x": 526,
+      "y": 526,
+      "w": 516,
+      "h": 516,
+      "file": "assets/ui/portrait/frame_square_maroon.png"
+    }
+  ]
+}

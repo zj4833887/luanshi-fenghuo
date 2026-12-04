@@ -1,15 +1,29 @@
 extends Node
 
 const POOL_SIZE := 18
+
+## Every key that play() accepts. Keys marked generated are synthesized at
+## runtime when no real sample exists under res://assets/audio/.
 const SFX_NAMES := [
+    # --- shipped samples ---
     "slash", "slash_heavy", "hit", "hit_crit", "hurt", "death", "enemy_die",
     "coin", "pickup", "chest", "jump", "dash", "ui_click", "ui_confirm",
-    "boss_roar", "gate_hit", "victory", "defeat", "arrow"
+    "boss_roar", "gate_hit", "victory", "defeat", "arrow",
+    # --- synthesized fallbacks ---
+    "level_up", "revive", "talisman", "skill_cast", "ultimate_cast", "ui_denied",
+    "combo", "guard", "land", "stagger", "low_health", "wave_clear",
 ]
+
+const GENERATED_DIR := "res://assets/audio/generated/"
 const SFX_DIR := "res://assets/audio/"
 const MUSIC_PATH := "res://assets/audio/music_battle.wav"
+const MUSIC_DIR := "res://assets/audio/generated/"
+
+## Minimum gap between two plays of the same key, in milliseconds.
+const RETRIGGER_GUARD_MS := 24
 
 var _streams: Dictionary = {}
+var _generated: Dictionary = {}
 var _pool: Array[AudioStreamPlayer] = []
 var _index: int = 0
 var _music: AudioStreamPlayer
@@ -42,6 +56,21 @@ func _load_streams() -> void:
             var stream := load(path) as AudioStream
             if stream != null:
                 _streams[sound_name] = stream
+                continue
+        var generated_path: String = GENERATED_DIR + sound_name + ".wav"
+        if ResourceLoader.exists(generated_path):
+            var generated := load(generated_path) as AudioStream
+            if generated != null:
+                _streams[sound_name] = generated
+    # Any key still missing gets a runtime-synthesized placeholder so that
+    # play() never fails silently.
+    for sound_name in SFX_NAMES:
+        if _streams.has(sound_name):
+            continue
+        var synthesized := _synthesize(sound_name)
+        if synthesized != null:
+            _streams[sound_name] = synthesized
+            _generated[sound_name] = true
     if ResourceLoader.exists(MUSIC_PATH):
         var music_stream := load(MUSIC_PATH) as AudioStreamWAV
         if music_stream != null:
@@ -50,12 +79,80 @@ func _load_streams() -> void:
             music_stream.loop_end = music_stream.data.size() / 2
             _streams["music_battle"] = music_stream
 
+## Runtime synthesis for placeholder SFX. Produces a short mono 22050Hz
+## waveform with a decaying envelope so the key is audible instead of silent.
+func _synthesize(sound_name: String) -> AudioStreamWAV:
+    var spec: Dictionary = SYNTH_SPECS.get(sound_name, {})
+    if spec.is_empty():
+        # Generic blip so an unknown key still resolves to something audible.
+        spec = {"duration": 0.18, "hz": 440.0, "end_hz": 330.0, "wave": "sine", "decay": 8.0}
+    var sample_rate: int = 22050
+    var duration: float = float(spec.get("duration", 0.2))
+    var frames: int = int(sample_rate * duration)
+    var data := PackedByteArray()
+    data.resize(frames * 2)
+    var base_hz: float = float(spec.get("hz", 440.0))
+    var end_hz: float = float(spec.get("end_hz", base_hz))
+    var noise_mix: float = float(spec.get("noise", 0.0))
+    var wave: String = str(spec.get("wave", "sine"))
+    var decay: float = float(spec.get("decay", 6.0))
+    var phase := 0.0
+    var rng := RandomNumberGenerator.new()
+    rng.seed = hash(sound_name)
+    for index in range(frames):
+        var progress := float(index) / maxf(float(frames - 1), 1.0)
+        var freq: float = lerpf(base_hz, end_hz, progress)
+        phase += TAU * freq / float(sample_rate)
+        var value := 0.0
+        match wave:
+            "square":
+                value = 1.0 if sin(phase) >= 0.0 else -1.0
+            "saw":
+                value = fposmod(phase / TAU, 1.0) * 2.0 - 1.0
+            "triangle":
+                value = asin(sin(phase)) * (2.0 / PI)
+            _:
+                value = sin(phase)
+        if noise_mix > 0.0:
+            value = lerpf(value, rng.randf_range(-1.0, 1.0), noise_mix)
+        var envelope: float = exp(-decay * progress)
+        var sample_value := int(clampf(value * envelope, -1.0, 1.0) * 32000.0)
+        data.encode_s16(index * 2, sample_value)
+    var stream := AudioStreamWAV.new()
+    stream.format = AudioStreamWAV.FORMAT_16_BITS
+    stream.mix_rate = sample_rate
+    stream.stereo = false
+    stream.data = data
+    return stream
+
+## Synthesis recipes per key. These are placeholders until real samples land.
+const SYNTH_SPECS := {
+    "level_up": {"duration": 0.55, "hz": 523.25, "end_hz": 1046.5, "wave": "triangle", "decay": 3.0},
+    "revive": {"duration": 0.5, "hz": 392.0, "end_hz": 784.0, "wave": "sine", "decay": 4.0},
+    "talisman": {"duration": 0.3, "hz": 880.0, "end_hz": 1320.0, "wave": "triangle", "decay": 7.0},
+    "skill_cast": {"duration": 0.32, "hz": 320.0, "end_hz": 960.0, "wave": "saw", "decay": 6.0, "noise": 0.15},
+    "ultimate_cast": {"duration": 0.7, "hz": 110.0, "end_hz": 880.0, "wave": "saw", "decay": 3.5, "noise": 0.25},
+    "ui_denied": {"duration": 0.14, "hz": 196.0, "end_hz": 147.0, "wave": "square", "decay": 9.0},
+    "combo": {"duration": 0.12, "hz": 1200.0, "end_hz": 1600.0, "wave": "square", "decay": 9.0},
+    "guard": {"duration": 0.18, "hz": 220.0, "end_hz": 160.0, "wave": "square", "decay": 8.0, "noise": 0.3},
+    "land": {"duration": 0.16, "hz": 140.0, "end_hz": 70.0, "wave": "sine", "decay": 8.0, "noise": 0.4},
+    "stagger": {"duration": 0.28, "hz": 520.0, "end_hz": 180.0, "wave": "triangle", "decay": 6.0},
+    "low_health": {"duration": 0.9, "hz": 160.0, "end_hz": 120.0, "wave": "square", "decay": 2.0},
+    "wave_clear": {"duration": 0.8, "hz": 659.25, "end_hz": 987.77, "wave": "triangle", "decay": 2.6},
+}
+
 func play(sound_name: String, volume_offset: float = 0.0, pitch: float = 1.0) -> void:
-    if not _ready_done or not _streams.has(sound_name):
+    if not _ready_done:
         return
+    if not _streams.has(sound_name):
+        # Last-resort fallback: never fail silently.
+        var fallback := _synthesize("hit")
+        if fallback == null:
+            return
+        _streams[sound_name] = fallback
     var now := Time.get_ticks_msec()
     var last: int = int(_last_played.get(sound_name, -1000))
-    if now - last < 24:
+    if now - last < RETRIGGER_GUARD_MS:
         return
     _last_played[sound_name] = now
     var player := _pool[_index]
@@ -75,11 +172,44 @@ func play_music(track: String = "battle") -> void:
         return
     var key := "music_" + track
     if not _streams.has(key):
-        return
+        var music_stream := _synthesize_music(track)
+        if music_stream == null:
+            return
+        _streams[key] = music_stream
     _music.stream = _streams[key]
     _music.set_meta("track", track)
     _music.volume_db = music_volume_db
     _music.play()
+
+## Looping placeholder bed so play_music() always has something to play.
+func _synthesize_music(track: String) -> AudioStreamWAV:
+    var sample_rate: int = 22050
+    var seconds: float = 4.0
+    var frames: int = int(sample_rate * seconds)
+    var data := PackedByteArray()
+    data.resize(frames * 2)
+    var root: float = 220.0 if track == "battle" else 174.61
+    var phase := 0.0
+    var rng := RandomNumberGenerator.new()
+    rng.seed = hash(track)
+    for index in range(frames):
+        var progress := float(index) / maxf(float(frames - 1), 1.0)
+        var freq: float = root * (1.0 + 0.01 * sin(progress * TAU * 2.0))
+        phase += TAU * freq / float(sample_rate)
+        var value := sin(phase) * 0.5 + sin(phase * 1.5) * 0.2 + rng.randf_range(-1.0, 1.0) * 0.06
+        # Fade the loop seam so the placeholder bed does not click.
+        var seam: float = minf(progress / 0.02, (1.0 - progress) / 0.02)
+        var sample_value := int(clampf(value * clampf(seam, 0.0, 1.0), -1.0, 1.0) * 26000.0)
+        data.encode_s16(index * 2, sample_value)
+    var stream := AudioStreamWAV.new()
+    stream.format = AudioStreamWAV.FORMAT_16_BITS
+    stream.mix_rate = sample_rate
+    stream.stereo = false
+    stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+    stream.loop_begin = 0
+    stream.loop_end = frames
+    stream.data = data
+    return stream
 
 func stop_music() -> void:
     if _music != null:
@@ -96,5 +226,20 @@ func set_sfx_volume(value_db: float) -> void:
 func has_sound(sound_name: String) -> bool:
     return _streams.has(sound_name)
 
+## Returns the resolved stream for a key, or null when unknown.
+func get_stream(sound_name: String) -> AudioStream:
+    if not _streams.has(sound_name):
+        return null
+    return _streams[sound_name] as AudioStream
+
 func get_sound_names() -> Array:
     return _streams.keys()
+
+## True when the key has no real sample and is backed by a synthesized
+## placeholder. Used by the smoke test to report real coverage.
+func is_generated(sound_name: String) -> bool:
+    return _generated.has(sound_name)
+
+## All keys the director promises to resolve.
+func get_declared_names() -> Array:
+    return SFX_NAMES.duplicate()

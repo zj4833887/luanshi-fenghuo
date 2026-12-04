@@ -1,0 +1,27 @@
+extends Node2D
+
+## Kill smoke: the defeated body smoulders into ash. Two offset ink plumes
+## rise and fade so the silhouette visibly "烟化".
+
+const RISE_DURATION := 0.30
+const FADE_DURATION := 0.18
+
+@export var lifetime: float = RISE_DURATION + FADE_DURATION
+@export var effect_height: float = 120.0
+@export var smoke_color: Color = Color(0.16, 0.15, 0.15, 1.0)
+
+func _ready() -> void:
+    var ink := get_node_or_null("Ink") as AnimatedSprite2D
+    if ink != null:
+        ink.sprite_frames = InkFrames.build("res://assets/vfx/dissolve_", 10, 22.0)
+        InkFrames.fit_height(ink, effect_height)
+        ink.modulate = smoke_color
+        ink.play("default")
+    scale = Vector2(1.0, 0.85)
+    var tween := create_tween()
+    tween.set_parallel(true)
+    # Slight upward drift plus a widening plume as the body burns away.
+    tween.tween_property(self, "position:y", position.y - 26.0, RISE_DURATION).set_ease(Tween.EASE_OUT)
+    tween.tween_property(self, "scale", Vector2(1.25, 1.0), RISE_DURATION).set_ease(Tween.EASE_OUT)
+    tween.tween_property(self, "modulate:a", 0.0, FADE_DURATION).set_delay(RISE_DURATION)
+    tween.chain().tween_callback(queue_free)

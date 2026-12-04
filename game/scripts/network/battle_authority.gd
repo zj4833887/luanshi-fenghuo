@@ -5,6 +5,9 @@ const MODE_CLIENT := 0
 const MODE_HOST := 1
 
 var _authority_mode: int = MODE_AUTO
+var _downed_states: Dictionary = {}
+var _downed_tick_accum: float = 0.0
+const DOWNED_TICK_INTERVAL := 0.1
 
 var is_authority: bool:
     get:
@@ -260,6 +263,165 @@ func _apply_player_damage(owner_id: int, amount: int, source_position: Vector2) 
     if target == null or not target.has_method("receive_authority_player_damage"):
         return
     target.receive_authority_player_damage(amount, source_position)
+
+func _process(delta: float) -> void:
+    if not is_authority or _downed_states.is_empty():
+        return
+    _downed_tick_accum += delta
+    if _downed_tick_accum < DOWNED_TICK_INTERVAL:
+        return
+    var elapsed := _downed_tick_accum
+    _downed_tick_accum = 0.0
+    for owner_id in _downed_states.keys():
+        var state: Dictionary = _downed_states[owner_id]
+        var target := find_player_by_owner(int(owner_id))
+        if target == null or not is_instance_valid(target):
+            _downed_states.erase(owner_id)
+            continue
+        state["remaining"] = maxf(float(state["remaining"]) - elapsed, 0.0)
+        if state["reviver"] != 0:
+            var reviver := find_player_by_owner(int(state["reviver"]))
+            if not _revive_request_valid(reviver, target):
+                state["reviver"] = 0
+                state["progress"] = 0.0
+            else:
+                var revive_duration := maxf(float(state.get("duration", 3.0)), 0.1)
+                state["progress"] = minf(
+                    float(state["progress"]) + elapsed / revive_duration, 1.0
+                )
+                if float(state["progress"]) >= 1.0:
+                    _complete_revive(int(owner_id), target)
+                    continue
+        if float(state["remaining"]) <= 0.0:
+            _downed_states.erase(owner_id)
+            _broadcast_downed_state(int(owner_id), false, 0.0, 0.0, 0)
+            target.finalize_death_authority()
+            continue
+        _broadcast_downed_state(
+            int(owner_id), true, float(state["remaining"]), float(state["progress"]),
+            int(state["reviver"])
+        )
+
+func handle_player_downed(player_node: Node) -> void:
+    if not is_authority or player_node == null or not is_instance_valid(player_node):
+        return
+    var owner_id := int(player_node.get("network_owner_id"))
+    if _downed_states.has(owner_id):
+        return
+    var has_teammate := _has_teammate(owner_id)
+    var duration := float(player_node.get("downed_duration")) if has_teammate \
+        else float(player_node.get("solo_downed_duration"))
+    player_node.begin_downed_authority(duration)
+    if not has_teammate:
+        if NetworkManager.is_network_active():
+            NetworkManager.broadcast_to_ready(
+                self, "_client_downed_state", [owner_id, true, duration, 0.0, 0]
+            )
+        _schedule_solo_death(owner_id, duration)
+        return
+    _downed_states[owner_id] = {
+        "remaining": duration,
+        "progress": 0.0,
+        "reviver": 0,
+        "range": float(player_node.get("revive_range")),
+        "duration": float(player_node.get("revive_duration")),
+    }
+    _broadcast_downed_state(owner_id, true, duration, 0.0, 0)
+
+func _schedule_solo_death(owner_id: int, duration: float) -> void:
+    await get_tree().create_timer(duration).timeout
+    if not is_authority:
+        return
+    var target := find_player_by_owner(owner_id)
+    if target == null or not is_instance_valid(target) or not bool(target.get("is_downed")):
+        return
+    target.set("downed_time_left", 0.0)
+    if target.has_signal("downed_state_changed"):
+        target.downed_state_changed.emit(true, 0.0, float(target.get("revive_progress")))
+    _broadcast_downed_state(owner_id, false, 0.0, 0.0, 0)
+    target.finalize_death_authority()
+
+func request_revive(reviver_owner_id: int, target_owner_id: int, active: bool) -> void:
+    if is_authority:
+        _apply_revive_request(reviver_owner_id, target_owner_id, active)
+    elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
+        _server_revive_request.rpc_id(1, reviver_owner_id, target_owner_id, active)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _server_revive_request(reviver_owner_id: int, target_owner_id: int, active: bool) -> void:
+    if multiplayer.get_unique_id() != 1:
+        return
+    if reviver_owner_id != multiplayer.get_remote_sender_id():
+        return
+    _apply_revive_request(reviver_owner_id, target_owner_id, active)
+
+func _apply_revive_request(reviver_owner_id: int, target_owner_id: int, active: bool) -> void:
+    if not _downed_states.has(target_owner_id):
+        return
+    var reviver := find_player_by_owner(reviver_owner_id)
+    var target := find_player_by_owner(target_owner_id)
+    var state: Dictionary = _downed_states[target_owner_id]
+    if not active:
+        if int(state["reviver"]) == reviver_owner_id:
+            state["reviver"] = 0
+            state["progress"] = 0.0
+            _broadcast_downed_state(target_owner_id, true, float(state["remaining"]), 0.0, 0)
+        return
+    if not _revive_request_valid(reviver, target):
+        return
+    state["reviver"] = reviver_owner_id
+    _broadcast_downed_state(
+        target_owner_id, true, float(state["remaining"]), float(state["progress"]), reviver_owner_id
+    )
+
+func _revive_request_valid(reviver: Node, target: Node) -> bool:
+    if reviver == null or target == null or not is_instance_valid(reviver) \
+            or not is_instance_valid(target):
+        return false
+    if bool(reviver.get("is_downed")) or int(reviver.get("current_health")) <= 0:
+        return false
+    var range_value := float(target.get("revive_range"))
+    return reviver.global_position.distance_to(target.global_position) <= range_value
+
+func _complete_revive(owner_id: int, target: Node) -> void:
+    _downed_states.erase(owner_id)
+    var restored := maxi(int(float(target.get("maximum_health")) * float(target.get("revive_health_ratio"))), 1)
+    target.receive_authority_revived(restored)
+    _broadcast_downed_state(owner_id, false, 0.0, 0.0, 0)
+    if is_authority and NetworkManager.is_network_active():
+        NetworkManager.broadcast_to_ready(self, "_client_revived", [owner_id, restored])
+
+func _has_teammate(owner_id: int) -> bool:
+    for candidate in get_tree().get_nodes_in_group("players"):
+        if int(candidate.get("network_owner_id")) == owner_id:
+            continue
+        return true
+    return false
+
+func _broadcast_downed_state(
+    owner_id: int, downed: bool, remaining: float, progress: float, reviver_id: int
+) -> void:
+    var target := find_player_by_owner(owner_id)
+    if target != null and target.has_method("receive_authority_downed_state"):
+        target.receive_authority_downed_state(downed, remaining, progress, reviver_id)
+    if is_authority and NetworkManager.is_network_active():
+        NetworkManager.broadcast_to_ready(
+            self, "_client_downed_state", [owner_id, downed, remaining, progress, reviver_id]
+        )
+
+@rpc("authority", "call_remote", "reliable")
+func _client_downed_state(
+    owner_id: int, downed: bool, remaining: float, progress: float, reviver_id: int
+) -> void:
+    var target := find_player_by_owner(owner_id)
+    if target != null and target.has_method("receive_authority_downed_state"):
+        target.receive_authority_downed_state(downed, remaining, progress, reviver_id)
+
+@rpc("authority", "call_remote", "reliable")
+func _client_revived(owner_id: int, health_restored: int) -> void:
+    var target := find_player_by_owner(owner_id)
+    if target != null and target.has_method("receive_authority_revived"):
+        target.receive_authority_revived(health_restored)
 
 func broadcast_player_health(owner_id: int, current: int, maximum: int) -> void:
     if is_authority and NetworkManager.is_network_active():

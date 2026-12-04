@@ -15,6 +15,7 @@ const PropDirector := preload("res://game/scripts/combat/prop_director.gd")
 const PLAYER_SCENE := preload("res://game/scenes/characters/player.tscn")
 const ItemDatabase := preload("res://game/scripts/item_database.gd")
 const LevelDatabase := preload("res://game/scripts/campaign/level_database.gd")
+const ChapterMechanics := preload("res://game/scripts/environment/chapter_mechanics.gd")
 
 const CHAPTER_THEMES := {
     "chapter1": {"sky": Color(0.043, 0.086, 0.110), "ground": Color(0.12, 0.13, 0.13), "accent": Color(0.85, 0.72, 0.25)},
@@ -81,6 +82,7 @@ var _disconnected_player_states: Dictionary = {}
 var _awaiting_resync_after_reconnect: bool = false
 var _parallax_layers: Array = []
 var _parallax_focus_x: float = PARALLAX_ANCHOR_X
+var chapter_mechanics: Node2D
 
 func _ready() -> void:
     _initialize_seed()
@@ -138,6 +140,7 @@ func _ready() -> void:
         _spawn_defend_gate()
     if is_curse_altar:
         _setup_curse_altar()
+    _setup_chapter_mechanics()
 
     result_screen = RESULT_SCREEN_SCENE.instantiate()
     add_child(result_screen)
@@ -368,7 +371,11 @@ func _show_level_name() -> void:
         display_name = str(chapter.get("name", ""))
     var hud := _get_hud()
     if hud != null and hud.has_method("show_level_name"):
-        hud.show_level_name("%s · %s" % [str(chapter.get("name", "")), display_name])
+        var chapter_name := str(chapter.get("name", ""))
+        if display_name == chapter_name or display_name.begins_with(chapter_name):
+            hud.show_level_name(display_name)
+        else:
+            hud.show_level_name("%s · %s" % [chapter_name, display_name])
 
 func get_run_seed() -> int:
     return run_seed
@@ -388,6 +395,11 @@ func _process(delta: float) -> void:
     if _finished:
         return
     _update_parallax_backdrop(delta)
+    if chapter_mechanics != null and is_instance_valid(chapter_mechanics):
+        if chapter_mechanics.has_mechanic("night"):
+            var night: Node = chapter_mechanics.get_mechanic("night")
+            if night != null and player != null and is_instance_valid(player):
+                night.set_vision_target(player)
     if _boss_node != null and is_instance_valid(_boss_node):
         if _get_hud().has_method("update_boss_bar"):
             _get_hud().update_boss_bar(_boss_node)
@@ -908,6 +920,9 @@ func _reset_client_battle_snapshot() -> void:
             objective_manager.get_parent().remove_child(objective_manager)
         objective_manager.queue_free()
     objective_manager = null
+    if chapter_mechanics != null and is_instance_valid(chapter_mechanics):
+        chapter_mechanics.queue_free()
+    chapter_mechanics = null
     if _get_hud().has_method("show_point_general"):
         _get_hud().show_point_general(null)
 
@@ -1046,6 +1061,24 @@ func _setup_objective() -> void:
     objective_manager.objective_completed.connect(_on_objective_completed)
     objective_manager.objective_failed.connect(_on_player_died)
     _get_hud().setup_objective(objective_manager)
+
+func _setup_chapter_mechanics() -> void:
+    var mechanic_ids: Array = ChapterMechanics.CHAPTER_MECHANIC_IDS.get(chapter_id, [])
+    if mechanic_ids.is_empty():
+        return
+    chapter_mechanics = ChapterMechanics.new()
+    chapter_mechanics.name = "ChapterMechanics"
+    add_child(chapter_mechanics)
+    chapter_mechanics.setup(chapter_id, level_id, objective_manager, run_seed + cycle_count * 104729)
+    if chapter_mechanics.has_mechanic("night"):
+        var night: Node = chapter_mechanics.get_mechanic("night")
+        if night != null and player != null and is_instance_valid(player):
+            night.set_vision_target(player)
+
+func get_wind_offset(delta: float) -> Vector2:
+    if chapter_mechanics == null or not is_instance_valid(chapter_mechanics):
+        return Vector2.ZERO
+    return chapter_mechanics.get_wind_offset(delta)
 
 func _generate_props() -> void:
     var total_budget := 18.0 + float(difficulty) * 3.0

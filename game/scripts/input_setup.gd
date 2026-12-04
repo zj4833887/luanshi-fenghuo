@@ -1,37 +1,105 @@
 extends Node
 
+## Actions that get a keyboard binding when one is missing.
 const ACTIONS_WITH_KEYS := [
-    "move_left", "move_right", "jump", "attack", "dash", "skill", "ultimate", "talisman"
+    "move_left", "move_right", "move_up", "move_down",
+    "jump", "attack", "dash", "skill", "ultimate", "talisman", "revive",
+    "skill_1", "skill_2", "skill_3", "skill_4",
 ]
 
+## Every gameplay action must expose both a keyboard and a gamepad binding.
+const GAMEPLAY_ACTIONS := [
+    "move_left", "move_right", "jump", "attack", "dash", "skill", "ultimate",
+    "talisman", "revive", "move_up", "move_down",
+    "skill_1", "skill_2", "skill_3", "skill_4",
+]
+
+## Face buttons and shoulders. Each action may list several buttons.
 const PAD_BUTTONS := {
-    "jump": JOY_BUTTON_A,
-    "attack": JOY_BUTTON_X,
-    "dash": JOY_BUTTON_B,
-    "skill": JOY_BUTTON_Y,
-    "ultimate": JOY_BUTTON_RIGHT_SHOULDER,
-    "talisman": JOY_BUTTON_LEFT_SHOULDER,
-    "pause": JOY_BUTTON_START,
-    "ui_accept": JOY_BUTTON_A,
-    "ui_cancel": JOY_BUTTON_B,
-    "ui_up": JOY_BUTTON_DPAD_UP,
-    "ui_down": JOY_BUTTON_DPAD_DOWN,
-    "ui_left": JOY_BUTTON_DPAD_LEFT,
-    "ui_right": JOY_BUTTON_DPAD_RIGHT,
-    "ui_focus_next": JOY_BUTTON_DPAD_DOWN,
-    "ui_focus_prev": JOY_BUTTON_DPAD_UP,
+    # Face buttons: A attack / jump, B dash, X skill, Y ultimate.
+    "attack": [JOY_BUTTON_A],
+    "dash": [JOY_BUTTON_B, JOY_BUTTON_RIGHT_SHOULDER],
+    "skill": [JOY_BUTTON_X],
+    "ultimate": [JOY_BUTTON_Y],
+    "jump": [JOY_BUTTON_A],
+    # Hold-to-revive on a face button that nothing else uses.
+    "revive": [JOY_BUTTON_BACK],
+    "talisman": [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_DPAD_UP],
+    # D-pad drives the 8-way move axes; right stick mirrors it.
+    "move_left": [JOY_BUTTON_DPAD_LEFT],
+    "move_right": [JOY_BUTTON_DPAD_RIGHT],
+    "move_up": [JOY_BUTTON_DPAD_UP],
+    "move_down": [JOY_BUTTON_DPAD_DOWN],
+    # Skill slots: LB / RB / L3 / R3.
+    "skill_1": [JOY_BUTTON_LEFT_SHOULDER],
+    "skill_2": [JOY_BUTTON_RIGHT_SHOULDER],
+    "skill_3": [JOY_BUTTON_LEFT_STICK],
+    "skill_4": [JOY_BUTTON_RIGHT_STICK],
+    "pause": [JOY_BUTTON_START],
+    "ui_accept": [JOY_BUTTON_A],
+    "ui_cancel": [JOY_BUTTON_B],
+    "ui_up": [JOY_BUTTON_DPAD_UP],
+    "ui_down": [JOY_BUTTON_DPAD_DOWN],
+    "ui_left": [JOY_BUTTON_DPAD_LEFT],
+    "ui_right": [JOY_BUTTON_DPAD_RIGHT],
+    "ui_focus_next": [JOY_BUTTON_DPAD_DOWN],
+    "ui_focus_prev": [JOY_BUTTON_DPAD_UP],
 }
 
+## Analog sticks and triggers.
 const PAD_AXES := {
     "move_left": [JOY_AXIS_LEFT_X, -1.0],
     "move_right": [JOY_AXIS_LEFT_X, 1.0],
+    "move_up": [JOY_AXIS_RIGHT_Y, -1.0],
+    "move_down": [JOY_AXIS_RIGHT_Y, 1.0],
+    "talisman": [JOY_AXIS_TRIGGER_LEFT, 1.0],
+    "attack": [JOY_AXIS_TRIGGER_RIGHT, 1.0],
+    "skill": [JOY_AXIS_TRIGGER_LEFT, 1.0],
+    "jump": [JOY_AXIS_TRIGGER_RIGHT, 1.0],
 }
+
+## Fallback keyboard bindings, used when project.godot does not define the
+## action yet. Physical keycodes keep AZERTY/QWERTZ layouts working.
+const PAD_FALLBACK_KEYS := {
+    "jump": KEY_SPACE,
+    "attack": KEY_J,
+    "dash": KEY_K,
+    "skill": KEY_L,
+    "ultimate": KEY_U,
+    "talisman": KEY_T,
+    "revive": KEY_E,
+    "move_up": KEY_W,
+    "move_down": KEY_S,
+    "skill_1": KEY_1,
+    "skill_2": KEY_2,
+    "skill_3": KEY_3,
+    "skill_4": KEY_4,
+}
+
+## Actions whose trigger/analog threshold should be forgiving.
+const ANALOG_SENSITIVE_ACTIONS := ["attack", "skill", "jump"]
+
+const DEFAULT_DEADZONE := 0.24
+const DEFAULT_TRIGGER_DEADZONE := 0.35
+
+## Configurable deadzones.
+var joystick_deadzone: float = DEFAULT_DEADZONE
+var trigger_deadzone: float = DEFAULT_TRIGGER_DEADZONE
+
+## Vibration profile, in the 0..1 range expected by Input.start_joy_vibration.
+var vibration_weak: float = 0.35
+var vibration_strong: float = 0.75
+var vibration_duration: float = 0.12
+var vibration_enabled: bool = true
 
 func _ready() -> void:
     _disable_ime()
     _remap_actions_to_keycode()
+    _ensure_fallback_keyboard_bindings()
     _setup_gamepad()
-    Input.joy_connection_changed.connect(_on_joy_connection_changed)
+    _apply_deadzones()
+    if not Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
+        Input.joy_connection_changed.connect(_on_joy_connection_changed)
 
 func _on_joy_connection_changed(device: int, connected: bool) -> void:
     if connected:
@@ -43,10 +111,12 @@ func _setup_gamepad() -> void:
     for action in PAD_BUTTONS.keys():
         if not InputMap.has_action(action):
             InputMap.add_action(action)
-        var button_event := InputEventJoypadButton.new()
-        button_event.button_index = int(PAD_BUTTONS[action])
-        button_event.device = -1
-        InputMap.action_add_event(action, button_event)
+        for button_index in _button_list(PAD_BUTTONS[action]):
+            var button_event := InputEventJoypadButton.new()
+            button_event.button_index = int(button_index)
+            button_event.device = -1
+            button_event.pressed = true
+            InputMap.action_add_event(action, button_event)
     for action in PAD_AXES.keys():
         if not InputMap.has_action(action):
             InputMap.add_action(action)
@@ -56,21 +126,14 @@ func _setup_gamepad() -> void:
         axis_event.device = -1
         InputMap.action_add_event(action, axis_event)
 
-func vibrate(weak: float = 0.4, strong: float = 0.7, duration: float = 0.12) -> void:
-    for device in Input.get_connected_joypads():
-        Input.start_joy_vibration(device, weak, strong, duration)
+## Normalizes a button entry that may be a single index or an array.
+func _button_list(value) -> Array:
+    if value is Array:
+        return value
+    return [value]
 
-func _notification(what: int) -> void:
-    match what:
-        NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_WM_WINDOW_FOCUS_IN:
-            _disable_ime()
-
-func _disable_ime() -> void:
-    if DisplayServer.get_name() == "headless":
-        return
-    if DisplayServer.has_method("window_set_ime_active"):
-        DisplayServer.window_set_ime_active(false)
-
+## project.godot ships physical_keycode-only events. Some platforms still
+## expect a keycode copy, so mirror every physical binding onto a keycode one.
 func _remap_actions_to_keycode() -> void:
     for action in ACTIONS_WITH_KEYS:
         if not InputMap.has_action(action):
@@ -89,3 +152,84 @@ func _remap_actions_to_keycode() -> void:
             additions.append(remapped)
         for remapped in additions:
             InputMap.action_add_event(action, remapped)
+
+## Guarantee every gameplay action owns at least one keyboard event even if
+## project.godot has not been updated yet.
+func _ensure_fallback_keyboard_bindings() -> void:
+    for action in PAD_FALLBACK_KEYS.keys():
+        if not InputMap.has_action(action):
+            InputMap.add_action(action)
+        if _has_keyboard_event(action):
+            continue
+        var key_event := InputEventKey.new()
+        key_event.physical_keycode = int(PAD_FALLBACK_KEYS[action])
+        key_event.keycode = int(PAD_FALLBACK_KEYS[action])
+        key_event.pressed = true
+        InputMap.action_add_event(action, key_event)
+
+func _has_keyboard_event(action: String) -> bool:
+    for event in InputMap.action_get_events(action):
+        if event is InputEventKey:
+            return true
+    return false
+
+func _apply_deadzones() -> void:
+    for action in GAMEPLAY_ACTIONS:
+        if not InputMap.has_action(action):
+            continue
+        var threshold := trigger_deadzone if action in ANALOG_SENSITIVE_ACTIONS else joystick_deadzone
+        InputMap.action_set_deadzone(action, threshold)
+
+## True when the action owns at least one joypad button event.
+func has_gamepad_binding(action: String) -> bool:
+    if not InputMap.has_action(action):
+        return false
+    for event in InputMap.action_get_events(action):
+        if event is InputEventJoypadButton:
+            return true
+    return false
+
+## True when the action owns at least one joypad axis event.
+func has_gamepad_axis_binding(action: String) -> bool:
+    if not InputMap.has_action(action):
+        return false
+    for event in InputMap.action_get_events(action):
+        if event is InputEventJoypadMotion:
+            return true
+    return false
+
+## True when the action owns at least one keyboard event.
+func has_keyboard_binding(action: String) -> bool:
+    return InputMap.has_action(action) and _has_keyboard_event(action)
+
+func vibrate(weak: float = -1.0, strong: float = -1.0, duration: float = -1.0) -> void:
+    if not vibration_enabled:
+        return
+    var weak_value: float = vibration_weak if weak < 0.0 else clampf(weak, 0.0, 1.0)
+    var strong_value: float = vibration_strong if strong < 0.0 else clampf(strong, 0.0, 1.0)
+    var duration_value: float = vibration_duration if duration < 0.0 else maxf(duration, 0.0)
+    for device in Input.get_connected_joypads():
+        Input.start_joy_vibration(device, weak_value, strong_value, duration_value)
+
+## Stop any in-flight rumble, e.g. when the player is downed.
+func stop_vibration() -> void:
+    for device in Input.get_connected_joypads():
+        Input.stop_joy_vibration(device)
+
+## Scale the global rumble profile. Values are clamped to 0..1.
+func set_vibration(weak: float, strong: float, duration: float = -1.0) -> void:
+    vibration_weak = clampf(weak, 0.0, 1.0)
+    vibration_strong = clampf(strong, 0.0, 1.0)
+    if duration >= 0.0:
+        vibration_duration = maxf(duration, 0.0)
+
+func _notification(what: int) -> void:
+    match what:
+        NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_WM_WINDOW_FOCUS_IN:
+            _disable_ime()
+
+func _disable_ime() -> void:
+    if DisplayServer.get_name() == "headless":
+        return
+    if DisplayServer.has_method("window_set_ime_active"):
+        DisplayServer.window_set_ime_active(false)

@@ -3,6 +3,23 @@ extends CharacterBody2D
 const ItemDatabase := preload("res://game/scripts/item_database.gd")
 const ItemRuntime := preload("res://game/scripts/combat/item_runtime.gd")
 const CharacterDatabase := preload("res://game/scripts/characters/character_database.gd")
+const GuanyuSkills := preload("res://game/scripts/characters/skills/guanyu_skills.gd")
+const ZhaoyunSkills := preload("res://game/scripts/characters/skills/zhaoyun_skills.gd")
+const ZhangfeiSkills := preload("res://game/scripts/characters/skills/zhangfei_skills.gd")
+const HuangzhongSkills := preload("res://game/scripts/characters/skills/huangzhong_skills.gd")
+const ZhugeliangSkills := preload("res://game/scripts/characters/skills/zhugeliang_skills.gd")
+const HuaxiongSkills := preload("res://game/scripts/characters/skills/huaxiong_skills.gd")
+
+const SKILL_SCRIPTS := {
+    "guanyu": GuanyuSkills,
+    "zhaoyun": ZhaoyunSkills,
+    "zhangfei": ZhangfeiSkills,
+    "huangzhong": HuangzhongSkills,
+    "zhugeliang": ZhugeliangSkills,
+    "huaxiong": HuaxiongSkills,
+}
+const SKILL_SLOT_COUNT := 4
+const SKILL_SLOT_ACTIONS := ["skill_1", "skill_2", "skill_3", "skill_4"]
 
 signal health_changed(current: int, maximum: int)
 signal shield_changed(current: int)
@@ -12,6 +29,8 @@ signal item_acquired(item_id: String, item_name: String)
 signal rage_changed(current: int, maximum: int)
 signal ultimate_used
 signal owner_ready(is_local: bool)
+signal downed_state_changed(is_downed: bool, remaining: float, revive_progress: float)
+signal revived(health_restored: int)
 
 @export var move_speed: float = 320.0
 @export var jump_speed: float = 620.0
@@ -30,6 +49,15 @@ signal owner_ready(is_local: bool)
 @export var ultimate_rage_cost: int = 100
 @export var ultimate_radius: float = 160.0
 @export var ultimate_hit_delay: float = 0.25
+@export var downed_duration: float = 30.0
+@export var solo_downed_duration: float = 3.0
+@export var revive_duration: float = 3.0
+@export var revive_range: float = 110.0
+@export var revive_health_ratio: float = 0.3
+@export var revive_invulnerability: float = 1.5
+@export var depth_speed: float = 260.0
+@export var depth_limit: float = 96.0
+@export var depth_dodge_threshold: float = 40.0
 
 var current_health: int
 var shield_points: int = 0
@@ -53,6 +81,7 @@ var gravity: float = ProjectSettings.get_setting("physics/2d/default_gravity")
 
 const HIT_EFFECT_SCENE := preload("res://game/scenes/vfx/hit_effect.tscn")
 const DAMAGE_NUMBER_SCENE := preload("res://game/scenes/vfx/damage_number.tscn")
+const VfxDirector := preload("res://game/scripts/vfx/vfx_director.gd")
 const SKILL_SLASH_SCENE := preload("res://game/scenes/vfx/skill_slash.tscn")
 const ULTIMATE_SLASH_SCENE := preload("res://game/scenes/vfx/ultimate_slash.tscn")
 
@@ -60,6 +89,8 @@ var _shake_strength: float = 0.0
 var _hit_stop_active: bool = false
 var _skill_timer: float = 0.0
 var _ultimate_timer: float = 0.0
+var _slot_cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var _slot_durations: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var character_id: String = "guanyu"
 var character_name: String = "关羽"
 var character_role: String = "近战重型"
@@ -75,14 +106,45 @@ var _syncing_item_snapshot: bool = false
 var _burn_tick_damage: int = 0
 var _burn_time_left: float = 0.0
 var _burn_tick_accum: float = 0.0
+var is_downed: bool = false
+var downed_time_left: float = 0.0
+var revive_progress: float = 0.0
+var reviver_owner_id: int = 0
+var invulnerable_time_left: float = 0.0
+var _revive_target_owner: int = 0
+var _last_revive_request_msec: int = 0
+var depth_offset: float = 0.0
+var _depth_target: float = 0.0
+var _shadow: Polygon2D
+var _base_sprite_position: Vector2 = Vector2.ZERO
+var _base_visual_position: Vector2 = Vector2.ZERO
+var _base_attack_position: Vector2 = Vector2.ZERO
 
 func _ready() -> void:
     current_health = maximum_health
     health_changed.emit(current_health, maximum_health)
+    _base_sprite_position = sprite.position
+    if visual != null:
+        _base_visual_position = visual.position
+    _base_attack_position = attack_area.position
+    _build_depth_shadow()
     _item_runtime = ItemRuntime.new()
     _item_runtime.name = "ItemRuntime"
     add_child(_item_runtime)
     _item_runtime.setup(self)
+
+func _build_depth_shadow() -> void:
+    _shadow = Polygon2D.new()
+    _shadow.name = "DepthShadow"
+    _shadow.color = Color(0.05, 0.04, 0.03, 0.35)
+    var points := PackedVector2Array()
+    for step in 16:
+        var angle := TAU * float(step) / 16.0
+        points.append(Vector2(cos(angle) * 30.0, sin(angle) * 9.0))
+    _shadow.polygon = points
+    _shadow.position = Vector2(0.0, 44.0)
+    _shadow.z_index = -1
+    add_child(_shadow)
 
 func setup_network_owner(owner_id: int, local: bool) -> void:
     network_owner_id = owner_id
@@ -110,8 +172,21 @@ func apply_character_data(character: Dictionary) -> void:
     skill_range_y = float(character.get("skill_range_y", skill_range_y))
     ultimate_damage = int(character.get("ultimate_damage", ultimate_damage))
     ultimate_radius = float(character.get("ultimate_radius", ultimate_radius))
+    _slot_durations = _skill_cooldowns_for_character()
+    _slot_cooldowns = [0.0, 0.0, 0.0, 0.0]
     _apply_character_art()
     health_changed.emit(current_health, maximum_health)
+
+func _skill_cooldowns_for_character() -> Array[float]:
+    var character := CharacterDatabase.get_character(character_id)
+    var actives: Array = character.get("actives", [])
+    var result: Array[float] = []
+    for index in SKILL_SLOT_COUNT:
+        var duration := skill_cooldown
+        if index < actives.size():
+            duration = float(actives[index].get("cooldown", skill_cooldown))
+        result.append(maxf(duration, 0.1))
+    return result
 
 func _apply_character_art() -> void:
     if sprite.has_method("set_actor_id"):
@@ -147,6 +222,13 @@ func _apply_character_art() -> void:
 func _physics_process(delta: float) -> void:
     if not is_local_player:
         return
+    if is_downed:
+        velocity.x = 0.0
+        if not is_on_floor():
+            velocity.y += gravity * delta
+        move_and_slide()
+        return
+    _process_revive_input()
     if _ultimate_timer > 0.0:
         _ultimate_timer = maxf(_ultimate_timer - delta, 0.0)
     if is_dashing:
@@ -155,9 +237,13 @@ func _physics_process(delta: float) -> void:
         return
 
     var direction := Input.get_axis("move_left", "move_right")
+    var depth_axis := 0.0
+    if InputMap.has_action("move_up") and InputMap.has_action("move_down"):
+        depth_axis = Input.get_axis("move_up", "move_down")
     if is_ultimate_active:
         direction = 0.0
     velocity.x = direction * move_speed
+    _update_depth(depth_axis, delta)
 
     if not is_on_floor():
         velocity.y += gravity * delta
@@ -171,7 +257,7 @@ func _physics_process(delta: float) -> void:
             sprite.set_facing(facing)
         else:
             sprite.flip_h = facing < 0
-        attack_area.position.x = absf(attack_area.position.x) * facing
+        attack_area.position.x = absf(_base_attack_position.x) * facing
 
     if sprite.has_method("play_walk"):
         if absf(direction) > 0.05 and is_on_floor():
@@ -188,10 +274,16 @@ func _physics_process(delta: float) -> void:
         _start_dash()
     elif Input.is_action_just_pressed("attack") and can_attack:
         _attack()
-    elif Input.is_action_just_pressed("skill") and can_skill:
+    elif Input.is_action_just_pressed("skill"):
         _use_skill()
+    else:
+        for slot in SKILL_SLOT_COUNT:
+            if Input.is_action_just_pressed(SKILL_SLOT_ACTIONS[slot]):
+                _use_skill_slot(slot + 1)
+                break
 
     move_and_slide()
+    _apply_depth_visual()
     _position_sync_timer -= delta
     if (
         _position_sync_timer <= 0.0
@@ -203,13 +295,146 @@ func _physics_process(delta: float) -> void:
         if controller != null and controller.has_method("broadcast_player_position"):
             controller.broadcast_player_position(network_owner_id, global_position)
 
+func _update_depth(axis: float, delta: float) -> void:
+    if absf(axis) < 0.15:
+        _depth_target = move_toward(_depth_target, 0.0, depth_speed * 0.35 * delta)
+    else:
+        _depth_target = clampf(
+            _depth_target + axis * depth_speed * delta, -depth_limit, depth_limit
+        )
+    depth_offset = move_toward(depth_offset, _depth_target, depth_speed * 2.0 * delta)
+
+func _apply_depth_visual() -> void:
+    var offset := Vector2(0.0, depth_offset * 0.55)
+    sprite.position = _base_sprite_position + offset
+    if visual != null:
+        visual.position = _base_visual_position + offset
+    if _shadow != null:
+        _shadow.position = Vector2(0.0, 44.0 + depth_offset * 0.25)
+        var shrink := 1.0 - absf(depth_offset) / maxf(depth_limit, 1.0) * 0.25
+        _shadow.scale = Vector2(shrink, shrink)
+    attack_area.position.y = _base_attack_position.y + depth_offset * 0.55
+    z_index = int(depth_offset)
+
+func depth_distance_to(target_position: Vector2) -> float:
+    return absf((target_position.y - global_position.y) - depth_offset * 0.55)
+
 func _process(delta: float) -> void:
+    if invulnerable_time_left > 0.0:
+        invulnerable_time_left = maxf(invulnerable_time_left - delta, 0.0)
+    for index in SKILL_SLOT_COUNT:
+        if _slot_cooldowns[index] > 0.0:
+            _slot_cooldowns[index] = maxf(_slot_cooldowns[index] - delta, 0.0)
+    if is_downed:
+        return
     _tick_burn(delta)
     if _shake_strength > 0.0:
         _shake_strength = maxf(_shake_strength - 48.0 * delta, 0.0)
         camera.offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * _shake_strength
     else:
         camera.offset = Vector2.ZERO
+
+func _process_revive_input() -> void:
+    if not InputMap.has_action("revive"):
+        return
+    if not is_local_player or is_downed or current_health <= 0:
+        return
+    var target := _find_revive_target()
+    var target_owner := int(target.get("network_owner_id")) if target != null else 0
+    var active := Input.is_action_pressed("revive") and target_owner > 0
+    if target_owner != _revive_target_owner:
+        if _revive_target_owner > 0:
+            BattleAuthority.request_revive(network_owner_id, _revive_target_owner, false)
+        _revive_target_owner = target_owner
+        _last_revive_request_msec = 0
+    if not active:
+        if _last_revive_request_msec > 0:
+            BattleAuthority.request_revive(network_owner_id, _revive_target_owner, false)
+            _last_revive_request_msec = 0
+        return
+    var now := Time.get_ticks_msec()
+    if now - _last_revive_request_msec >= 100:
+        _last_revive_request_msec = now
+        BattleAuthority.request_revive(network_owner_id, target_owner, true)
+
+func _find_revive_target() -> Node:
+    var nearest: Node = null
+    var nearest_distance := revive_range
+    for candidate in get_tree().get_nodes_in_group("players"):
+        if candidate == self or not bool(candidate.get("is_downed")):
+            continue
+        var distance := global_position.distance_to(candidate.global_position)
+        if distance <= nearest_distance:
+            nearest = candidate
+            nearest_distance = distance
+    return nearest
+
+func begin_downed_authority(duration: float) -> void:
+    if is_downed or current_health > 0:
+        return
+    is_downed = true
+    downed_time_left = maxf(duration, 0.0)
+    revive_progress = 0.0
+    reviver_owner_id = 0
+    _revive_target_owner = 0
+    _last_revive_request_msec = 0
+    _set_downed_visual(true)
+    downed_state_changed.emit(true, downed_time_left, revive_progress)
+
+func receive_authority_downed_state(
+    downed: bool, remaining: float, progress: float, reviver_id: int = 0
+) -> void:
+    if downed and not is_downed:
+        is_downed = true
+        _set_downed_visual(true)
+    is_downed = downed
+    downed_time_left = maxf(remaining, 0.0)
+    revive_progress = clampf(progress, 0.0, 1.0)
+    reviver_owner_id = reviver_id
+    if not downed:
+        _set_downed_visual(false)
+    downed_state_changed.emit(is_downed, downed_time_left, revive_progress)
+
+func receive_authority_revived(health_restored: int) -> void:
+    is_downed = false
+    downed_time_left = 0.0
+    revive_progress = 0.0
+    reviver_owner_id = 0
+    invulnerable_time_left = revive_invulnerability
+    current_health = clampi(health_restored, 1, maximum_health)
+    _set_downed_visual(false)
+    if sprite.has_method("revive_to_idle"):
+        sprite.revive_to_idle()
+    health_changed.emit(current_health, maximum_health)
+    downed_state_changed.emit(false, 0.0, 0.0)
+    revived.emit(current_health)
+
+func finalize_death_authority() -> void:
+    if not is_downed and current_health > 0:
+        return
+    is_downed = false
+    downed_time_left = 0.0
+    revive_progress = 0.0
+    _set_downed_visual(false)
+    AudioDirector.play("death")
+    died.emit()
+    queue_free()
+
+func _set_downed_visual(downed: bool) -> void:
+    if downed:
+        if sprite != null:
+            sprite.modulate = Color(0.48, 0.48, 0.48, 0.55)
+            sprite.rotation = deg_to_rad(-72.0)
+        if visual != null:
+            visual.modulate = Color(0.48, 0.48, 0.48, 0.55)
+            visual.rotation = deg_to_rad(-72.0)
+        return
+    if sprite != null:
+        sprite.modulate = Color.WHITE
+        sprite.rotation = 0.0
+    if visual != null:
+        visual.modulate = Color.WHITE
+        visual.rotation = 0.0
 
 func _tick_burn(delta: float) -> void:
     if _burn_time_left <= 0.0 or _burn_tick_damage <= 0:
@@ -260,7 +485,8 @@ func _deal_damage(attack_kind: String = "basic") -> void:
     for body in targets:
         if body.has_method("take_damage"):
             body.take_damage(attack_damage, global_position)
-            _spawn_hit_effect(body.global_position)
+            var impact_kind := "crit" if attack_kind == "skill" and character_id == "huangzhong" else "hit"
+            VfxDirector.impact(get_parent(), body.global_position, impact_kind)
             _spawn_damage_number(body.global_position, attack_damage)
             _emit_hit_event(body, attack_damage, attack_kind)
             hit_any = true
@@ -275,7 +501,9 @@ func _in_attack_arc(target_position: Vector2) -> bool:
     var offset: Vector2 = target_position - global_position
     if offset.x * float(facing) < -12.0:
         return false
-    return absf(offset.x) <= attack_range + 40.0 and absf(offset.y) <= attack_range
+    if absf(offset.x) > attack_range + 40.0:
+        return false
+    return absf(offset.y - depth_offset * 0.55) <= attack_range
 
 func _spawn_attack_slash() -> void:
     var slash := SKILL_SLASH_SCENE.instantiate()
@@ -364,100 +592,85 @@ func _start_dash() -> void:
     can_dash = true
 
 func _use_skill() -> void:
-    can_skill = false
-    _skill_timer = skill_cooldown
-    AudioDirector.play_varied("slash_heavy", -2.0)
-    var hit_any: bool = false
+    _use_skill_slot(1)
+
+func _use_skill_slot(slot: int) -> bool:
+    if slot < 1 or slot > SKILL_SLOT_COUNT:
+        return false
+    if _slot_cooldowns[slot - 1] > 0.0:
+        AudioDirector.play("ui_denied", -8.0)
+        return false
+    var script: Script = SKILL_SCRIPTS.get(character_id)
+    if script == null:
+        return false
+    var cast_ok: bool = bool(script.cast(self, slot))
+    if not cast_ok:
+        return false
+    _slot_cooldowns[slot - 1] = _slot_durations[slot - 1]
     _active_attack_id = BattleAuthority.begin_attack()
     _active_proc = 0.8
-    _emit_skill_cast("skill")
-    match character_id:
-        "guanyu":
-            var slash := SKILL_SLASH_SCENE.instantiate()
-            get_parent().add_child(slash)
-            slash.global_position = global_position + Vector2(facing * 48.0, 0)
-            slash.scale.x = facing
-            for body in get_tree().get_nodes_in_group("enemies"):
-                var offset: Vector2 = body.global_position - global_position
-                if offset.x * facing < 0.0:
-                    continue
-                if absf(offset.x) <= skill_range_x + 48.0 and absf(offset.y) <= skill_range_y + 40.0:
-                    body.take_damage(skill_damage, global_position)
-                    _spawn_hit_effect(body.global_position)
-                    _spawn_damage_number(body.global_position, skill_damage)
-                    _emit_hit_event(body, skill_damage, "skill")
-                    hit_any = true
-        "zhaoyun":
-            var pierce_width := 40.0
-            var pierce_length := 220.0
-            for body in get_tree().get_nodes_in_group("enemies"):
-                var offset: Vector2 = body.global_position - global_position
-                if offset.x * facing < 0.0:
-                    continue
-                if absf(offset.x) <= pierce_length and absf(offset.y) <= pierce_width:
-                    body.take_damage(skill_damage, global_position)
-                    _spawn_hit_effect(body.global_position)
-                    _spawn_damage_number(body.global_position, skill_damage)
-                    _emit_hit_event(body, skill_damage, "skill")
-                    hit_any = true
-        "zhangfei":
-            var roar_radius := 140.0
-            for body in get_tree().get_nodes_in_group("enemies"):
-                var offset: Vector2 = body.global_position - global_position
-                if offset.length() <= roar_radius:
-                    body.take_damage(skill_damage, global_position)
-                    _spawn_hit_effect(body.global_position)
-                    _spawn_damage_number(body.global_position, skill_damage)
-                    _emit_hit_event(body, skill_damage, "skill")
-                    hit_any = true
-        "huangzhong":
-            var arrow_width := 36.0
-            var arrow_length := 380.0
-            for body in get_tree().get_nodes_in_group("enemies"):
-                var offset: Vector2 = body.global_position - global_position
-                if offset.x * facing < 0.0:
-                    continue
-                if absf(offset.x) <= arrow_length and absf(offset.y) <= arrow_width:
-                    body.take_damage(skill_damage, global_position)
-                    _spawn_hit_effect(body.global_position)
-                    _spawn_damage_number(body.global_position, skill_damage)
-                    _emit_hit_event(body, skill_damage, "skill")
-                    hit_any = true
-        "zhugeliang":
-            var burn_radius := 110.0
-            for body in get_tree().get_nodes_in_group("enemies"):
-                var offset: Vector2 = body.global_position - global_position
-                if offset.length() <= burn_radius:
-                    body.take_damage(skill_damage, global_position)
-                    _spawn_hit_effect(body.global_position)
-                    _spawn_damage_number(body.global_position, skill_damage)
-                    _emit_hit_event(body, skill_damage, "skill")
-                    hit_any = true
-        "huaxiong":
-            var smash_radius := 150.0
-            for body in get_tree().get_nodes_in_group("enemies"):
-                var offset: Vector2 = body.global_position - global_position
-                if absf(offset.x) <= smash_radius and absf(offset.y) <= 110.0:
-                    body.take_damage(skill_damage, global_position)
-                    _spawn_hit_effect(body.global_position)
-                    _spawn_damage_number(body.global_position, skill_damage)
-                    _emit_hit_event(body, skill_damage, "skill")
-                    hit_any = true
+    _emit_skill_cast(_skill_cast_key(slot))
+    if sprite.has_method("play_skill"):
+        sprite.play_skill(maxf(_slot_durations[slot - 1] * 0.6, 0.5))
+    AudioDirector.play_varied("slash_heavy", -2.0)
+    _shake_camera()
+    _start_hit_stop()
+    AudioDirector.play("hit_crit", -3.0)
+    InputSetup.vibrate(0.45, 0.7, 0.1)
+    add_rage(10)
+    if slot == 1:
+        can_skill = false
+        _skill_timer = _slot_durations[0]
+        await get_tree().create_timer(_slot_durations[0], true, false, true).timeout
+        can_skill = true
+    return true
 
-    if hit_any:
-        _shake_camera()
-        _start_hit_stop()
-        AudioDirector.play("hit_crit", -2.0)
-        InputSetup.vibrate(0.5, 0.8, 0.12)
-    add_rage(12)
-
-    await get_tree().create_timer(skill_cooldown, true, false, true).timeout
-    can_skill = true
+func _skill_cast_key(slot: int) -> String:
+    var character := CharacterDatabase.get_character(character_id)
+    var actives: Array = character.get("actives", [])
+    if slot - 1 < actives.size():
+        return str(actives[slot - 1].get("key", "skill_%d" % slot))
+    return "skill_%d" % slot
 
 func get_skill_progress() -> float:
     if can_skill:
         return 1.0
     return clampf(1.0 - _skill_timer / skill_cooldown, 0.0, 1.0)
+
+func get_skill_slot_progress(slot: int) -> float:
+    if slot < 1 or slot > SKILL_SLOT_COUNT:
+        return 0.0
+    var duration := _slot_durations[slot - 1]
+    if duration <= 0.0 or _slot_cooldowns[slot - 1] <= 0.0:
+        return 1.0
+    return clampf(1.0 - _slot_cooldowns[slot - 1] / duration, 0.0, 1.0)
+
+func get_skill_slot_ready(slot: int) -> bool:
+    if slot < 1 or slot > SKILL_SLOT_COUNT:
+        return false
+    return _slot_cooldowns[slot - 1] <= 0.0
+
+func get_skill_loadout() -> Array[Dictionary]:
+    var character := CharacterDatabase.get_character(character_id)
+    var actives: Array = character.get("actives", [])
+    var result: Array[Dictionary] = []
+    for index in SKILL_SLOT_COUNT:
+        var entry := {"slot": index + 1, "name": "技能 %d" % (index + 1), "desc": "", "ready": true, "progress": 1.0}
+        if index < actives.size():
+            var active: Dictionary = actives[index]
+            entry["name"] = str(active.get("name", entry["name"]))
+            entry["desc"] = str(active.get("desc", ""))
+            entry["cooldown"] = float(active.get("cooldown", skill_cooldown))
+        entry["ready"] = get_skill_slot_ready(index + 1)
+        entry["progress"] = get_skill_slot_progress(index + 1)
+        result.append(entry)
+    return result
+
+func get_passive_info() -> Dictionary:
+    return CharacterDatabase.get_character(character_id).get("passive", {})
+
+func get_variant_info() -> Dictionary:
+    return CharacterDatabase.get_character(character_id).get("variant", {})
 
 func _use_ultimate() -> void:
     is_ultimate_active = true
@@ -485,7 +698,7 @@ func _use_ultimate() -> void:
             var offset: Vector2 = body.global_position - global_position
             if absf(offset.x) <= ultimate_radius and absf(offset.y) <= ultimate_radius:
                 body.take_damage(ultimate_damage, global_position)
-                _spawn_hit_effect(body.global_position)
+                VfxDirector.impact(get_parent(), body.global_position, "ultimate")
                 _spawn_damage_number(body.global_position, ultimate_damage)
                 _emit_hit_event(body, ultimate_damage, "ultimate")
                 hit_any = true
@@ -507,7 +720,7 @@ func take_damage(amount: int, source_position: Vector2 = global_position) -> voi
     BattleAuthority.request_player_damage(network_owner_id, amount, source_position)
 
 func receive_authority_player_damage(amount: int, source_position: Vector2) -> void:
-    if current_health <= 0 or is_ultimate_active:
+    if current_health <= 0 or is_downed or is_ultimate_active or invulnerable_time_left > 0.0:
         return
     if shield_points > 0:
         var absorbed := mini(shield_points, amount)
@@ -519,6 +732,9 @@ func receive_authority_player_damage(amount: int, source_position: Vector2) -> v
         return
     current_health = maxi(current_health - amount, 0)
     health_changed.emit(current_health, maximum_health)
+    if sprite.has_method("play_hit"):
+        sprite.play_hit(0.22)
+    VfxDirector.impact(get_parent(), global_position, "hurt")
     AudioDirector.play_varied("hurt", -3.0)
     InputSetup.vibrate(0.6, 0.9, 0.16)
     var knockback_direction := signf(global_position.x - source_position.x)
@@ -532,28 +748,23 @@ func receive_authority_player_damage(amount: int, source_position: Vector2) -> v
         })
     BattleAuthority.broadcast_player_health(network_owner_id, current_health, maximum_health)
     if current_health == 0:
-        AudioDirector.play("death")
-        died.emit()
-        queue_free()
+        if sprite.has_method("play_death"):
+            sprite.play_death()
+        BattleAuthority.handle_player_downed(self)
 
 func receive_authority_player_health(current: int, maximum: int) -> void:
-    if current_health <= 0:
-        return
     maximum_health = maximum
     current_health = current
     health_changed.emit(current_health, maximum_health)
-    if current_health == 0:
-        died.emit()
-        queue_free()
 
 func heal(amount: int) -> void:
-    if current_health <= 0:
+    if current_health <= 0 or is_downed:
         return
     current_health = mini(current_health + amount, maximum_health)
     health_changed.emit(current_health, maximum_health)
 
 func add_shield(amount: int) -> void:
-    if current_health <= 0 or amount <= 0:
+    if current_health <= 0 or is_downed or amount <= 0:
         return
     shield_points = mini(shield_points + amount, get_shield_cap())
     shield_changed.emit(shield_points)

@@ -38,31 +38,39 @@ var _sync_timer: float = 0.0
 var _last_text_sync_ms: int = 0
 var _last_sent_text: String = ""
 var _progress_text: String = ""
+var _mechanic_hint_text: String = ""
+var _mechanic_hint_time_left: float = 0.0
 var _escort_objective: Node = null
 var _burn_objective: Node = null
 
 func _physics_process(delta: float) -> void:
     if _completed or _failed:
         return
+    if _mechanic_hint_time_left > 0.0:
+        _mechanic_hint_time_left = maxf(_mechanic_hint_time_left - delta, 0.0)
+        if _mechanic_hint_time_left == 0.0:
+            _mechanic_hint_text = ""
+            if _progress_text != "":
+                objective_progress.emit(_progress_text)
     if not BattleAuthority.is_authority:
         return
     match objective_type:
         ObjectiveType.SURVIVE:
             _elapsed += delta
-            objective_progress.emit("坚守 %d / %d 秒" % [int(_elapsed), int(survive_duration)])
+            _set_progress_text("坚守 %d / %d 秒" % [int(_elapsed), int(survive_duration)])
             if _elapsed >= survive_duration:
                 _complete()
         ObjectiveType.DEFEND:
             _elapsed += delta
             _apply_gate_pressure(delta)
-            objective_progress.emit("守城 %d/%d 秒 | 城门 %d/%d" % [
+            _set_progress_text("守城 %d/%d 秒 | 城门 %d/%d" % [
                 int(_elapsed), int(defend_duration), defend_gate_health, defend_gate_max_health
             ])
             if _elapsed >= defend_duration:
                 _complete()
         ObjectiveType.ESCAPE:
             _elapsed += delta
-            objective_progress.emit("突围剩余 %d 秒" % maxi(int(escape_duration - _elapsed), 0))
+            _set_progress_text("突围剩余 %d 秒" % maxi(int(escape_duration - _elapsed), 0))
             if _elapsed >= escape_duration:
                 fail()
         ObjectiveType.KILL_GENERAL:
@@ -170,8 +178,17 @@ func notify_escape_reached() -> void:
 func get_progress_text() -> String:
     return _progress_text
 
+func notify_mechanic_progress(text: String, duration: float = 2.5) -> void:
+    if text == "":
+        return
+    _mechanic_hint_text = text
+    _mechanic_hint_time_left = maxf(duration, 0.1)
+    objective_progress.emit(text)
+
 func _set_progress_text(text: String) -> void:
     _progress_text = text
+    if _mechanic_hint_time_left > 0.0:
+        return
     objective_progress.emit(text)
     if not BattleAuthority.is_authority or not NetworkManager.is_network_active() or not multiplayer.is_server():
         return

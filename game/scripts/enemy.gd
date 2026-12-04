@@ -9,6 +9,9 @@ signal died
 @export var attack_interval: float = 1.5
 @export var attack_range: float = 60.0
 @export var coin_count: int = 1
+@export var depth_speed: float = 150.0
+@export var depth_limit: float = 96.0
+@export var depth_attack_tolerance: float = 52.0
 
 var current_health: int
 var attack_timer: float = 0.0
@@ -18,6 +21,8 @@ var network_enemy_id: int = 0
 var _last_hit_attacker: Node = null
 var _stun_timer: float = 0.0
 var _base_modulate: Color = Color(1, 1, 1, 1)
+var depth_offset: float = 0.0
+var _base_sprite_offset: Vector2 = Vector2.ZERO
 
 const DEATH_EFFECT_SCENE := preload("res://game/scenes/vfx/death_effect.tscn")
 const COIN_SCENE := preload("res://game/scenes/objects/coin.tscn")
@@ -30,6 +35,8 @@ const COIN_SCENE := preload("res://game/scenes/objects/coin.tscn")
 func _ready() -> void:
     current_health = maximum_health
     _apply_enemy_art()
+    if sprite != null:
+        _base_sprite_offset = sprite.position
     if sprite != null:
         _base_modulate = sprite.modulate
     if Progression != null:
@@ -73,11 +80,14 @@ func _physics_process(delta: float) -> void:
 
     var direction_x := target.global_position.x - global_position.x
     velocity.x = signf(direction_x) * move_speed
+    var target_depth := clampf(float(target.get("depth_offset")), -depth_limit, depth_limit)
+    depth_offset = move_toward(depth_offset, target_depth, depth_speed * delta)
     if not is_on_floor():
         velocity.y += gravity * delta
 
     attack_timer -= delta
-    if absf(direction_x) <= attack_range and attack_timer <= 0.0:
+    var in_depth_range := absf(target_depth - depth_offset) <= depth_attack_tolerance
+    if absf(direction_x) <= attack_range and in_depth_range and attack_timer <= 0.0:
         attack_timer = attack_interval
         _attack()
 
@@ -91,6 +101,9 @@ func _physics_process(delta: float) -> void:
             sprite.play_walk()
         else:
             sprite.play_idle()
+    if sprite != null:
+        sprite.position = _base_sprite_offset + Vector2(0.0, depth_offset * 0.5)
+    z_index = int(depth_offset)
     move_and_slide()
     _sync_network_position()
 
@@ -235,7 +248,9 @@ func _attack() -> void:
         sprite.play_attack(attack_interval * 0.6)
     AudioDirector.play_varied("slash", -9.0)
     if is_instance_valid(target) and target.has_method("take_damage"):
-        target.take_damage(attack_damage, global_position)
+        var target_depth := float(target.get("depth_offset"))
+        if absf(target_depth - depth_offset) <= depth_attack_tolerance:
+            target.take_damage(attack_damage, global_position)
 
 func _find_nearest_player() -> Node2D:
     var nearest: Node2D = null

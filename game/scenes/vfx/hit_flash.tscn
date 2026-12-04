@@ -1,0 +1,14 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://game/scripts/vfx/hit_flash.gd" id="1_flash"]
+[ext_resource type="Shader" path="res://game/scripts/vfx/flat_tint.gdshader" id="2_flat"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_flat"]
+shader = ExtResource("2_flat")
+shader_parameter/flat_color = Color(1, 1, 1, 1)
+
+[node name="HitFlash" type="Node2D"]
+script = ExtResource("1_flash")
+
+[node name="Ink" type="AnimatedSprite2D" parent="."]
+material = SubResource("ShaderMaterial_flat")

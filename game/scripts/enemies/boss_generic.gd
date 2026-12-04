@@ -14,14 +14,24 @@ var _charge_timer: float = 0.0
 var _charge_direction: float = 1.0
 var _is_charging: bool = false
 
-# Bosses that already have a dedicated 6x3 strip in res://assets/actors/.
+# Boss art ids. The P1-1 delivery provides 18 individual frames per character
+# under res://assets/actors/bosses/<id>/; actor_animation falls back to the
+# legacy 6x3 strips when those frames are absent.
 const BOSS_ART := {
     "lvbu": "lvbu",
-    "zhangjiao": "spearman_yellow",
+    "zhangjiao": "zhangjiao",
+    "yanliang": "yanliang",
+    "wenchou": "wenchou",
+    "zhouyu": "zhouyu",
+    "simayi": "simayi",
+    "menghuo": "menghuo",
+    "zhurong": "zhurong",
+    "zuoci": "zuoci",
+    "yanliang_wenchou": "yanliang",
 }
 
-# Placeholder strips for bosses still awaiting art, plus a tint so each one reads
-# differently on screen. Swap the value to the real strip name once it arrives.
+# Placeholder strips for aliases whose real frames are missing, plus a tint so
+# each one reads differently on screen.
 const BOSS_ART_FALLBACK := {
     "yanliang_wenchou": {"art": "spearman_blue", "tint": Color(0.72, 0.84, 1.0)},
     "menghuo": {"art": "infantry_yellow", "tint": Color(1.0, 0.82, 0.62)},
@@ -52,10 +62,6 @@ func _apply_boss_art() -> void:
         return
     var art_name := str(BOSS_ART.get(boss_id, ""))
     var tint := Color(1.0, 1.0, 1.0)
-    if art_name == "" and BOSS_ART_FALLBACK.has(boss_id):
-        var fallback: Dictionary = BOSS_ART_FALLBACK[boss_id]
-        art_name = str(fallback["art"])
-        tint = fallback["tint"]
     if art_name == "":
         return
     art_sprite.display_height = 178.0
@@ -65,6 +71,16 @@ func _apply_boss_art() -> void:
         var body_visual := get_node_or_null("Visual") as Polygon2D
         if body_visual != null:
             body_visual.visible = false
+        return
+    if not BOSS_ART_FALLBACK.has(boss_id):
+        return
+    var fallback: Dictionary = BOSS_ART_FALLBACK[boss_id]
+    art_sprite.set_actor_id(str(fallback["art"]))
+    if art_sprite.has_method("has_art") and art_sprite.has_art():
+        art_sprite.modulate = fallback["tint"]
+        var fallback_visual := get_node_or_null("Visual") as Polygon2D
+        if fallback_visual != null:
+            fallback_visual.visible = false
 
 func _apply_look() -> void:
     var visual_node := get_node_or_null("Visual") as Polygon2D
