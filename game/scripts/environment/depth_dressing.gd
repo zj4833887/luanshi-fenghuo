@@ -16,6 +16,10 @@ const MAX_DEPTH := 150.0
 ## 远景空气透视：越靠后的摆设越接近砂雾色、对比越低；近景反而更沉一点。
 const HAZE := Color(0.80, 0.74, 0.64)
 const FAR_TINT_MAX := 0.46
+## 前景道具在画面上是纯黑剪影时最像「贴纸」。真实手绘前景会有暖色受光面
+## 和一点体积感，所以近端不是压暗，而是抬亮到暖木色再补高光。
+const NEAR_LIGHT := Color(0.62, 0.46, 0.30)
+const NEAR_TINT_MAX := 0.34
 
 ## 每一行是一层摆设：纵深比例、道具种类、横向占位比例。
 ## 负值在远端（玩家背后），正值在近端（玩家身前）。
@@ -80,7 +84,44 @@ func _apply_atmosphere(prop: Node2D, depth: float) -> void:
         _lift_colors(prop, HAZE, far * FAR_TINT_MAX)
     else:
         prop.modulate = Color(1.0, 1.0, 1.0, 1.0)
-        _lift_colors(prop, Color(0.10, 0.07, 0.05), t * 0.30)
+        # 近端：抬到暖木色，让轮廓里有受光面，而不是一团黑。
+        _lift_colors(prop, NEAR_LIGHT, t * NEAR_TINT_MAX)
+        _add_rim_light(prop)
+
+## 近景道具补一条朝向画面光源（左上）的亮边。纯程序化形状没有法线，
+## 加一条 1px 的暖色描边就能把它从剪影读成有体积的物件。
+func _add_rim_light(prop: Node2D) -> void:
+    if prop.has_node("RimLight"):
+        return
+    var rim := Line2D.new()
+    rim.name = "RimLight"
+    rim.width = 2.0
+    rim.antialiased = true
+    rim.default_color = Color(0.98, 0.82, 0.55, 0.34)
+    rim.z_index = 0
+    var points := PackedVector2Array()
+    for child in prop.get_children():
+        if not (child is Polygon2D):
+            continue
+        var polygon := child as Polygon2D
+        if polygon.polygon.size() < 3:
+            continue
+        # 沿轮廓取整圈，但只保留朝向光源（左上）的那一段，避免像描边贴纸。
+        var segment := PackedVector2Array()
+        var count := polygon.polygon.size()
+        for index in count:
+            var point := polygon.position + polygon.polygon[index]
+            if point.x + point.y > 0.0:
+                continue
+            segment.append(point)
+        if segment.size() < 2:
+            continue
+        points.append_array(segment)
+        if points.size() >= 8:
+            break
+    if points.size() >= 2:
+        rim.points = points
+        prop.add_child(rim)
 
 ## 把整棵子树的颜色按比例插值到目标色。远端抬向雾色、近端压向墨色，
 ## 这样纯程序化的黑白剪影才会真的融进砂色背景。
