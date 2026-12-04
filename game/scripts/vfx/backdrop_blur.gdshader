@@ -7,6 +7,11 @@ uniform float blur_radius : hint_range(0.0, 12.0) = 2.0;
 uniform float desaturate : hint_range(0.0, 1.0) = 0.2;
 uniform vec4 aerial_tint : source_color = vec4(0.94, 0.96, 1.0, 1.0);
 uniform float aerial_strength : hint_range(0.0, 1.0) = 0.0;
+// The near plate is painted down past the walk line and ends on a hard dark
+// row, which reads as a ruled seam once the tiled ground takes over. Fading
+// the plate out below `ground_fade_start` lets the tile blend through instead.
+uniform float ground_fade_start : hint_range(0.0, 1.0) = 1.0;
+uniform float ground_fade_end : hint_range(0.0, 1.0) = 1.0;
 
 void fragment() {
     vec4 col = texture(TEXTURE, UV);
@@ -27,6 +32,10 @@ void fragment() {
     col.rgb = mix(col.rgb, vec3(luma), desaturate);
     if (aerial_strength > 0.001) {
         col.rgb = mix(col.rgb, col.rgb * aerial_tint.rgb, aerial_strength);
+    }
+    if (UV.y > ground_fade_start) {
+        float span = max(ground_fade_end - ground_fade_start, 0.0001);
+        col.a *= 1.0 - clamp((UV.y - ground_fade_start) / span, 0.0, 1.0);
     }
     COLOR = col;
 }

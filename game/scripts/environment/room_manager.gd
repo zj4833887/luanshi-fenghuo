@@ -387,11 +387,11 @@ func _ensure_floor_highlight() -> void:
         ground.add_child(highlight)
     highlight.polygon = PackedVector2Array([
         Vector2(-half_w, top_local), Vector2(half_w, top_local),
-        Vector2(half_w, top_local + 4.0), Vector2(-half_w, top_local + 4.0),
+        Vector2(half_w, top_local + 2.5), Vector2(-half_w, top_local + 2.5),
     ])
-    # A thin worn edge where the dirt meets the air, so the collision line is
-    # legible without a solid gold band across the whole screen.
-    highlight.color = Color(0.78, 0.63, 0.40, 0.22)
+    # A hairline of bounced light on the lip, not a gold band. Anything thicker
+    # than a couple of pixels reads as a UI rule drawn over the art.
+    highlight.color = Color(0.86, 0.72, 0.50, 0.10)
     var lip := ground.get_node_or_null("SurfaceLip") as Polygon2D
     if lip == null:
         lip = Polygon2D.new()
@@ -399,10 +399,12 @@ func _ensure_floor_highlight() -> void:
         lip.z_index = 2
         ground.add_child(lip)
     lip.polygon = PackedVector2Array([
-        Vector2(-half_w, top_local + 4.0), Vector2(half_w, top_local + 4.0),
-        Vector2(half_w, top_local + 11.0), Vector2(-half_w, top_local + 11.0),
+        Vector2(-half_w, top_local + 2.5), Vector2(half_w, top_local + 2.5),
+        Vector2(half_w, top_local + 7.0), Vector2(-half_w, top_local + 7.0),
     ])
-    lip.color = Color(0.24, 0.17, 0.11, 0.55)
+    # Contact shadow under the lip so the walkable edge stays legible without
+    # being outlined in gold.
+    lip.color = Color(0.12, 0.08, 0.05, 0.40)
     # The ground slab blocks the key light from reaching the dirt below the walk
     # line, which is what makes the surface read as a lit plane.
     var ground_occluder := LightOccluders.ground(ROOM_WIDTH + 400.0, FLOOR_BOTTOM - FLOOR_TOP)
@@ -591,19 +593,66 @@ func _add_palisade_banner(root: Node2D, mid_y: float) -> void:
         Vector2(24.0, 610.0 - mid_y), Vector2(0.0, 632.0 - mid_y),
         Vector2(-24.0, 610.0 - mid_y),
     ])
-    banner.color = Color(0.60, 0.11, 0.09)
+    # A flat saturated red reads as a sticker next to the painted backdrop.
+    # Cloth needs a value break, so the base is a dulled madder and the folds
+    # below carry the highlight and the shadow side.
+    banner.color = Color(0.42, 0.085, 0.070)
     root.add_child(banner)
+    # Windward shadow: the right third sits in the lee of the fold.
+    var shade := Polygon2D.new()
+    shade.name = "BannerShade"
+    shade.polygon = PackedVector2Array([
+        Vector2(6.0, 476.0 - mid_y), Vector2(24.0, 474.0 - mid_y),
+        Vector2(24.0, 610.0 - mid_y), Vector2(0.0, 632.0 - mid_y),
+        Vector2(2.0, 600.0 - mid_y),
+    ])
+    shade.color = Color(0.20, 0.035, 0.030, 0.72)
+    root.add_child(shade)
+    # Pole-side catch light: the top-left corner faces the campfire.
+    var catch := Polygon2D.new()
+    catch.name = "BannerLight"
+    catch.polygon = PackedVector2Array([
+        Vector2(-24.0, 474.0 - mid_y), Vector2(-13.0, 474.0 - mid_y),
+        Vector2(-13.0, 596.0 - mid_y), Vector2(-24.0, 604.0 - mid_y),
+    ])
+    catch.color = Color(0.62, 0.16, 0.12, 0.55)
+    root.add_child(catch)
+    # Two creases break the silhouette up so it is not one ruled rectangle.
+    for crease_x in [-6.0, 11.0]:
+        var crease := Polygon2D.new()
+        crease.name = "BannerCrease"
+        crease.polygon = PackedVector2Array([
+            Vector2(crease_x, 476.0 - mid_y), Vector2(crease_x + 1.6, 476.0 - mid_y),
+            Vector2(crease_x + 1.0, 612.0 - mid_y), Vector2(crease_x - 0.6, 606.0 - mid_y),
+        ])
+        crease.color = Color(0.16, 0.028, 0.024, 0.45)
+        root.add_child(crease)
+    # Tattered hem instead of a ruled bottom edge.
+    var hem := Polygon2D.new()
+    hem.name = "BannerHem"
+    hem.polygon = PackedVector2Array([
+        Vector2(-24.0, 596.0 - mid_y), Vector2(-16.0, 610.0 - mid_y),
+        Vector2(-8.0, 600.0 - mid_y), Vector2(0.0, 632.0 - mid_y),
+        Vector2(8.0, 604.0 - mid_y), Vector2(16.0, 614.0 - mid_y),
+        Vector2(24.0, 600.0 - mid_y), Vector2(24.0, 610.0 - mid_y),
+        Vector2(0.0, 632.0 - mid_y), Vector2(-24.0, 610.0 - mid_y),
+    ])
+    hem.color = Color(0.11, 0.020, 0.017, 0.55)
+    root.add_child(hem)
     var rod := Polygon2D.new()
     rod.polygon = PackedVector2Array([
         Vector2(-30.0, 466.0 - mid_y), Vector2(30.0, 466.0 - mid_y),
         Vector2(30.0, 474.0 - mid_y), Vector2(-30.0, 474.0 - mid_y),
     ])
-    rod.color = Color(0.94, 0.76, 0.34)
+    rod.color = Color(0.66, 0.50, 0.22)
     root.add_child(rod)
 
 func _add_palisade_torch(root: Node2D, mid_y: float) -> void:
     var flame_y := 408.0 - mid_y
-    for glow_radius in [86.0, 58.0]:
+    # The old 86/58px discs plus a 0.85-energy light blew the whole palisade
+    # into a flat orange slab. A tight falloff keeps the torch a light source
+    # instead of a wall-wide wash.
+    for glow_radius in [52.0, 34.0]:
         var glow := Polygon2D.new()
         var points := PackedVector2Array()
         for step in 18:
@@ -611,30 +660,33 @@ func _add_palisade_torch(root: Node2D, mid_y: float) -> void:
             points.append(Vector2(cos(angle) * float(glow_radius),
                 flame_y + sin(angle) * float(glow_radius)))
         glow.polygon = points
+        glow.name = "TorchGlow"
         glow.color = Color(1.0, 0.55, 0.16,
-            0.07 if float(glow_radius) > 60.0 else 0.10)
+            0.055 if float(glow_radius) > 40.0 else 0.08)
         root.add_child(glow)
     var outer := Polygon2D.new()
+    outer.name = "TorchFlameOuter"
     outer.polygon = PackedVector2Array([
-        Vector2(0.0, 350.0 - mid_y), Vector2(16.0, 388.0 - mid_y),
-        Vector2(11.0, 412.0 - mid_y), Vector2(-11.0, 412.0 - mid_y),
-        Vector2(-16.0, 388.0 - mid_y),
+        Vector2(0.0, 366.0 - mid_y), Vector2(12.0, 392.0 - mid_y),
+        Vector2(8.0, 410.0 - mid_y), Vector2(-8.0, 410.0 - mid_y),
+        Vector2(-12.0, 392.0 - mid_y),
     ])
-    outer.color = Color(0.98, 0.46, 0.10, 0.92)
+    outer.color = Color(0.92, 0.40, 0.09, 0.80)
     root.add_child(outer)
     var inner := Polygon2D.new()
+    inner.name = "TorchFlameInner"
     inner.polygon = PackedVector2Array([
-        Vector2(0.0, 370.0 - mid_y), Vector2(8.0, 394.0 - mid_y),
-        Vector2(5.0, 410.0 - mid_y), Vector2(-5.0, 410.0 - mid_y),
-        Vector2(-8.0, 394.0 - mid_y),
+        Vector2(0.0, 380.0 - mid_y), Vector2(6.0, 396.0 - mid_y),
+        Vector2(4.0, 408.0 - mid_y), Vector2(-4.0, 408.0 - mid_y),
+        Vector2(-6.0, 396.0 - mid_y),
     ])
-    inner.color = Color(1.0, 0.87, 0.42)
+    inner.color = Color(1.0, 0.82, 0.38, 0.88)
     root.add_child(inner)
     var light := PointLight2D.new()
     light.name = "TorchLight"
     light.position = Vector2(0.0, flame_y)
     light.color = Color(1.0, 0.74, 0.42)
-    light.energy = 0.85
-    light.texture_scale = 2.2
+    light.energy = 0.42
+    light.texture_scale = 1.15
     light.texture = LightingPipeline.radial_texture()
     root.add_child(light)

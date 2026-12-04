@@ -37,6 +37,15 @@ const FLAME := Color(0.96, 0.57, 0.18, 0.95)
 const FLAME_CORE := Color(1.0, 0.84, 0.42, 0.95)
 const SHADOW := Color(0.015, 0.012, 0.01, 0.38)
 const GLOW := Color(0.95, 0.48, 0.12, 0.18)
+## Canvas 没有法线，单一纯色填充在任何光照下都是一张纸。所有大块面都改用
+## 顶点渐变：顶部保持本色（受光）、底部压暗（入土），轮廓里就有了体积。
+## 顶点色会被 Godot 钳到 1.0，所以基色取「受光面」的亮度，只往下压。
+const SHADE_BOTTOM := Color(0.52, 0.48, 0.46, 1.0)
+const WOOD_BOTTOM := Color(0.58, 0.50, 0.42, 1.0)
+const TENT_LIT := Color(0.235, 0.200, 0.163, 1.0)
+const TENT_SHADE := Color(0.118, 0.098, 0.082, 1.0)
+const PLANK_LIT := Color(0.190, 0.163, 0.130, 1.0)
+const PLANK_SHADE := Color(0.108, 0.092, 0.076, 1.0)
 
 ## 构建一个场景模块。position 是脚底锚点，seed_value 控制同一模块的细微
 ## 随机变化；相同 seed 会得到相同的轮廓。
@@ -94,27 +103,53 @@ static func z_index_for(kind: String) -> int:
 static func _build_tent(root: Node2D, rng: RandomNumberGenerator) -> void:
     var lean := rng.randf_range(-3.0, 3.0)
     _add_shadow(root, Vector2(100.0, 16.0), Vector2(0.0, -2.0))
-    _add_polygon(root, "TentBody", PackedVector2Array([
+    _add_shaded_polygon(root, "TentBody", PackedVector2Array([
         Vector2(-94.0, 0.0),
         Vector2(-76.0 + lean, -72.0),
         Vector2(0.0, -118.0),
         Vector2(76.0 + lean, -72.0),
         Vector2(94.0, 0.0),
-    ]), INK_SOFT, 1)
+    ]), TENT_LIT, Color.WHITE, SHADE_BOTTOM, 1)
+    # Canvas has no normals, so a single flat fill stays a paper cut-out no
+    # matter what the lights do. Break the tent into a lit windward half and a
+    # shaded lee half; that value split is what makes the silhouette read as a
+    # volume even after the far-haze lift flattens it.
+    _add_shaded_polygon(root, "TentLee", PackedVector2Array([
+        Vector2(0.0, -118.0),
+        Vector2(76.0 + lean, -72.0),
+        Vector2(94.0, 0.0),
+        Vector2(0.0, 0.0),
+    ]), TENT_SHADE, Color.WHITE, SHADE_BOTTOM, 2)
+    _add_shaded_polygon(root, "TentLit", PackedVector2Array([
+        Vector2(-94.0, 0.0),
+        Vector2(-76.0 + lean, -72.0),
+        Vector2(0.0, -118.0),
+        Vector2(0.0, 0.0),
+    ]), TENT_LIT, Color(1.10, 1.06, 1.00, 1.0), SHADE_BOTTOM, 2)
+    # Guy ropes: two hairlines leaving the ridge. They give the eye a scale cue
+    # and stop the canvas from floating on the dirt.
+    for side in [-1.0, 1.0]:
+        _add_line(root, "TentRope", PackedVector2Array([
+            Vector2(0.0, -116.0),
+            Vector2(side * 108.0, -4.0),
+        ]), Color(0.10, 0.085, 0.07, 0.55), 1.2, 3)
     _add_polygon(root, "TentDoor", PackedVector2Array([
         Vector2(-24.0, 0.0),
         Vector2(-20.0, -54.0),
         Vector2(0.0, -68.0),
         Vector2(20.0, -54.0),
         Vector2(24.0, 0.0),
-    ]), INK, 2)
-    _add_line(root, "TentTrim", PackedVector2Array([
+    ]), Color(0.045, 0.038, 0.032, 1.0), 3)
+    # 只有迎光的那条棱有暖色高光；整圈描金会让帐篷变成贴纸。
+    _add_line(root, "TentRim", PackedVector2Array([
         Vector2(-91.0, -3.0),
         Vector2(-73.0 + lean, -70.0),
         Vector2(0.0, -115.0),
-        Vector2(73.0 + lean, -70.0),
-        Vector2(91.0, -3.0),
-    ]), GOLD_DIM, 2.0, 3)
+    ]), Color(0.86, 0.70, 0.46, 0.30), 1.6, 3)
+    _add_line(root, "TentHemShade", PackedVector2Array([
+        Vector2(-92.0, -6.0),
+        Vector2(92.0, -6.0),
+    ]), Color(0.03, 0.026, 0.022, 0.55), 5.0, 3)
     _add_line(root, "RidgeLine", PackedVector2Array([
         Vector2(0.0, -118.0),
         Vector2(0.0, -130.0),
@@ -134,26 +169,27 @@ static func _build_fence(root: Node2D, rng: RandomNumberGenerator) -> void:
         var half_width := rng.randf_range(6.5, 8.5)
         var tip := rng.randf_range(8.0, 14.0)
         var lean := rng.randf_range(-1.5, 1.5)
-        var color := INK_SOFT if index % 2 == 0 else INK
-        _add_polygon(root, "Plank%d" % index, PackedVector2Array([
+        var color := PLANK_LIT if index % 2 == 0 else PLANK_SHADE
+        _add_shaded_polygon(root, "Plank%d" % index, PackedVector2Array([
             Vector2(x - half_width, 0.0),
             Vector2(x - half_width + lean, -height),
             Vector2(x + lean, -height - tip),
             Vector2(x + half_width + lean, -height),
             Vector2(x + half_width, 0.0),
-        ]), color, 1)
+        ]), color, Color.WHITE, SHADE_BOTTOM, 1)
     _add_line(root, "UpperRail", PackedVector2Array([
         Vector2(-78.0, -52.0),
         Vector2(78.0, -50.0),
-    ]), GOLD_DIM, 4.0, 2)
+    ]), Color(0.155, 0.130, 0.104, 1.0), 4.0, 2)
     _add_line(root, "LowerRail", PackedVector2Array([
         Vector2(-78.0, -24.0),
         Vector2(78.0, -22.0),
-    ]), GOLD_DIM, 3.0, 2)
-    _add_line(root, "GoldCap", PackedVector2Array([
-        Vector2(-77.0, -50.0),
-        Vector2(77.0, -48.0),
-    ]), GOLD, 1.0, 3)
+    ]), Color(0.130, 0.108, 0.086, 1.0), 3.0, 2)
+    # 木料顶面的窄高光，只沿上缘一条，读作受光而不是描边。
+    _add_line(root, "RailSheen", PackedVector2Array([
+        Vector2(-77.0, -53.0),
+        Vector2(77.0, -51.0),
+    ]), Color(0.92, 0.76, 0.50, 0.20), 1.2, 3)
     _attach_occluder(root, _rect_points(Vector2(164.0, 68.0), Vector2(0.0, -34.0)), "fence")
 
 static func _build_banner(root: Node2D, rng: RandomNumberGenerator) -> void:
@@ -171,12 +207,40 @@ static func _build_banner(root: Node2D, rng: RandomNumberGenerator) -> void:
         Vector2(-4.0, -160.0),
         Vector2(64.0 + wave, -154.0),
     ]), INK_LIGHT, 3.0, 2)
-    _add_polygon(root, "BannerCloth", PackedVector2Array([
+    var cloth := PackedVector2Array([
         Vector2(2.0, -166.0),
         Vector2(62.0 + wave, -158.0),
         Vector2(56.0 + wave, -116.0),
         Vector2(8.0, -122.0),
-    ]), BANNER_RED, 1)
+    ])
+    _add_polygon(root, "BannerCloth", cloth, BANNER_RED, 1)
+    # Cloth folds: a darker band down the windward third and a lighter
+    # highlight near the pole, so the banner reads as fabric instead of a
+    # flat red rectangle at gameplay distance.
+    _add_polygon(root, "BannerFoldShade", PackedVector2Array([
+        Vector2(22.0, -163.0),
+        Vector2(34.0 + wave * 0.4, -161.0),
+        Vector2(31.0 + wave * 0.4, -119.0),
+        Vector2(20.0, -120.0),
+    ]), Color(0.17, 0.045, 0.04, 0.85), 2)
+    _add_polygon(root, "BannerFoldLight", PackedVector2Array([
+        Vector2(4.0, -165.0),
+        Vector2(15.0, -163.5),
+        Vector2(14.0, -121.0),
+        Vector2(5.0, -121.5),
+    ]), Color(0.46, 0.14, 0.10, 0.75), 2)
+    _add_line(root, "BannerCrease", PackedVector2Array([
+        Vector2(45.0 + wave * 0.7, -159.0),
+        Vector2(42.0 + wave * 0.7, -117.5),
+    ]), Color(0.19, 0.05, 0.045, 0.7), 1.6, 2)
+    # Tattered bottom hem: a shallow zigzag instead of a ruled edge.
+    _add_line(root, "BannerHem", PackedVector2Array([
+        Vector2(8.0, -122.0),
+        Vector2(18.0, -125.0),
+        Vector2(30.0 + wave * 0.3, -120.0),
+        Vector2(42.0 + wave * 0.3, -124.0),
+        Vector2(56.0 + wave, -116.0),
+    ]), Color(0.12, 0.035, 0.03, 0.8), 2.2, 2)
     _add_line(root, "BannerTrim", PackedVector2Array([
         Vector2(4.0, -164.0),
         Vector2(60.0 + wave, -156.0),
@@ -240,38 +304,38 @@ static func _build_brazier(root: Node2D, rng: RandomNumberGenerator) -> void:
 static func _build_crate(root: Node2D, rng: RandomNumberGenerator) -> void:
     var tilt := rng.randf_range(-1.0, 1.0)
     _add_shadow(root, Vector2(38.0, 8.0), Vector2(0.0, -1.0))
-    _add_polygon(root, "CrateBody", PackedVector2Array([
+    _add_shaded_polygon(root, "CrateBody", PackedVector2Array([
         Vector2(-28.0, 0.0),
         Vector2(28.0, 0.0),
         Vector2(28.0 + tilt, -42.0),
         Vector2(-28.0 + tilt, -42.0),
-    ]), INK_SOFT, 1)
-    _add_polygon(root, "CrateLid", PackedVector2Array([
+    ]), PLANK_LIT, Color.WHITE, WOOD_BOTTOM, 1)
+    _add_shaded_polygon(root, "CrateLid", PackedVector2Array([
         Vector2(-28.0 + tilt, -42.0),
         Vector2(28.0 + tilt, -42.0),
         Vector2(24.0 + tilt, -50.0),
         Vector2(-24.0 + tilt, -50.0),
-    ]), INK_LIGHT, 2)
+    ]), Color(0.245, 0.208, 0.166, 1.0), Color.WHITE, WOOD_BOTTOM, 2)
     _add_line(root, "PlankSeamTop", PackedVector2Array([
         Vector2(-27.0, -14.0),
         Vector2(27.0, -14.0),
-    ]), GOLD_DIM, 1.5, 2)
+    ]), Color(0.10, 0.084, 0.068, 0.85), 1.5, 2)
     _add_line(root, "PlankSeamBottom", PackedVector2Array([
         Vector2(-27.0, -28.0),
         Vector2(27.0, -28.0),
-    ]), GOLD_DIM, 1.5, 2)
+    ]), Color(0.10, 0.084, 0.068, 0.85), 1.5, 2)
     _add_line(root, "GoldBand", PackedVector2Array([
         Vector2(0.0, -2.0),
         Vector2(0.0, -40.0),
-    ]), GOLD, 3.0, 3)
+    ]), Color(0.42, 0.31, 0.15, 0.9), 3.0, 3)
     _add_line(root, "CornerBraceLeft", PackedVector2Array([
         Vector2(-24.0, -4.0),
         Vector2(-17.0, -38.0),
-    ]), GOLD_DIM, 2.0, 3)
+    ]), Color(0.30, 0.23, 0.13, 0.9), 2.0, 3)
     _add_line(root, "CornerBraceRight", PackedVector2Array([
         Vector2(24.0, -4.0),
         Vector2(17.0, -38.0),
-    ]), GOLD_DIM, 2.0, 3)
+    ]), Color(0.30, 0.23, 0.13, 0.9), 2.0, 3)
     _attach_occluder(root, _rect_points(Vector2(56.0, 46.0), Vector2(0.0, -23.0)), "crate")
 
 static func _build_dead_tree(root: Node2D, rng: RandomNumberGenerator) -> void:
@@ -335,6 +399,48 @@ static func _add_polygon(
     polygon.z_index = z
     polygon.antialiased = true
     parent.add_child(polygon)
+    return polygon
+
+## 带接地暗带的面。Godot 4 的 Polygon2D 顶点色会覆盖而不是乘算底色，直接把
+## 面刷白，所以这里改成「本色面 + 底部一条半透明暗带」：代价是一个额外多边形，
+## 但能稳定地把物件压回地面，不再像悬空的纸片。
+static func _add_shaded_polygon(
+    parent: Node2D,
+    node_name: String,
+    points: PackedVector2Array,
+    color: Color,
+    _top: Color,
+    bottom: Color,
+    z: int = 0
+) -> Polygon2D:
+    var polygon := _add_polygon(parent, node_name, points, color, z)
+    var min_y := INF
+    var max_y := -INF
+    var min_x := INF
+    var max_x := -INF
+    for point in points:
+        min_y = minf(min_y, point.y)
+        max_y = maxf(max_y, point.y)
+        min_x = minf(min_x, point.x)
+        max_x = maxf(max_x, point.x)
+    var span := maxf(max_y - min_y, 1.0)
+    var band_top := max_y - maxf(span * 0.26, 3.0)
+    var band := PackedVector2Array([
+        Vector2(min_x - 2.0, band_top),
+        Vector2(max_x + 2.0, band_top),
+        Vector2(max_x + 2.0, max_y + 2.0),
+        Vector2(min_x - 2.0, max_y + 2.0),
+    ])
+    var shade := Color(
+        color.r * bottom.r,
+        color.g * bottom.g,
+        color.b * bottom.b,
+        color.a * 0.62
+    )
+    # 用多边形裁剪而不是直接盖一个矩形，暗带才会顺着物件轮廓收边。
+    var clipped := Geometry2D.intersect_polygons(points, band)
+    for index in clipped.size():
+        _add_polygon(parent, "%s_Contact%d" % [node_name, index], clipped[index], shade, z + 1)
     return polygon
 
 static func _add_line(

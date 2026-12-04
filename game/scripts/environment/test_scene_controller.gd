@@ -220,7 +220,10 @@ func _apply_level_theme() -> void:
         ])
         marker.add_child(pole)
         var pennant := Polygon2D.new()
-        pennant.color = theme["accent"].darkened(0.45)
+        # Saturated yellow under an additive key light clips to pure white.
+        # Desaturate and drop the value so the pennant reads as dyed cloth.
+        var cloth: Color = theme["accent"]
+        pennant.color = cloth.lerp(Color(0.30, 0.14, 0.06), 0.55).darkened(0.25)
         pennant.polygon = PackedVector2Array([
             Vector2(3, -height + 6.0),
             Vector2(3 + 34.0, -height + 20.0),
@@ -229,6 +232,17 @@ func _apply_level_theme() -> void:
             Vector2(3, -height + 40.0),
         ])
         marker.add_child(pennant)
+        # A darker inner panel keeps the cloth from reading as a flat highlight
+        # sticker once bloom touches the edge.
+        var fold := Polygon2D.new()
+        fold.color = pennant.color.darkened(0.35)
+        fold.polygon = PackedVector2Array([
+            Vector2(3, -height + 20.0),
+            Vector2(3 + 22.0, -height + 27.0),
+            Vector2(3 + 14.0, -height + 37.0),
+            Vector2(3, -height + 34.0),
+        ])
+        marker.add_child(fold)
         decoration_root.add_child(marker)
 
 ## Silhouette grass tufts and rocks pinned to the very front of the frame. They
@@ -413,7 +427,9 @@ func _build_parallax_layers(backdrop_layer: CanvasLayer, key: String) -> bool:
         ground_fill = ColorRect.new()
         ground_fill.name = "GroundFill"
         ground_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        ground_fill.color = CHAPTER_THEMES.get(chapter_id, CHAPTER_THEMES["chapter1"])["ground"]
+        # Near-black base under the tile: the walk line has to be the brightest
+        # thing in the lower third or the actors stop reading against the dirt.
+        ground_fill.color = Color(0.055, 0.045, 0.038, 1.0)
         root.add_child(ground_fill)
         root.move_child(ground_fill, 0)
     # Tiling ground texture sits on top of the flat fill so the area below the
@@ -451,6 +467,25 @@ func _build_parallax_layers(backdrop_layer: CanvasLayer, key: String) -> bool:
         root.move_child(ground_shade, 2)
     ground_shade.texture = _make_ground_shade_texture()
     ground_shade.modulate = Color(1.0, 1.0, 1.0, 1.0)
+    # The tiled ground plate begins on a hard opaque row, which reads as a
+    # ruled line straight across the walk line. A short gradient in the
+    # plate's own haze colour dissolves that seam.
+    var ground_seam := root.get_node_or_null("GroundSeam") as TextureRect
+    if ground_seam == null:
+        ground_seam = TextureRect.new()
+        ground_seam.name = "GroundSeam"
+        ground_seam.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        ground_seam.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+        ground_seam.stretch_mode = TextureRect.STRETCH_SCALE
+        ground_seam.anchor_right = 0.0
+        ground_seam.anchor_bottom = 0.0
+        root.add_child(ground_seam)
+        root.move_child(ground_seam, 3)
+    ground_seam.texture = _make_ground_seam_texture()
+    # The near/fore plates now fade out under the walk line, so a haze band on
+    # top of the tile only adds a pale strip. Keep it as a whisper of contact
+    # light instead of a visible ledge.
+    ground_seam.modulate = Color(1.0, 1.0, 1.0, 0.35)
     _parallax_layers.clear()
     for entry in available:
         var definition: Dictionary = entry["definition"]
@@ -494,18 +529,29 @@ func _make_layer_material(suffix: String) -> ShaderMaterial:
     material.set_shader_parameter("blur_radius", float(entry["blur"]))
     material.set_shader_parameter("desaturate", float(entry["desat"]))
     material.set_shader_parameter("aerial_strength", float(entry["tint"]))
+    # The near/fore plates are painted right past the walk line and end on an
+    # opaque row of dirt. Drawn over the tiled ground that row reads as a hard
+    # ruled seam, so fade those two plates out just below the art ground row and
+    # let the tile carry the play field.
+    if suffix == "near" or suffix == "fore":
+        material.set_shader_parameter("ground_fade_start", 0.895)
+        material.set_shader_parameter("ground_fade_end", 1.0)
     return material
 
 ## Vertical gradient laid over the tiled ground so the band darkens toward the
 ## bottom of the frame instead of ending in a hard repeated edge.
 func _make_ground_shade_texture() -> GradientTexture2D:
     var gradient := Gradient.new()
-    gradient.offsets = PackedFloat32Array([0.0, 0.18, 0.66, 1.0])
+    # The play field should read as a shadowed plane that recedes, not a lit
+    # orange plate: start with a soft scrim right under the walk line, keep a
+    # sliver of bounce in the middle, and sink to near-black at the frame edge.
+    gradient.offsets = PackedFloat32Array([0.0, 0.10, 0.42, 0.72, 1.0])
     gradient.colors = PackedColorArray([
-        Color(0.0, 0.0, 0.0, 0.0),
-        Color(0.07, 0.05, 0.035, 0.08),
-        Color(0.05, 0.035, 0.025, 0.30),
-        Color(0.03, 0.02, 0.015, 0.58),
+        Color(0.02, 0.015, 0.01, 0.30),
+        Color(0.02, 0.015, 0.01, 0.16),
+        Color(0.02, 0.015, 0.01, 0.34),
+        Color(0.015, 0.012, 0.008, 0.62),
+        Color(0.01, 0.008, 0.005, 0.86),
     ])
     var texture := GradientTexture2D.new()
     texture.gradient = gradient
@@ -514,6 +560,27 @@ func _make_ground_shade_texture() -> GradientTexture2D:
     texture.fill_to = Vector2(0.0, 1.0)
     texture.width = 8
     texture.height = 256
+    return texture
+
+## Blend band that sits on the ground plate's top edge. It starts in the haze
+## colour the painted terrain ends on and fades out, so the tile looks like it
+## continues the ground instead of being pasted on.
+func _make_ground_seam_texture() -> GradientTexture2D:
+    var gradient := Gradient.new()
+    gradient.offsets = PackedFloat32Array([0.0, 0.30, 0.68, 1.0])
+    gradient.colors = PackedColorArray([
+        Color(0.74, 0.66, 0.54, 0.92),
+        Color(0.70, 0.61, 0.49, 0.55),
+        Color(0.66, 0.56, 0.44, 0.18),
+        Color(0.62, 0.52, 0.40, 0.0),
+    ])
+    var texture := GradientTexture2D.new()
+    texture.gradient = gradient
+    texture.fill = GradientTexture2D.FILL_LINEAR
+    texture.fill_from = Vector2(0.0, 0.0)
+    texture.fill_to = Vector2(0.0, 1.0)
+    texture.width = 8
+    texture.height = 128
     return texture
 
 func _get_parallax_focus_x() -> float:
@@ -552,6 +619,7 @@ func _update_parallax_backdrop(delta: float) -> void:
     var ground_fill := root.get_node_or_null("GroundFill") as ColorRect if root != null else null
     var ground_tile := root.get_node_or_null("GroundTile") as TextureRect if root != null else null
     var ground_shade := root.get_node_or_null("GroundShade") as TextureRect if root != null else null
+    var ground_seam := root.get_node_or_null("GroundSeam") as TextureRect if root != null else null
     var below_ground := maxf(0.0, viewport_size.y - ground_screen_y)
     if ground_fill != null:
         ground_fill.position = Vector2(0.0, ground_screen_y)
@@ -559,10 +627,17 @@ func _update_parallax_backdrop(delta: float) -> void:
     if ground_tile != null and ground_tile.texture != null:
         ground_tile.position = Vector2(0.0, ground_screen_y)
         ground_tile.size = Vector2(viewport_size.x, below_ground)
-        ground_tile.modulate = Color(1.0, 1.0, 1.0, 0.55)
+        # The tile art is a warm mid-brown; at 0.55 it dominates the frame and
+        # the play field turns into an orange carpet. Keep it as a texture hint
+        # on a dark plane instead.
+        ground_tile.modulate = Color(0.55, 0.50, 0.44, 0.26)
     if ground_shade != null and ground_shade.texture != null:
         ground_shade.position = Vector2(0.0, ground_screen_y)
         ground_shade.size = Vector2(viewport_size.x, below_ground)
+    if ground_seam != null and ground_seam.texture != null:
+        # Overlap the plate slightly so the fade starts above the hard row.
+        ground_seam.position = Vector2(0.0, ground_screen_y - 8.0)
+        ground_seam.size = Vector2(viewport_size.x, 30.0)
 
     for entry in _parallax_layers:
         var layer := entry["node"] as TextureRect
@@ -617,12 +692,12 @@ func _upgrade_torch_flames() -> void:
         _replace_torch_flame(torch)
 
 func _collect_torches(node: Node, out: Array) -> void:
-    if node is Polygon2D:
-        var polygon := node as Polygon2D
-        if polygon.polygon.size() == 5 and absf(polygon.color.r - 0.98) < 0.02 \
-            and absf(polygon.color.g - 0.46) < 0.03:
-            out.append(polygon.get_parent())
-            return
+    # Match on the authored node name instead of the flame colour: the palette
+    # is tuned per chapter, and a colour match silently stops finding torches
+    # the moment the art is retinted.
+    if node.name == "TorchFlameOuter":
+        out.append(node.get_parent())
+        return
     for child in node.get_children():
         _collect_torches(child, out)
 
@@ -634,12 +709,11 @@ func _replace_torch_flame(holder: Node) -> void:
     for child in holder.get_children():
         if child is Polygon2D:
             var polygon := child as Polygon2D
-            if polygon.polygon.size() != 5:
-                continue
-            var is_flame := absf(polygon.color.r - 0.98) < 0.02 \
-                or (polygon.color.r > 0.95 and polygon.color.g > 0.8)
+            var is_flame := polygon.name == "TorchFlameOuter" \
+                or polygon.name == "TorchFlameInner" \
+                or polygon.name == "TorchGlow"
             if is_flame:
-                if not found:
+                if not found and polygon.name == "TorchFlameOuter":
                     for point in polygon.polygon:
                         anchor += point
                     anchor /= float(polygon.polygon.size())
@@ -655,8 +729,10 @@ func _replace_torch_flame(holder: Node) -> void:
     var glow := Sprite2D.new()
     glow.name = "Glow"
     glow.texture = _make_torch_glow_texture()
-    glow.scale = Vector2(2.4, 2.4)
-    glow.modulate = Color(1.0, 1.0, 1.0, 0.62)
+    # 2.4x of a 128px gradient is a 300px halo: it washed the whole palisade
+    # into flat orange. The light should pool at the flame, not flood the wall.
+    glow.scale = Vector2(1.35, 1.35)
+    glow.modulate = Color(1.0, 1.0, 1.0, 0.40)
     flicker.add_child(glow)
     var flame := Sprite2D.new()
     flame.name = "Flame"

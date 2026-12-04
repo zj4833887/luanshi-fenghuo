@@ -277,6 +277,10 @@ func _setup_atmosphere() -> void:
                 _screen_grade.call("set_low_health", float(current) / maxf(float(maximum), 1.0))
             )
             _screen_grade.call("set_low_health", float(current_health) / maxf(float(maximum_health), 1.0))
+    if _screen_grade.has_method("set_chapter"):
+        var chapter_value: Variant = host.get("chapter_id")
+        var chapter_id := "" if chapter_value == null else str(chapter_value)
+        _screen_grade.call("set_chapter", chapter_id)
 
 func _make_dust() -> CPUParticles2D:
     var dust := CPUParticles2D.new()
@@ -292,9 +296,12 @@ func _make_dust() -> CPUParticles2D:
     dust.gravity = Vector2(5.0, -7.0)
     dust.initial_velocity_min = 5.0
     dust.initial_velocity_max = 20.0
-    dust.scale_amount_min = 1.0
-    dust.scale_amount_max = 3.0
-    dust.color = Color(1.0, 0.86, 0.63, 0.26)
+    # Big bright motes read as lens bokeh over the dark plates and as a
+    # snowstorm over the bright ones. Keep them small and dim; they should be
+    # felt, not counted.
+    dust.scale_amount_min = 0.35
+    dust.scale_amount_max = 1.05
+    dust.color = Color(1.0, 0.87, 0.68, 0.11)
     dust.local_coords = false
     dust.z_index = -2
     dust.texture = _make_soft_dot_texture()

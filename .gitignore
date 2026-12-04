@@ -1,6 +1,8 @@
 # Godot cache and editor state
 .godot/
 *.tmp
+# Local image backups produced by the art repair scripts
+*.bak
 
 # Local tooling / browser profiles
 tools_*.gd
