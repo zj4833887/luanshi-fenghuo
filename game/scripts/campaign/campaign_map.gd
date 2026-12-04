@@ -41,6 +41,8 @@ const OBJECTIVE_LABELS := {
     "kill_general": "斩将",
     "capture_flag": "夺旗",
     "escape": "突围",
+    "escort": "护送",
+    "burn_granary": "焚粮",
     "boss": "讨伐",
     "altar": "献祭",
 }
@@ -68,6 +70,9 @@ func _ready() -> void:
     _selection_pending = false
     _seed_rng.seed = GameState.run_seed + hash(chapter_id) + current_layer * 7919
     _show_layer()
+    _broadcast_altar_state_to_clients.call_deferred()
+    if NetworkManager.is_network_active() and not NetworkManager.is_host:
+        _request_altar_state.call_deferred()
 
 func set_chapter(value: String) -> void:
     chapter_id = value
@@ -92,7 +97,7 @@ func _show_layer() -> void:
         return
 
     if NetworkManager.is_network_active() and not NetworkManager.is_host:
-        status_label.text = "等待房主选择关卡…"
+        status_label.text = _client_waiting_text()
         options_box.add_child(_create_waiting_label())
         _refresh_preview()
         return
@@ -112,20 +117,36 @@ func _show_layer() -> void:
         status_label.text = "种子 %d ｜ 选择下一战" % GameState.run_seed
     title_label.text = "%s - 第 %d 层%s" % [chapter["name"], current_layer + 1, cycle_text]
 
-    for level in layers[current_layer]:
-        if level["type"] == "curse_altar":
-            continue
+    if is_altar_claimed():
+        status_label.text += " ｜ 已献祭"
+        if is_free_chest_claimed():
+            status_label.text += " · 免费宝箱已领取"
+
+    var cards := _build_layer_cards(current_layer)
+    var has_playable := false
+    for level in cards:
+        if str(level.get("type", "battle")) != "curse_altar":
+            has_playable = true
         options_box.add_child(_create_level_card(level))
-    if current_layer == layers.size() - 1:
-        var curse_card := _create_level_card({
-            "id": "%s_altar" % chapter_id,
-            "name": "血祭祭坛",
-            "type": "curse_altar",
-            "difficulty": 0,
-            "objective": "altar"
-        })
-        curse_card.pressed.connect(_on_curse_altar_selected)
-        options_box.add_child(curse_card)
+    if not has_playable:
+        # 祭坛只是 Boss 前的可选奖励，不能单独占满一层；否则会没有可进入的关卡。
+        # 数据层出现“整层只有祭坛”时，回退到上一层最后一个战斗节点，避免战役地图卡死。
+        var fallback_layer := current_layer - 1
+        while fallback_layer >= 0:
+            var fallback_levels: Array = layers[fallback_layer]
+            for level in fallback_levels:
+                if str(level.get("type", "battle")) != "curse_altar":
+                    status_label.text = "祭坛层数据异常，已回退到上一层"
+                    options_box.add_child(_create_level_card(level))
+                    has_playable = true
+                    break
+            if has_playable:
+                break
+            fallback_layer -= 1
+        if not has_playable:
+            status_label.text = "本章暂无可进入关卡"
+            _refresh_preview()
+            return
     if Progression.has_challenge("all_main_chapters"):
         var cycle_button := Button.new()
         cycle_button.text = "进入轮回 +%d（通关全部主线后解锁）" % (GameState.cycle_count + 1)
@@ -140,6 +161,107 @@ func _show_layer() -> void:
         options_box.add_child(chapter_button)
     _refresh_preview()
     UIFactory.focus_first(options_box)
+
+func _build_layer_cards(layer_index: int) -> Array:
+    var chapter := LevelDatabase.get_chapter(chapter_id)
+    var layers: Array = chapter.get("layers", [])
+    if layer_index < 0 or layer_index >= layers.size():
+        return []
+
+    var cards: Array = []
+    var has_altar := false
+    var has_boss := false
+    for level in layers[layer_index]:
+        var level_type := str(level.get("type", "battle"))
+        if level_type == "curse_altar":
+            has_altar = true
+            if is_altar_claimed():
+                continue
+        if level_type == "boss":
+            has_boss = true
+        var card: Dictionary = level.duplicate(true)
+        card["_map_layer"] = layer_index - 1 if level_type == "curse_altar" else layer_index
+        cards.append(card)
+
+    if layer_index == layers.size() - 2:
+        if not has_altar and not is_altar_claimed():
+            cards.append({
+                "id": "%s_altar_cycle%d" % [chapter_id, GameState.cycle_count],
+                "name": "血祭祭坛",
+                "type": "curse_altar",
+                "difficulty": 0,
+                "objective": "altar",
+                "_map_layer": layer_index - 1,
+            })
+        if not has_boss:
+            var boss_level := _find_next_boss_level(layer_index + 1)
+            if not boss_level.is_empty():
+                cards.append(boss_level)
+    return cards
+
+func _find_next_boss_level(from_layer: int) -> Dictionary:
+    var chapter := LevelDatabase.get_chapter(chapter_id)
+    var layers: Array = chapter.get("layers", [])
+    for layer_index in range(maxi(from_layer, 0), layers.size()):
+        for level in layers[layer_index]:
+            if str(level.get("type", "")) == "boss":
+                var boss_level: Dictionary = level.duplicate(true)
+                boss_level["_map_layer"] = layer_index
+                return boss_level
+    return {}
+
+func get_layer_cards(layer_index: int) -> Array:
+    return _build_layer_cards(layer_index)
+
+func _altar_flag() -> String:
+    return "altar_claimed_%s_s%d_c%d" % [chapter_id, GameState.run_seed, GameState.cycle_count]
+
+func _altar_chest_flag() -> String:
+    return "altar_chest_%s_s%d_c%d" % [chapter_id, GameState.run_seed, GameState.cycle_count]
+
+func is_altar_claimed() -> bool:
+    return Progression.has_challenge(_altar_flag())
+
+func is_free_chest_claimed() -> bool:
+    return Progression.has_challenge(_altar_chest_flag())
+
+func _can_write_altar_state() -> bool:
+    return not NetworkManager.is_network_active() or NetworkManager.is_host
+
+func _mark_altar_reward_claimed() -> void:
+    if not _can_write_altar_state():
+        return
+    Progression.unlock_challenge(_altar_flag())
+    Progression.unlock_challenge(_altar_chest_flag())
+    Progression.save_progress()
+
+func _broadcast_altar_state_to_clients() -> void:
+    if not NetworkManager.is_network_active() or not NetworkManager.is_host:
+        return
+    _sync_altar_state.rpc(is_altar_claimed(), is_free_chest_claimed())
+
+func _request_altar_state() -> void:
+    if not NetworkManager.is_network_active() or NetworkManager.is_host:
+        return
+    _server_altar_state_request.rpc_id(1)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _server_altar_state_request() -> void:
+    if not NetworkManager.is_network_active() or not multiplayer.is_server():
+        return
+    _sync_altar_state.rpc_id(
+        multiplayer.get_remote_sender_id(), is_altar_claimed(), is_free_chest_claimed()
+    )
+
+@rpc("authority", "call_remote", "reliable")
+func _sync_altar_state(altar_claimed: bool, chest_claimed: bool) -> void:
+    if altar_claimed and not Progression.has_challenge(_altar_flag()):
+        Progression.challenge_flags.append(_altar_flag())
+    if chest_claimed and not Progression.has_challenge(_altar_chest_flag()):
+        Progression.challenge_flags.append(_altar_chest_flag())
+    if not is_inside_tree():
+        return
+    _show_layer()
 
 func _create_level_card(level: Dictionary) -> Button:
     var level_type := str(level.get("type", "battle"))
@@ -197,6 +319,8 @@ func _show_level_preview(button: Button) -> void:
         "kill_general": hint = "直取敌将，斩首即胜。"
         "capture_flag": hint = "站入旗圈完成占领。"
         "escape": hint = "在时限内抵达突围出口。"
+        "escort": hint = "护送粮车到终点，别让它被毁。"
+        "burn_granary": hint = "突入粮仓，在时限内烧毁全部粮囤。"
         "boss": hint = "先完成点将充能，再讨伐关底主将。"
         "altar": hint = "以生命为代价换取强力诅咒，Boss 前可选。"
     preview_text.text = "%s\n\n类型：%s\n难度：%s\n\n%s\n\n操作：WASD 移动 · J 攻击 · K 冲刺 · L 技能 · U 大招 · T 锦囊 · Start 暂停" % [
@@ -222,6 +346,13 @@ func _create_waiting_label() -> Label:
     label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     return label
 
+func _client_waiting_text() -> String:
+    if is_altar_claimed():
+        if is_free_chest_claimed():
+            return "房主已献祭 ｜ 免费宝箱已领取 ｜ 等待房主选择下一战…"
+        return "房主已献祭 ｜ 等待房主选择下一战…"
+    return "等待房主选择关卡…"
+
 func _create_chapter_switcher() -> Button:
     var button := Button.new()
     button.text = "切换到已解锁章节"
@@ -245,8 +376,29 @@ func _get_type_display(type: String) -> String:
 func _on_level_selected(level: Dictionary) -> void:
     if _selection_pending:
         return
+    if str(level.get("type", "battle")) == "curse_altar" and is_altar_claimed():
+        status_label.text = "本章已献祭 ｜ 免费宝箱已领取"
+        return
     _selection_pending = true
-    var config := {
+    var config := prepare_level_launch(level)
+    if NetworkManager.is_network_active():
+        if NetworkManager.is_host:
+            NetworkManager.broadcast_level_selection(config)
+            _start_level.call_deferred(config)
+        return
+    _start_level(config)
+
+func prepare_level_launch(level: Dictionary) -> Dictionary:
+    var config := build_level_config(level)
+    if str(level.get("type", "battle")) == "curse_altar":
+        if is_altar_claimed():
+            config["already_claimed"] = true
+            return config
+        _mark_altar_reward_claimed()
+    return config
+
+func build_level_config(level: Dictionary) -> Dictionary:
+    return {
         "level_id": str(level["id"]),
         "level_type": str(level["type"]),
         "chapter_id": chapter_id,
@@ -257,14 +409,8 @@ func _on_level_selected(level: Dictionary) -> void:
         "selected_character": GameState.selected_character,
         "run_seed": GameState.run_seed,
         "cycle_count": GameState.cycle_count,
-        "map_layer": current_layer
+        "map_layer": int(level.get("_map_layer", current_layer))
     }
-    if NetworkManager.is_network_active():
-        if NetworkManager.is_host:
-            NetworkManager.broadcast_level_selection(config)
-            _start_level.call_deferred(config)
-        return
-    _start_level(config)
 
 func _on_network_level_selected(config: Dictionary) -> void:
     _start_level(config)
@@ -321,7 +467,11 @@ func _start_level(config: Dictionary) -> void:
 func _on_curse_altar_selected() -> void:
     if _selection_pending:
         return
+    if is_altar_claimed():
+        status_label.text = "本章已献祭 ｜ 免费宝箱已领取"
+        return
     _selection_pending = true
+    _mark_altar_reward_claimed()
     var config := {
         "level_id": "%s_altar_cycle%d" % [chapter_id, GameState.cycle_count],
         "level_type": "curse_altar",
@@ -333,7 +483,7 @@ func _on_curse_altar_selected() -> void:
         "selected_character": GameState.selected_character,
         "run_seed": GameState.run_seed,
         "cycle_count": GameState.cycle_count,
-        "map_layer": current_layer
+        "map_layer": current_layer - 1
     }
     if NetworkManager.is_network_active():
         if NetworkManager.is_host:

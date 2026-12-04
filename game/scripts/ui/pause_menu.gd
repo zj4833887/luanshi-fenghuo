@@ -4,6 +4,7 @@ extends CanvasLayer
 @onready var menu_button: Button = $CenterContainer/PauseBox/MenuButton
 
 var _paused: bool = false
+var _returning_to_menu: bool = false
 
 func _unhandled_input(event: InputEvent) -> void:
     if event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel"):
@@ -26,6 +27,12 @@ func _ready() -> void:
     UIFactory.prepare_button(menu_button, Vector2(320, 58))
 
 func _on_return_menu() -> void:
+    if _returning_to_menu:
+        return
+    _returning_to_menu = true
     get_tree().paused = false
     AudioDirector.stop_music()
+    if NetworkManager.is_network_active():
+        NetworkManager.notify_battle_leave()
+    await NetworkManager.leave_game()
     get_tree().change_scene_to_file("res://game/scenes/menus/main_menu.tscn")

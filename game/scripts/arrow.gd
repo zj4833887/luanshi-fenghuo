@@ -3,6 +3,8 @@ extends Area2D
 @export var speed: float = 520.0
 @export var damage: int = 12
 @export var lifetime: float = 2.0
+@export var burn_damage: int = 0
+@export var burn_duration: float = 0.0
 
 const DAMAGE_NUMBER_SCENE := preload("res://game/scenes/vfx/damage_number.tscn")
 
@@ -34,6 +36,8 @@ func _on_body_entered(body: Node2D) -> void:
         return
     if body.is_in_group("players") and body.has_method("take_damage"):
         body.take_damage(damage, global_position)
+        if burn_damage > 0 and burn_duration > 0.0 and body.has_method("apply_burn"):
+            body.apply_burn(burn_damage, burn_duration)
         var damage_number := DAMAGE_NUMBER_SCENE.instantiate()
         get_parent().add_child(damage_number)
         damage_number.global_position = body.global_position + Vector2(0, -48)

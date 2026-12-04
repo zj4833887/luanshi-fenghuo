@@ -62,9 +62,20 @@ func _ready() -> void:
     _check("single_local_player", _count_local_players() == 1)
     var restored := _find_local_player()
     if restored != null:
-        _check("position_restored", restored.global_position.distance_to(old_position) <= 12.0)
-    await tree.create_timer(5.0).timeout
+        var position_ok := await _wait_position_restored(old_position, 5.0)
+        _check("position_restored", position_ok)
+    else:
+        _check("position_restored", false)
     _finish()
+
+func _wait_position_restored(expected: Vector2, timeout: float) -> bool:
+    var deadline := Time.get_ticks_msec() + int(timeout * 1000.0)
+    while Time.get_ticks_msec() < deadline:
+        var current := _find_local_player()
+        if current != null and current.global_position.distance_to(expected) <= 12.0:
+            return true
+        await tree.create_timer(0.1).timeout
+    return false
 
 func _find_player(owner_id: int) -> Node:
     for player_node in get_tree().get_nodes_in_group("players"):

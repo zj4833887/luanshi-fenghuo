@@ -10,12 +10,12 @@ const LEVELS := {
             ],
             [
                 {"id": "c1_camp_b", "name": "黄巾营地深处", "type": "battle", "difficulty": 2, "objective": "survive"},
-                {"id": "c1_altar", "name": "血祭祭坛", "type": "curse_altar", "difficulty": 0, "objective": "altar"},
                 {"id": "c1_event", "name": "废弃祭坛", "type": "event", "difficulty": 1},
                 {"id": "c1_rest", "name": "休整营", "type": "rest", "difficulty": 0}
             ],
             [
-                {"id": "c1_boss", "name": "广宗", "type": "boss", "difficulty": 3, "objective": "boss"}
+                {"id": "c1_boss", "name": "广宗", "type": "boss", "difficulty": 3, "objective": "boss"},
+                {"id": "c1_altar", "name": "血祭祭坛", "type": "curse_altar", "difficulty": 0, "objective": "altar"}
             ]
         ]
     },
@@ -23,15 +23,17 @@ const LEVELS := {
         "name": "讨伐董卓",
         "layers": [
             [{"id": "c2_hulao", "name": "虎牢关", "type": "battle", "difficulty": 2, "objective": "kill_general"}],
-            [{"id": "c2_luoyang", "name": "洛阳焚城", "type": "battle", "difficulty": 2, "objective": "escape"}],
-            [{"id": "c2_altar", "name": "血祭祭坛", "type": "curse_altar", "difficulty": 0, "objective": "altar"}],
+            [
+                {"id": "c2_luoyang", "name": "洛阳焚城", "type": "battle", "difficulty": 2, "objective": "escort"},
+                {"id": "c2_altar", "name": "血祭祭坛", "type": "curse_altar", "difficulty": 0, "objective": "altar"}
+            ],
             [{"id": "c2_boss", "name": "吕布", "type": "boss", "difficulty": 4, "objective": "boss"}]
         ]
     },
     "chapter3": {
         "name": "官渡之战",
         "layers": [
-            [{"id": "c3_wuchao", "name": "乌巢粮仓", "type": "battle", "difficulty": 3, "objective": "survive"}],
+            [{"id": "c3_wuchao", "name": "乌巢粮仓", "type": "battle", "difficulty": 3, "objective": "burn_granary"}],
             [{"id": "c3_banner", "name": "官渡营寨", "type": "battle", "difficulty": 2, "objective": "capture_flag"}],
             [{"id": "c3_boss", "name": "颜良文丑", "type": "boss", "difficulty": 5, "objective": "boss"}]
         ]

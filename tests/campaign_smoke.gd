@@ -3,6 +3,7 @@ extends Node
 const BATTLE := preload("res://game/scenes/environment/test_plain.tscn")
 const LevelDatabase := preload("res://game/scripts/campaign/level_database.gd")
 const BossDatabase := preload("res://game/scripts/campaign/boss_database.gd")
+const CAMPAIGN_MAP := preload("res://game/scenes/menus/campaign_map.tscn")
 
 var checks: Array[String] = []
 var _level_count: int = 0
@@ -21,6 +22,7 @@ func _ready() -> void:
             for level in layers[layer_index]:
                 await _run_level(chapter_id, layer_index, level)
 
+    await _run_altar_reward_flow()
     _check("total_levels_25", _level_count == 25)
     var fail_text := " ".join(checks)
     print("RESULT " + fail_text)
@@ -74,6 +76,68 @@ func _run_level(chapter_id: String, layer_index: int, level: Dictionary) -> void
             _check("%s_altar" % label, scene.get("_curse_altar") != null)
 
     scene.queue_free()
+    await get_tree().process_frame
+
+func _run_altar_reward_flow() -> void:
+    GameState.run_seed = 20261204
+    GameState.cycle_count = 0
+    Progression.unlocked_chapters.assign(["chapter1", "chapter2"])
+    Progression.challenge_flags.clear()
+    Progression.chapter_layer_progress.erase("chapter2")
+
+    var map := CAMPAIGN_MAP.instantiate()
+    get_tree().root.add_child(map)
+    await get_tree().process_frame
+    map.set("chapter_id", "chapter2")
+    map.call("set_chapter", "chapter2")
+    var layer_count: int = LevelDatabase.get_chapter("chapter2")["layers"].size()
+    var altar_layer := layer_count - 2
+    map.set("current_layer", altar_layer)
+    map.call("_show_layer")
+    await get_tree().process_frame
+
+    var cards: Array = map.call("get_layer_cards", altar_layer)
+    var has_altar := false
+    var has_boss := false
+    var altar_card: Dictionary = {}
+    for card in cards:
+        var card_type := str(card.get("type", ""))
+        if card_type == "curse_altar":
+            has_altar = true
+            altar_card = card
+        elif card_type == "boss":
+            has_boss = true
+    _check("altar_flow_cards_altar", has_altar)
+    _check("altar_flow_cards_boss", has_boss)
+
+    if not altar_card.is_empty():
+        var config: Dictionary = map.call("build_level_config", altar_card)
+        _check("altar_flow_reward_layer_stays", int(config.get("map_layer", -1)) == altar_layer - 1)
+        map.call("prepare_level_launch", altar_card)
+        await get_tree().process_frame
+        _check("altar_flow_claimed", bool(map.call("is_altar_claimed")))
+        _check("altar_flow_chest_claimed", bool(map.call("is_free_chest_claimed")))
+        _check("altar_flow_layer_not_advanced", int(Progression.get_chapter_layer("chapter2")) == 0)
+
+        var cards_after: Array = map.call("get_layer_cards", altar_layer)
+        var altar_after := false
+        var boss_after := false
+        for card in cards_after:
+            var card_type := str(card.get("type", ""))
+            if card_type == "curse_altar":
+                altar_after = true
+            elif card_type == "boss":
+                boss_after = true
+        _check("altar_flow_no_repeat_card", not altar_after)
+        _check("altar_flow_boss_still_available", boss_after)
+
+        var claims_before: int = Progression.challenge_flags.size()
+        map.call("prepare_level_launch", altar_card)
+        await get_tree().process_frame
+        _check("altar_flow_no_double_claim", bool(map.call("is_altar_claimed")))
+        _check("altar_flow_no_duplicate_flags", Progression.challenge_flags.size() == claims_before)
+
+    map.queue_free()
     await get_tree().process_frame
 
 func _check(label: String, ok: bool) -> void:

@@ -50,6 +50,9 @@ func disable_choices() -> void:
             child.disabled = true
 
 func _describe_curse(item: Dictionary) -> String:
+    var custom := str(item.get("description", ""))
+    if custom != "":
+        return custom
     match item["effect_type"]:
         "curse_attack_for_health": return "攻击 +%d，最大生命 -150" % item["value"]
         "curse_skill_for_health": return "技能/大招 +%d，最大生命 -120" % item["value"]

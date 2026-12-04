@@ -32,6 +32,15 @@ const DEFEND_GATE_POSITION := Vector2(960, 560)
 const PLAYER_SPAWN_POSITIONS := [
     Vector2(480, 520), Vector2(620, 520), Vector2(760, 520), Vector2(900, 520)
 ]
+const PARALLAX_LAYERS := [
+    {"suffix": "sky", "shift": 14.0, "alpha": 1.0},
+    {"suffix": "far", "shift": 46.0, "alpha": 0.98},
+    {"suffix": "mid", "shift": 88.0, "alpha": 0.96},
+    {"suffix": "near", "shift": 140.0, "alpha": 0.94},
+    {"suffix": "fore", "shift": 200.0, "alpha": 0.9},
+]
+const PARALLAX_ANCHOR_X := 480.0
+const PARALLAX_SPAN := 2400.0
 
 @export var selected_character: String = "guanyu"
 @export var level_id: String = ""
@@ -70,6 +79,8 @@ var _level_choice: Node
 var _choice_options: Array = []
 var _disconnected_player_states: Dictionary = {}
 var _awaiting_resync_after_reconnect: bool = false
+var _parallax_layers: Array = []
+var _parallax_focus_x: float = PARALLAX_ANCHOR_X
 
 func _ready() -> void:
     _initialize_seed()
@@ -203,6 +214,16 @@ func _setup_battle_backdrop(theme: Dictionary) -> void:
         color_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
         backdrop_layer.add_child(color_rect)
     color_rect.color = theme["sky"]
+    var parallax_key := _resolve_parallax_key()
+    if _build_parallax_layers(backdrop_layer, parallax_key):
+        var layered_art := backdrop_layer.get_node_or_null("ChapterArt") as TextureRect
+        if layered_art != null:
+            layered_art.visible = false
+        var layered_fade := backdrop_layer.get_node_or_null("SeamFade") as Control
+        if layered_fade != null:
+            layered_fade.visible = false
+        _parallax_focus_x = _get_parallax_focus_x()
+        return
     var texture_path := "res://assets/backgrounds/%s.png" % chapter_id
     if not ResourceLoader.exists(texture_path):
         return
@@ -223,9 +244,93 @@ func _setup_battle_backdrop(theme: Dictionary) -> void:
         texture_rect.grow_horizontal = Control.GROW_DIRECTION_BOTH
         texture_rect.grow_vertical = Control.GROW_DIRECTION_BEGIN
         backdrop_layer.add_child(texture_rect)
+    texture_rect.visible = true
     _setup_backdrop_fade(backdrop_layer, theme["sky"])
     texture_rect.texture = load(texture_path)
     texture_rect.modulate = Color(1.0, 1.0, 1.0, 0.92)
+
+func _resolve_parallax_key() -> String:
+    for candidate in [level_id, chapter_id]:
+        var key := str(candidate)
+        if key == "":
+            continue
+        if ResourceLoader.exists("res://assets/backgrounds/layers/%s_sky.png" % key):
+            return key
+        if ResourceLoader.exists("res://assets/backgrounds/layers/%s_mid.png" % key):
+            return key
+    return ""
+
+func _build_parallax_layers(backdrop_layer: CanvasLayer, key: String) -> bool:
+    if key == "":
+        return false
+    var available: Array = []
+    for definition in PARALLAX_LAYERS:
+        var suffix := str(definition["suffix"])
+        var path := "res://assets/backgrounds/layers/%s_%s.png" % [key, suffix]
+        if ResourceLoader.exists(path):
+            available.append({"definition": definition, "path": path})
+    if available.is_empty():
+        return false
+    var root := backdrop_layer.get_node_or_null("ParallaxRoot") as Control
+    if root == null:
+        root = Control.new()
+        root.name = "ParallaxRoot"
+        root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+        backdrop_layer.add_child(root)
+    _parallax_layers.clear()
+    for entry in available:
+        var definition: Dictionary = entry["definition"]
+        var suffix := str(definition["suffix"])
+        var node_name := "Layer_%s" % suffix.capitalize()
+        var layer := root.get_node_or_null(node_name) as TextureRect
+        if layer == null:
+            layer = TextureRect.new()
+            layer.name = node_name
+            layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+            layer.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+            layer.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+            layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+            root.add_child(layer)
+        layer.texture = load(str(entry["path"]))
+        var alpha := float(definition.get("alpha", 1.0))
+        layer.modulate = Color(1.0, 1.0, 1.0, alpha)
+        layer.position = Vector2.ZERO
+        _parallax_layers.append({
+            "node": layer,
+            "shift": float(definition.get("shift", 0.0)),
+        })
+    return true
+
+func _get_parallax_focus_x() -> float:
+    if player != null and is_instance_valid(player):
+        return player.global_position.x
+    for peer_id in _player_nodes:
+        var node = _player_nodes[peer_id]
+        if node != null and is_instance_valid(node):
+            return node.global_position.x
+    return PARALLAX_ANCHOR_X
+
+func _update_parallax_backdrop(delta: float) -> void:
+    if _parallax_layers.is_empty():
+        return
+    var target_x := _get_parallax_focus_x()
+    _parallax_focus_x = lerpf(_parallax_focus_x, target_x, 1.0 - exp(-7.0 * delta))
+    var progress := clampf(
+        (_parallax_focus_x - PARALLAX_ANCHOR_X) / PARALLAX_SPAN, -0.15, 1.15
+    )
+    var viewport_size := get_viewport().get_visible_rect().size
+    for entry in _parallax_layers:
+        var layer := entry["node"] as TextureRect
+        if layer == null or not is_instance_valid(layer) or layer.texture == null:
+            continue
+        var texture_size := layer.texture.get_size()
+        var max_shift := 0.0
+        if texture_size.y > 0.0:
+            var covered_width := viewport_size.y * (texture_size.x / texture_size.y)
+            max_shift = maxf(0.0, (covered_width - viewport_size.x) * 0.5 - 6.0)
+        var offset := clampf(float(entry["shift"]) * progress, -max_shift, max_shift)
+        layer.position = Vector2(-offset, 0.0)
 
 func _setup_backdrop_fade(backdrop_layer: CanvasLayer, sky: Color) -> void:
     var fade := backdrop_layer.get_node_or_null("SeamFade") as Control
@@ -279,9 +384,10 @@ func _on_battle_ready(peer_id: int) -> void:
 func _exit_tree() -> void:
     NetworkManager.notify_battle_leave()
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
     if _finished:
         return
+    _update_parallax_backdrop(delta)
     if _boss_node != null and is_instance_valid(_boss_node):
         if _get_hud().has_method("update_boss_bar"):
             _get_hud().update_boss_bar(_boss_node)
@@ -372,6 +478,9 @@ func _generate_level_choices() -> Array:
     return pool
 
 func _describe_item(item: Dictionary) -> String:
+    var custom := str(item.get("description", ""))
+    if custom != "":
+        return custom
     match str(item.get("effect_type", "")):
         "damage": return "攻击 +%d" % int(item.get("value", 0))
         "damage_percent": return "攻击 +%d%%" % int(item.get("value", 0))
@@ -924,6 +1033,14 @@ func _setup_objective() -> void:
             objective_manager.defend_gate_position = DEFEND_GATE_POSITION
         "escape":
             objective_manager.objective_type = objective_manager.ObjectiveType.ESCAPE
+        "escort":
+            objective_manager.objective_type = objective_manager.ObjectiveType.ESCORT
+            objective_manager.escort_start = Vector2(420, 620)
+            objective_manager.escort_end = Vector2(2460, 620)
+        "burn_granary":
+            objective_manager.objective_type = objective_manager.ObjectiveType.BURN_GRANARY
+            objective_manager.burn_position = Vector2(1720, 600)
+            objective_manager.burn_duration = 75.0
         _:
             objective_manager.objective_type = objective_manager.ObjectiveType.SURVIVE
     objective_manager.objective_completed.connect(_on_objective_completed)

@@ -7,9 +7,9 @@ const STACK_DIMINISHING := "diminishing"
 const STACK_EXPONENTIAL := "exponential"
 
 const STACK_CAPS := {
-    "G01": 5, "G02": 5, "G03": 1, "G04": 5, "G05": 5,
+    "G01": 5, "G02": 5, "G03": 1, "G04": 1, "G05": 1,
     "W01": 5, "W02": 5, "W03": 1, "W04": 5, "W05": 1,
-    "H01": 5, "H02": 5, "H03": 1, "H04": 5, "H05": 5,
+    "H01": 5, "H02": 1, "H03": 1, "H04": 5, "H05": 1,
     "F01": 5, "F02": 5, "F03": 1, "F04": 5, "F05": 1,
     "E01": 5, "E02": 5, "E03": 1, "E04": 5, "E05": 1,
     "R01": 1, "R02": 1, "R03": 1, "R04": 1, "R05": 1,
@@ -27,9 +27,13 @@ const STACK_KINDS := {
 
 var _counts: Dictionary = {}
 var _cooldowns: Dictionary = {}
+var _counters: Dictionary = {}
+var _interval_elapsed: Dictionary = {}
+var _burning_until: Dictionary = {}
 var _owner_player: Node
 var _connected: bool = false
 var _active_sets: Dictionary = {}
+var _trigger_accumulator: float = 0.0
 
 func setup(player_node: Node) -> void:
     _owner_player = player_node
@@ -42,6 +46,19 @@ func _exit_tree() -> void:
     if _connected and CombatEventBus != null:
         CombatEventBus.combat_event.disconnect(_on_combat_event)
         _connected = false
+
+func _process(delta: float) -> void:
+    if _owner_player == null or not is_instance_valid(_owner_player):
+        return
+    if not BattleAuthority.is_authority:
+        return
+    _trigger_accumulator += delta
+    if _trigger_accumulator < 0.5:
+        return
+    var step := _trigger_accumulator
+    _trigger_accumulator = 0.0
+    _tick_interval_items(step)
+    _cleanup_burn_marks()
 
 func add_item(item: Dictionary) -> bool:
     var item_id: String = item.get("id", "")
@@ -58,6 +75,9 @@ func add_item(item: Dictionary) -> bool:
 func clear() -> void:
     _counts.clear()
     _cooldowns.clear()
+    _counters.clear()
+    _interval_elapsed.clear()
+    _burning_until.clear()
     _active_sets.clear()
 
 func stack_count(item_id: String) -> int:
@@ -126,7 +146,7 @@ func _apply_element_set_bonus(element: String) -> void:
             _owner_player.ultimate_damage = int(_owner_player.ultimate_damage * 1.15) + 8
         "土":
             var set_shield := maxi(int(_owner_player.maximum_health * 0.12), 60)
-            BattleAuthority.request_heal(_owner_player.network_owner_id, set_shield)
+            BattleAuthority.request_shield(_owner_player.network_owner_id, set_shield)
 
 func _find_item(item_id: String) -> Dictionary:
     for item in ItemDatabase.ITEMS:
@@ -157,40 +177,179 @@ func _on_hit(event: Dictionary) -> void:
     var attack_id: int = int(event.get("attack_id", 0))
     var target_id: int = int(event.get("target_id", 0))
     var proc: float = float(event.get("proc", 1.0))
-    if _try_element_proc(attack_id, target_id, proc, "F01", 0.2):
-        var burn_damage := maxi(int(_owner_player.attack_damage * 0.2), 1)
-        _apply_delayed_damage(event.get("target"), burn_damage, 3, 0.6)
-    if _try_element_proc(attack_id, target_id, proc, "H01", 0.2):
-        _slow_target(event.get("target"), 0.2, 2.0)
+    var target: Node = event.get("target")
+    var position: Vector2 = event.get("position", Vector2.ZERO)
+    _run_trigger("hit", event, attack_id, target_id, proc, position, target)
     if has_element_set("火") and _try_set_proc(attack_id, target_id, proc):
         var spread := maxi(int(_owner_player.attack_damage * 0.35), 1)
-        _aoe_damage(event.get("position", Vector2.ZERO), 150.0, spread, target_id)
+        _aoe_damage(position, 150.0, spread, target_id)
     if has_element_set("水") and _try_set_proc(attack_id, target_id, proc):
-        _slow_target(event.get("target"), 0.35, 2.5)
+        _slow_target(target, 0.35, 2.5)
 
 func _on_kill(event: Dictionary) -> void:
-    if stack_count("W01") > 0:
-        var heal_amount := maxi(int(_owner_player.maximum_health * 0.02), 1)
-        BattleAuthority.request_heal(_owner_player.network_owner_id, heal_amount)
-    if stack_count("F02") > 0:
-        var burst := maxi(int(_owner_player.attack_damage * 0.5), 1)
-        _aoe_damage(event.get("position", Vector2.ZERO), 120.0, burst, event.get("target_id", 0))
+    var target_id: int = int(event.get("target_id", 0))
+    _run_trigger(
+        "kill",
+        event,
+        0,
+        target_id,
+        1.0,
+        event.get("position", Vector2.ZERO),
+        event.get("target")
+    )
 
-func _on_hurt(_event: Dictionary) -> void:
-    if stack_count("E01") > 0 and _ready_off_cooldown("E01", 15.0):
-        var shield := maxi(int(_owner_player.maximum_health * 0.08), 1)
-        BattleAuthority.request_heal(_owner_player.network_owner_id, shield)
+func _on_hurt(event: Dictionary) -> void:
+    _run_trigger(
+        "hurt",
+        event,
+        0,
+        0,
+        1.0,
+        _owner_player.global_position,
+        null
+    )
     if has_element_set("土") and _ready_off_cooldown("set_earth", 12.0):
         var earth_shield := maxi(int(_owner_player.maximum_health * 0.12), 1)
-        BattleAuthority.request_heal(_owner_player.network_owner_id, earth_shield)
+        BattleAuthority.request_shield(_owner_player.network_owner_id, earth_shield)
 
 func _on_skill_cast(event: Dictionary) -> void:
-    if stack_count("F04") > 0 and event.get("character_id", "") == "zhugeliang":
-        if _ready_off_cooldown("F04", 1.0):
-            _owner_player.add_rage(2)
+    var skill_name := str(event.get("skill", ""))
+    var trigger := "ult" if skill_name == "ultimate" else "skill"
+    _run_trigger(trigger, event, 0, 0, 1.0, _owner_player.global_position, null)
     if has_element_set("木") and _ready_off_cooldown("set_wood", 6.0):
         var heal_amount := maxi(int(_owner_player.maximum_health * 0.04), 10)
         BattleAuthority.request_heal(_owner_player.network_owner_id, heal_amount)
+
+func _run_trigger(
+    trigger: String,
+    event: Dictionary,
+    attack_id: int,
+    target_id: int,
+    proc: float,
+    position: Vector2,
+    target: Node
+) -> void:
+    for item_id in _counts.keys():
+        if int(_counts[item_id]) <= 0:
+            continue
+        var item := _find_item(item_id)
+        if item.is_empty() or str(item.get("trigger", "")) != trigger:
+            continue
+        if str(item.get("effect", "")) == "burn_spread" and not _is_burning_id(target_id):
+            continue
+        var stacks := int(_counts[item_id])
+        if not _trigger_gate(item_id, item, attack_id, target_id, proc, stacks):
+            continue
+        _execute_item_effect(item, stacks, target, position, event)
+
+func _trigger_gate(
+    item_id: String,
+    item: Dictionary,
+    attack_id: int,
+    target_id: int,
+    proc: float,
+    stacks: int
+) -> bool:
+    var chance := float(item.get("chance", 0.0))
+    if chance > 0.0:
+        var scaled := clampf(chance + 0.03 * float(stacks - 1), 0.0, 0.95)
+        if not CombatEventBus.try_proc(attack_id, target_id, scaled * proc):
+            return false
+    var every_n := int(item.get("every_n", 0))
+    if every_n > 0:
+        var count := int(_counters.get(item_id, 0)) + 1
+        _counters[item_id] = count
+        if count % every_n != 0:
+            return false
+    return true
+
+func _execute_item_effect(
+    item: Dictionary,
+    stacks: int,
+    target: Node,
+    position: Vector2,
+    event: Dictionary
+) -> void:
+    var effect := str(item.get("effect", "none"))
+    var value := float(item.get("value", 0)) * float(stacks)
+    var attack_power := float(_owner_player.attack_damage)
+    var cooldown := float(item.get("cooldown", 0.0))
+    var item_id := str(item.get("id", ""))
+    if cooldown > 0.0 and not _ready_off_cooldown(item_id, cooldown):
+        return
+    match effect:
+        "echo":
+            var amount := maxi(int(attack_power * value / 100.0), 1)
+            if target != null and is_instance_valid(target):
+                _damage_target(target, amount)
+        "execute":
+            var threshold := float(item.get("threshold", 25)) / 100.0
+            var bonus := 2.0 if _is_below_health(target, threshold) else 1.0
+            var amount := maxi(int(attack_power * value / 100.0 * bonus), 1)
+            if target != null and is_instance_valid(target):
+                _damage_target(target, amount)
+        "aoe":
+            var amount := maxi(int(attack_power * value / 100.0), 1)
+            _aoe_damage(position, float(item.get("radius", 140)), amount, int(event.get("target_id", 0)))
+        "burn":
+            if target != null and is_instance_valid(target):
+                _mark_burning(target, float(item.get("duration", 3.0)))
+                var tick := maxi(int(attack_power * value / 100.0), 1)
+                _apply_delayed_damage(target, tick, 3, 0.8)
+        "skill_burn":
+            var amount := maxi(int(attack_power * value / 100.0), 1)
+            _aoe_damage(position, float(item.get("radius", 200)), amount, 0)
+            _burn_area(position, float(item.get("radius", 200)), float(item.get("duration", 3.0)))
+        "skill_aoe":
+            var amount := maxi(int(attack_power * value / 100.0), 1)
+            _aoe_damage(position, float(item.get("radius", 220)), amount, 0)
+        "ult_aoe":
+            var amount := maxi(int(attack_power * value / 100.0), 1)
+            _aoe_damage(position, float(item.get("radius", 240)), amount, 0)
+        "slow":
+            _slow_target(target, clampf(value / 100.0, 0.0, 0.8), float(item.get("duration", 2.0)))
+        "kill_slow":
+            _slow_area(
+                position,
+                float(item.get("radius", 160)),
+                clampf(value / 100.0, 0.0, 0.8),
+                float(item.get("duration", 2.0))
+            )
+        "self_slow":
+            _slow_area(
+                _owner_player.global_position,
+                float(item.get("radius", 160)),
+                clampf(value / 100.0, 0.0, 0.8),
+                float(item.get("duration", 2.0))
+            )
+        "freeze":
+            _slow_target(target, 0.9, float(item.get("duration", 1.0)))
+        "bonus_vs_slowed":
+            if _is_slowed(target):
+                var amount := maxi(int(attack_power * value / 100.0), 1)
+                _damage_target(target, amount)
+        "heal_percent":
+            var amount := maxi(int(float(_owner_player.maximum_health) * value / 100.0), 1)
+            BattleAuthority.request_heal(_owner_player.network_owner_id, amount)
+        "low_hp_heal":
+            var threshold := float(item.get("threshold", 35)) / 100.0
+            var ratio := float(_owner_player.current_health) / float(maxi(_owner_player.maximum_health, 1))
+            var multiplier := 2.0 if ratio <= threshold else 1.0
+            var amount := maxi(int(float(_owner_player.maximum_health) * value / 100.0 * multiplier), 1)
+            BattleAuthority.request_heal(_owner_player.network_owner_id, amount)
+        "team_heal":
+            var amount := maxi(int(float(_owner_player.maximum_health) * value / 100.0), 1)
+            _team_heal(_owner_player.global_position, float(item.get("radius", 240)), amount)
+        "shield":
+            var amount := maxi(int(float(_owner_player.maximum_health) * value / 100.0), 1)
+            BattleAuthority.request_shield(_owner_player.network_owner_id, amount)
+        "thorns":
+            var amount := maxi(int(attack_power * value / 100.0), 1)
+            _aoe_damage(_owner_player.global_position, float(item.get("radius", 170)), amount, 0)
+        "burn_spread":
+            var amount := maxi(int(attack_power * value / 100.0), 1)
+            _aoe_damage(position, float(item.get("radius", 180)), amount, int(event.get("target_id", 0)))
+            _burn_area(position, float(item.get("radius", 180)), float(item.get("duration", 3.0)))
 
 func _try_element_proc(
     attack_id: int, target_id: int, proc: float, item_id: String, chance: float
@@ -235,3 +394,81 @@ func _aoe_damage(center: Vector2, radius: float, amount: int, exclude_id: int) -
             if "_last_hit_attacker" in enemy:
                 enemy.set("_last_hit_attacker", _owner_player)
             BattleAuthority.request_enemy_damage(enemy, amount, center)
+
+func _tick_interval_items(delta: float) -> void:
+    for item_id in _counts.keys():
+        if int(_counts[item_id]) <= 0:
+            continue
+        var item := _find_item(item_id)
+        if item.is_empty() or str(item.get("trigger", "")) != "interval":
+            continue
+        var interval := maxf(float(item.get("interval", 8.0)), 1.0)
+        var elapsed := float(_interval_elapsed.get(item_id, 0.0)) + delta
+        if elapsed < interval:
+            _interval_elapsed[item_id] = elapsed
+            continue
+        _interval_elapsed[item_id] = 0.0
+        _execute_item_effect(
+            item,
+            int(_counts[item_id]),
+            null,
+            _owner_player.global_position,
+            {}
+        )
+
+func _cleanup_burn_marks() -> void:
+    var now := Time.get_ticks_msec()
+    for target_id in _burning_until.keys():
+        if int(_burning_until[target_id]) <= now:
+            _burning_until.erase(target_id)
+
+func _is_burning_id(target_id: int) -> bool:
+    if target_id <= 0:
+        return false
+    return int(_burning_until.get(str(target_id), 0)) > Time.get_ticks_msec()
+
+func _mark_burning(target: Node, duration: float) -> void:
+    if target == null or not is_instance_valid(target):
+        return
+    var key := str(int(target.get_instance_id()))
+    var until := Time.get_ticks_msec() + int(maxf(duration, 0.0) * 1000.0)
+    if int(_burning_until.get(key, 0)) < until:
+        _burning_until[key] = until
+
+func _burn_area(center: Vector2, radius: float, duration: float) -> void:
+    for enemy in get_tree().get_nodes_in_group("enemies"):
+        if enemy.global_position.distance_to(center) <= radius:
+            _mark_burning(enemy, duration)
+
+func _damage_target(target: Node, amount: int) -> void:
+    if target == null or not is_instance_valid(target) or not target.has_method("take_damage"):
+        return
+    if "_last_hit_attacker" in target:
+        target.set("_last_hit_attacker", _owner_player)
+    BattleAuthority.request_enemy_damage(target, amount, target.global_position)
+
+func _slow_area(center: Vector2, radius: float, amount: float, duration: float) -> void:
+    for enemy in get_tree().get_nodes_in_group("enemies"):
+        if enemy.global_position.distance_to(center) <= radius:
+            _slow_target(enemy, amount, duration)
+
+func _is_slowed(target: Node) -> bool:
+    if target == null or not is_instance_valid(target):
+        return false
+    return int(target.get_meta("slow_until_msec", 0)) > Time.get_ticks_msec()
+
+func _is_below_health(target: Node, ratio: float) -> bool:
+    if target == null or not is_instance_valid(target):
+        return false
+    var maximum := float(target.get("maximum_health"))
+    if maximum <= 0.0:
+        return false
+    return float(target.get("current_health")) / maximum <= ratio
+
+func _team_heal(center: Vector2, radius: float, amount: int) -> void:
+    for player_node in get_tree().get_nodes_in_group("players"):
+        if player_node.global_position.distance_to(center) > radius:
+            continue
+        if not ("network_owner_id" in player_node):
+            continue
+        BattleAuthority.request_heal(int(player_node.network_owner_id), amount)

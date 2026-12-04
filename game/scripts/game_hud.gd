@@ -65,6 +65,7 @@ var _last_enemy_count: int = 0
 var player_alive: bool = true
 var player_gold: int = 0
 var _network_label_timer: float = 0.0
+var _returning_after_host_left: bool = false
 
 
 func _ready() -> void:
@@ -72,6 +73,8 @@ func _ready() -> void:
     _update_network_label()
     _connect_players()
     get_tree().node_added.connect(_on_node_added)
+    NetworkManager.host_left.connect(_on_host_left)
+    NetworkManager.reconnect_failed.connect(_on_reconnect_failed)
 
 
 func _build_ui() -> void:
@@ -269,6 +272,7 @@ func _connect_single_player(player_node: Node) -> void:
         return
     player_node.set_meta("hud_connected", true)
     player_node.health_changed.connect(_on_player_health_changed.bind(player_node))
+    player_node.shield_changed.connect(_on_player_shield_changed.bind(player_node))
     player_node.died.connect(_on_player_died.bind(player_node))
     player_node.gold_changed.connect(_on_player_gold_changed.bind(player_node))
     player_node.item_acquired.connect(_on_player_item_acquired.bind(player_node))
@@ -292,7 +296,7 @@ func _refresh_player_identity(player_node: Node) -> void:
     var portrait_path := "res://assets/portraits/%s.png" % portrait_name
     if ResourceLoader.exists(portrait_path):
         player_portrait.texture = load(portrait_path)
-    health_text.text = "%d / %d" % [player_node.current_health, player_node.maximum_health]
+    _refresh_health_text(player_node)
 
 
 func _on_player_owner_ready(is_local: bool, player_node: Node) -> void:
@@ -435,7 +439,25 @@ func _on_player_health_changed(current: int, maximum: int, player_node: Node) ->
         return
     health_bar.max_value = maximum
     health_bar.value = current
-    health_text.text = "%d / %d" % [current, maximum]
+    _refresh_health_text(player_node)
+
+
+func _on_player_shield_changed(_current: int, player_node: Node) -> void:
+    if player_node != player:
+        return
+    _refresh_health_text(player_node)
+
+
+func _refresh_health_text(player_node: Node) -> void:
+    var shield_value := int(player_node.get("shield_points"))
+    if shield_value > 0:
+        health_text.text = "%d / %d  ·  护体 %d" % [
+            player_node.current_health, player_node.maximum_health, shield_value
+        ]
+    else:
+        health_text.text = "%d / %d" % [
+            player_node.current_health, player_node.maximum_health
+        ]
 
 
 func _on_player_died(player_node: Node) -> void:
@@ -462,3 +484,33 @@ func _on_player_item_acquired(_item_id: String, item_name: String, player_node: 
     item_count += 1
     item_label.text = "道具: %d" % item_count
     item_label.tooltip_text = "最近拾取：%s" % item_name
+
+
+func _on_host_left() -> void:
+    _return_to_menu_after_disconnect("房主已离开\n2 秒后返回主菜单")
+
+
+func _on_reconnect_failed() -> void:
+    _return_to_menu_after_disconnect("与房主断开且重连失败\n2 秒后返回主菜单")
+
+
+func _return_to_menu_after_disconnect(message: String) -> void:
+    if _returning_after_host_left:
+        return
+    _returning_after_host_left = true
+    get_tree().paused = false
+    network_label.text = message.replace("\n", " ")
+    var notice := _label(
+        get_node("HUDRoot"),
+        message,
+        30,
+        Color(1.0, 0.82, 0.55),
+        Vector2.ZERO,
+        Vector2(720, 120),
+        HORIZONTAL_ALIGNMENT_CENTER
+    )
+    _anchor(notice, 0.5, 0.5, 0.5, 0.5, -360, -60, 360, 60)
+    notice.add_theme_constant_override("outline_size", 7)
+    await get_tree().create_timer(2.0).timeout
+    AudioDirector.stop_music()
+    get_tree().change_scene_to_file("res://game/scenes/menus/main_menu.tscn")

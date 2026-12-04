@@ -58,15 +58,12 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
     if _phase != 1:
         return
+    var current := _find_remote_player()
+    if current != null and int(current.network_owner_id) == _old_peer:
+        _old_position = current.global_position
+        return
     if _phase_started_msec > 0 and Time.get_ticks_msec() - _phase_started_msec < 800:
         return
-    if _old_position == Vector2.ZERO:
-        var initial := _find_remote_player()
-        if initial == null:
-            return
-        _old_position = initial.global_position
-        return
-    var current := _find_remote_player()
     if current == null:
         return
     var reconnected: bool = int(current.network_owner_id) != _old_peer \
@@ -88,8 +85,21 @@ func _finish_reconnect_checks(restored_ok: bool) -> void:
     _check("single_remote_player", _count_remote_players() == 1)
     var restored := _find_remote_player()
     if restored != null:
-        _check("position_restored", restored.global_position.distance_to(_old_position) <= 8.0)
+        var position_ok := await _wait_position_restored(restored, 5.0)
+        _check("position_restored", position_ok)
+    else:
+        _check("position_restored", false)
     _finish()
+
+func _wait_position_restored(player_node: Node, timeout: float) -> bool:
+    var deadline := Time.get_ticks_msec() + int(timeout * 1000.0)
+    while Time.get_ticks_msec() < deadline:
+        if not is_instance_valid(player_node):
+            player_node = _find_remote_player()
+        if player_node != null and player_node.global_position.distance_to(_old_position) <= 8.0:
+            return true
+        await tree.create_timer(0.1).timeout
+    return false
 
 func _on_session_reconnected(old_peer_id: int, new_peer_id: int) -> void:
     _session_reconnected_seen = old_peer_id != new_peer_id
@@ -138,5 +148,6 @@ func _finish() -> void:
         if entry.ends_with(":FAIL"):
             failed += 1
     print("RECONNECT_HOST_RESULT %s" % ("PASS" if failed == 0 else "FAIL"))
-    await tree.create_timer(6.0).timeout
+    # Keep the host alive long enough for the client to print and exit first.
+    await tree.create_timer(12.0).timeout
     tree.quit(0 if failed == 0 else 1)

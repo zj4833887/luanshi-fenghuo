@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://game/scripts/objectives/burn_granary_objective.gd" id="1_granary"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_granary"]
+size = Vector2(120, 100)
+
+[node name="Granary" type="StaticBody2D" groups=["burn_targets"]]
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("1_granary")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -42)
+shape = SubResource("RectangleShape2D_granary")

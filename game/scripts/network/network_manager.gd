@@ -16,6 +16,7 @@ signal chapter_progress_synced(chapter_id: String, layer: int)
 signal reconnecting(attempt: int, max_attempts: int)
 signal reconnect_succeeded
 signal reconnect_failed
+signal host_left
 signal battle_ready_requested
 signal battle_ready_timeout(peer_ids: Array)
 signal session_reconnected(old_peer_id: int, new_peer_id: int)
@@ -40,6 +41,7 @@ var _reconnect_attempt: int = 0
 var _reconnect_token: int = 0
 var _reconnect_attempt_active: bool = false
 var _was_peer_closed_locally: bool = false
+var _host_left_intentionally: bool = false
 var _battle_ready_started_msec: int = 0
 var _battle_ready_timeout_warned: bool = false
 var _last_peer_for_session: Dictionary = {}
@@ -55,6 +57,7 @@ func is_network_active() -> bool:
     return not (peer is OfflineMultiplayerPeer)
 
 func host_game(port: int = DEFAULT_PORT) -> Error:
+    _host_left_intentionally = false
     var peer := ENetMultiplayerPeer.new()
     var error := peer.create_server(port, MAX_PLAYERS)
     if error != OK:
@@ -73,6 +76,7 @@ func host_game(port: int = DEFAULT_PORT) -> Error:
     return OK
 
 func join_game(address: String = "127.0.0.1", port: int = DEFAULT_PORT) -> Error:
+    _host_left_intentionally = false
     last_server_address = address
     last_server_port = port
     _cancel_reconnect()
@@ -98,12 +102,29 @@ func join_game(address: String = "127.0.0.1", port: int = DEFAULT_PORT) -> Error
 func leave_game() -> void:
     _trace("leave_game")
     _cancel_reconnect()
+    if is_host and is_network_active() and multiplayer.is_server() \
+            and not multiplayer.get_peers().is_empty():
+        _notify_host_leaving.rpc()
+        await get_tree().create_timer(0.25).timeout
     _reset_to_offline_peer()
     is_host = false
     connected_players.clear()
     battle_ready_peers.clear()
     peer_sessions.clear()
     BattleAuthority.setup_auto()
+
+@rpc("authority", "call_remote", "reliable")
+func _notify_host_leaving() -> void:
+    _trace("host_left")
+    _host_left_intentionally = true
+    _cancel_reconnect()
+    _reset_to_offline_peer()
+    is_host = false
+    connected_players.clear()
+    battle_ready_peers.clear()
+    peer_sessions.clear()
+    BattleAuthority.setup_auto()
+    host_left.emit()
 
 func _reset_to_offline_peer() -> void:
     var peer := multiplayer.multiplayer_peer
@@ -267,6 +288,10 @@ func _on_server_disconnected() -> void:
     _trace("server_disconnected reconnecting=%s" % str(is_reconnecting))
     if _is_peer_connected():
         _trace("server_disconnected stale signal ignored")
+        return
+    if _host_left_intentionally:
+        _host_left_intentionally = false
+        _trace("server_disconnected after host_left ignored")
         return
     if _was_peer_closed_locally:
         _was_peer_closed_locally = false

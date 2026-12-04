@@ -5,6 +5,7 @@ const ItemRuntime := preload("res://game/scripts/combat/item_runtime.gd")
 const CharacterDatabase := preload("res://game/scripts/characters/character_database.gd")
 
 signal health_changed(current: int, maximum: int)
+signal shield_changed(current: int)
 signal died
 signal gold_changed(current: int)
 signal item_acquired(item_id: String, item_name: String)
@@ -31,6 +32,7 @@ signal owner_ready(is_local: bool)
 @export var ultimate_hit_delay: float = 0.25
 
 var current_health: int
+var shield_points: int = 0
 var gold: int = 0
 var items: Array[String] = []
 var can_attack: bool = true
@@ -70,6 +72,9 @@ var _item_runtime: Node
 var talisman: Dictionary = {}
 var talisman_ready_at: float = 0.0
 var _syncing_item_snapshot: bool = false
+var _burn_tick_damage: int = 0
+var _burn_time_left: float = 0.0
+var _burn_tick_accum: float = 0.0
 
 func _ready() -> void:
     current_health = maximum_health
@@ -199,11 +204,34 @@ func _physics_process(delta: float) -> void:
             controller.broadcast_player_position(network_owner_id, global_position)
 
 func _process(delta: float) -> void:
+    _tick_burn(delta)
     if _shake_strength > 0.0:
         _shake_strength = maxf(_shake_strength - 48.0 * delta, 0.0)
         camera.offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * _shake_strength
     else:
         camera.offset = Vector2.ZERO
+
+func _tick_burn(delta: float) -> void:
+    if _burn_time_left <= 0.0 or _burn_tick_damage <= 0:
+        return
+    if not BattleAuthority.is_authority:
+        return
+    _burn_time_left = maxf(_burn_time_left - delta, 0.0)
+    _burn_tick_accum += delta
+    if _burn_tick_accum < 1.0:
+        return
+    _burn_tick_accum = 0.0
+    BattleAuthority.request_player_damage(
+        network_owner_id, _burn_tick_damage, global_position
+    )
+    if _burn_time_left <= 0.0:
+        _burn_tick_damage = 0
+
+func apply_burn(tick_damage: int, duration: float) -> void:
+    if tick_damage <= 0 or duration <= 0.0:
+        return
+    _burn_tick_damage = maxi(_burn_tick_damage, tick_damage)
+    _burn_time_left = maxf(_burn_time_left, duration)
 
 func _attack() -> void:
     can_attack = false
@@ -481,6 +509,14 @@ func take_damage(amount: int, source_position: Vector2 = global_position) -> voi
 func receive_authority_player_damage(amount: int, source_position: Vector2) -> void:
     if current_health <= 0 or is_ultimate_active:
         return
+    if shield_points > 0:
+        var absorbed := mini(shield_points, amount)
+        shield_points -= absorbed
+        amount -= absorbed
+        shield_changed.emit(shield_points)
+        BattleAuthority.broadcast_player_shield(network_owner_id, shield_points)
+    if amount <= 0:
+        return
     current_health = maxi(current_health - amount, 0)
     health_changed.emit(current_health, maximum_health)
     AudioDirector.play_varied("hurt", -3.0)
@@ -515,6 +551,19 @@ func heal(amount: int) -> void:
         return
     current_health = mini(current_health + amount, maximum_health)
     health_changed.emit(current_health, maximum_health)
+
+func add_shield(amount: int) -> void:
+    if current_health <= 0 or amount <= 0:
+        return
+    shield_points = mini(shield_points + amount, get_shield_cap())
+    shield_changed.emit(shield_points)
+
+func get_shield_cap() -> int:
+    return maxi(int(maximum_health * 0.4), 1)
+
+func receive_authority_shield(current: int) -> void:
+    shield_points = clampi(current, 0, get_shield_cap())
+    shield_changed.emit(shield_points)
 
 func add_gold(amount: int) -> void:
     BattleAuthority.request_gold(network_owner_id, amount)

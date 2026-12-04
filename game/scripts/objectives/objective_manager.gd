@@ -4,7 +4,10 @@ signal objective_completed
 signal objective_failed
 signal objective_progress(text: String)
 
-enum ObjectiveType { SURVIVE, DEFEND, BOSS, ESCAPE, KILL_GENERAL, CAPTURE_FLAG }
+const ESCORT_SCENE := preload("res://game/scenes/objectives/escort_cart.tscn")
+const GRANARY_SCENE := preload("res://game/scenes/objectives/granary.tscn")
+
+enum ObjectiveType { SURVIVE, DEFEND, BOSS, ESCAPE, KILL_GENERAL, CAPTURE_FLAG, ESCORT, BURN_GRANARY }
 
 @export var objective_type: ObjectiveType = ObjectiveType.SURVIVE
 @export var survive_duration: float = 90.0
@@ -19,6 +22,12 @@ enum ObjectiveType { SURVIVE, DEFEND, BOSS, ESCAPE, KILL_GENERAL, CAPTURE_FLAG }
 @export var capture_duration: float = 20.0
 @export var defend_gate_position: Vector2 = Vector2(960, 560)
 @export var defend_gate_radius: float = 150.0
+@export var escort_start: Vector2 = Vector2(640, 620)
+@export var escort_end: Vector2 = Vector2(2640, 620)
+@export var escort_move_speed: float = 55.0
+@export var burn_position: Vector2 = Vector2(1500, 620)
+@export var burn_duration: float = 75.0
+@export var burn_durability: float = 1000.0
 
 var _elapsed: float = 0.0
 var _completed: bool = false
@@ -29,6 +38,8 @@ var _sync_timer: float = 0.0
 var _last_text_sync_ms: int = 0
 var _last_sent_text: String = ""
 var _progress_text: String = ""
+var _escort_objective: Node = null
+var _burn_objective: Node = null
 
 func _physics_process(delta: float) -> void:
     if _completed or _failed:
@@ -60,10 +71,24 @@ func _physics_process(delta: float) -> void:
             if not BattleAuthority.is_authority:
                 return
             _update_capture(delta)
+        ObjectiveType.ESCORT:
+            _ensure_child_objective()
+            if _escort_objective != null and is_instance_valid(_escort_objective):
+                _set_progress_text(_escort_objective.get_progress_text())
+                _sync_child_progress(delta)
+        ObjectiveType.BURN_GRANARY:
+            _ensure_child_objective()
+            if _burn_objective != null and is_instance_valid(_burn_objective):
+                _set_progress_text(_burn_objective.get_progress_text())
+                _sync_child_progress(delta)
 
 func _complete() -> void:
     if _completed or _failed:
         return
+    if objective_type == ObjectiveType.ESCORT and _escort_objective != null:
+        _progress_text = _escort_objective.get_progress_text()
+    elif objective_type == ObjectiveType.BURN_GRANARY and _burn_objective != null:
+        _progress_text = _burn_objective.get_progress_text()
     _completed = true
     if BattleAuthority.is_authority and NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(self, "_client_complete")
@@ -77,9 +102,16 @@ func _client_complete() -> void:
     if _completed:
         return
     _completed = true
+    _ensure_child_objective()
     if objective_type == ObjectiveType.CAPTURE_FLAG:
         _capture_progress = capture_duration
         _progress_text = "夺旗 100%（占领区域）"
+    elif objective_type == ObjectiveType.ESCORT and _escort_objective != null:
+        _escort_objective.apply_remote_complete()
+        _progress_text = _escort_objective.get_progress_text()
+    elif objective_type == ObjectiveType.BURN_GRANARY and _burn_objective != null:
+        _burn_objective.apply_remote_complete()
+        _progress_text = _burn_objective.get_progress_text()
     objective_progress.emit(_progress_text)
     objective_completed.emit()
 
@@ -96,6 +128,14 @@ func _client_fail() -> void:
     if _completed or _failed:
         return
     _failed = true
+    _ensure_child_objective()
+    if objective_type == ObjectiveType.ESCORT and _escort_objective != null:
+        _escort_objective.apply_remote_fail()
+        _progress_text = _escort_objective.get_progress_text()
+    elif objective_type == ObjectiveType.BURN_GRANARY and _burn_objective != null:
+        _burn_objective.apply_remote_fail()
+        _progress_text = _burn_objective.get_progress_text()
+    objective_progress.emit(_progress_text)
     objective_failed.emit()
 
 func damage_gate(amount: int) -> void:
@@ -173,6 +213,70 @@ func _update_capture(delta: float) -> void:
     if _capture_progress >= capture_duration:
         _complete()
 
+func _ensure_child_objective() -> void:
+    if objective_type == ObjectiveType.ESCORT:
+        if _escort_objective != null and is_instance_valid(_escort_objective):
+            return
+        _escort_objective = ESCORT_SCENE.instantiate()
+        add_child(_escort_objective)
+        _escort_objective.move_speed = escort_move_speed
+        _escort_objective.setup(escort_start, escort_end)
+        _escort_objective.escort_completed.connect(_on_child_completed)
+        _escort_objective.escort_failed.connect(_on_child_failed)
+    elif objective_type == ObjectiveType.BURN_GRANARY:
+        if _burn_objective != null and is_instance_valid(_burn_objective):
+            return
+        _burn_objective = GRANARY_SCENE.instantiate()
+        add_child(_burn_objective)
+        _burn_objective.global_position = burn_position
+        _burn_objective.setup(burn_duration, burn_durability)
+        _burn_objective.granary_completed.connect(_on_child_completed)
+        _burn_objective.granary_failed.connect(_on_child_failed)
+
+func _on_child_completed() -> void:
+    if BattleAuthority.is_authority:
+        _complete()
+
+func _on_child_failed() -> void:
+    if BattleAuthority.is_authority:
+        fail()
+
+func _sync_child_progress(delta: float) -> void:
+    if not BattleAuthority.is_authority:
+        return
+    _sync_timer -= delta
+    if _sync_timer > 0.0:
+        return
+    _sync_timer = 0.15
+    if not NetworkManager.is_network_active() or not multiplayer.is_server():
+        return
+    var state: Dictionary = {}
+    if objective_type == ObjectiveType.ESCORT and _escort_objective != null:
+        state = _escort_objective.get_sync_state()
+    elif objective_type == ObjectiveType.BURN_GRANARY and _burn_objective != null:
+        state = _burn_objective.get_sync_state()
+    if state.is_empty():
+        return
+    NetworkManager.broadcast_to_ready(self, "_client_child_state", [objective_type, state])
+
+@rpc("authority", "call_remote", "unreliable")
+func _client_child_state(type_value: int, state: Dictionary) -> void:
+    if BattleAuthority.is_authority:
+        return
+    objective_type = type_value as ObjectiveType
+    _ensure_child_objective()
+    _apply_child_state(state)
+    if _progress_text != "":
+        objective_progress.emit(_progress_text)
+
+func _apply_child_state(state: Dictionary) -> void:
+    if objective_type == ObjectiveType.ESCORT and _escort_objective != null:
+        _escort_objective.apply_remote_state(state)
+        _progress_text = _escort_objective.get_progress_text()
+    elif objective_type == ObjectiveType.BURN_GRANARY and _burn_objective != null:
+        _burn_objective.apply_remote_state(state)
+        _progress_text = _burn_objective.get_progress_text()
+
 @rpc("authority", "call_remote", "unreliable")
 func _sync_capture_progress(progress_value: float) -> void:
     if _completed or _failed:
@@ -196,6 +300,25 @@ func sync_full_state_to_peer(peer_id: int) -> void:
         _failed,
         _progress_text
     )
+    if objective_type == ObjectiveType.ESCORT or objective_type == ObjectiveType.BURN_GRANARY:
+        _ensure_child_objective()
+        var state: Dictionary = {}
+        if objective_type == ObjectiveType.ESCORT and _escort_objective != null:
+            state = _escort_objective.get_sync_state()
+        elif objective_type == ObjectiveType.BURN_GRANARY and _burn_objective != null:
+            state = _burn_objective.get_sync_state()
+        if not state.is_empty():
+            _sync_child_snapshot.rpc_id(peer_id, objective_type, state)
+
+@rpc("authority", "call_remote", "reliable")
+func _sync_child_snapshot(type_value: int, state: Dictionary) -> void:
+    if BattleAuthority.is_authority:
+        return
+    objective_type = type_value as ObjectiveType
+    _ensure_child_objective()
+    _apply_child_state(state)
+    if _progress_text != "":
+        objective_progress.emit(_progress_text)
 
 @rpc("authority", "call_remote", "reliable")
 func _sync_objective_state(
@@ -220,3 +343,13 @@ func _sync_objective_state(
     if text != "":
         _progress_text = text
         objective_progress.emit(text)
+    _ensure_child_objective()
+
+func get_progress_ratio() -> float:
+    if objective_type == ObjectiveType.ESCORT and _escort_objective != null:
+        return _escort_objective.path_progress
+    if objective_type == ObjectiveType.BURN_GRANARY and _burn_objective != null:
+        return clampf(_burn_objective.burn_progress / maxf(_burn_objective.max_durability, 1.0), 0.0, 1.0)
+    if objective_type == ObjectiveType.CAPTURE_FLAG:
+        return clampf(_capture_progress / maxf(capture_duration, 1.0), 0.0, 1.0)
+    return 0.0

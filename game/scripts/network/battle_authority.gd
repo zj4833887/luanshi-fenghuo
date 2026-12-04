@@ -323,6 +323,38 @@ func _client_heal(owner_id: int, amount: int) -> void:
     if target != null and target.has_method("heal"):
         target.heal(amount)
 
+func request_shield(owner_id: int, amount: int) -> void:
+    if amount <= 0:
+        return
+    if is_authority:
+        _apply_shield(owner_id, amount)
+    elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
+        _server_shield.rpc_id(1, owner_id, amount)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _server_shield(owner_id: int, amount: int) -> void:
+    if multiplayer.get_unique_id() != 1:
+        return
+    _apply_shield(owner_id, amount)
+
+func _apply_shield(owner_id: int, amount: int) -> void:
+    var target := find_player_by_owner(owner_id)
+    if target == null or not target.has_method("add_shield"):
+        return
+    target.add_shield(amount)
+    if is_authority and NetworkManager.is_network_active():
+        broadcast_player_shield(owner_id, int(target.get("shield_points")))
+
+func broadcast_player_shield(owner_id: int, current: int) -> void:
+    if is_authority and NetworkManager.is_network_active():
+        NetworkManager.broadcast_to_ready(self, "_client_player_shield", [owner_id, current])
+
+@rpc("authority", "call_remote", "reliable")
+func _client_player_shield(owner_id: int, current: int) -> void:
+    var target := find_player_by_owner(owner_id)
+    if target != null and target.has_method("receive_authority_shield"):
+        target.receive_authority_shield(current)
+
 func request_enemy_slow(enemy: Node, amount: float, duration: float) -> void:
     if enemy == null or not is_instance_valid(enemy):
         return
@@ -342,11 +374,20 @@ func _apply_enemy_slow(enemy_path: String, amount: float, duration: float) -> vo
     var target := get_node_or_null(NodePath(enemy_path))
     if target == null or not ("move_speed" in target):
         return
-    var original: float = float(target.move_speed)
-    target.move_speed = original * (1.0 - clampf(amount, 0.0, 0.8))
+    var base_speed: float = float(target.get_meta("base_move_speed", target.move_speed))
+    if not target.has_meta("base_move_speed"):
+        target.set_meta("base_move_speed", base_speed)
+    target.move_speed = base_speed * (1.0 - clampf(amount, 0.0, 0.8))
+    var until_ms := Time.get_ticks_msec() + int(maxf(duration, 0.0) * 1000.0)
+    target.set_meta("slow_until_msec", until_ms)
     await get_tree().create_timer(duration).timeout
-    if is_instance_valid(target):
-        target.move_speed = original
+    if not is_instance_valid(target):
+        return
+    if int(target.get_meta("slow_until_msec", 0)) > Time.get_ticks_msec():
+        return
+    target.move_speed = base_speed
+    target.set_meta("slow_until_msec", 0)
+    target.remove_meta("base_move_speed")
 
 func request_item(owner_id: int, item: Dictionary) -> void:
     if is_authority:

@@ -110,13 +110,29 @@ func _tick_ability(delta: float) -> void:
     _ability_timer = float(_config.get("ability_interval", 6.0))
     match str(_config.get("ability", "summon")):
         "summon":
-            _ability_summon()
+            if boss_id == "zhangjiao":
+                _ability_zhangjiao_thunder()
+            elif boss_id == "menghuo":
+                _ability_menghuo_beasts()
+            else:
+                _ability_summon()
         "volley":
-            _ability_volley()
+            if boss_id == "zhouyu":
+                _ability_zhouyu_fire_volley()
+            elif boss_id == "zuoci":
+                _ability_zuoci_illusions()
+            else:
+                _ability_volley()
         "charge":
-            _ability_charge()
+            if boss_id == "lvbu":
+                _ability_lvbu_halberd()
+            else:
+                _ability_charge()
         "blink":
-            _ability_blink()
+            if boss_id == "simayi":
+                _ability_simayi_formation()
+            else:
+                _ability_blink()
 
 func _ability_summon() -> void:
     if target == null or not is_instance_valid(target):
@@ -164,6 +180,76 @@ func _ability_blink() -> void:
         offset = 1.0
     global_position = target.global_position + Vector2(offset * 180.0, -40.0)
     _ability_volley()
+
+func _ability_zhangjiao_thunder() -> void:
+    if target == null or not is_instance_valid(target):
+        return
+    _ability_summon()
+    for strike_index in 2:
+        var strike := ARROW_SCENE.instantiate()
+        var offset := Vector2(
+            randf_range(-220.0, 220.0),
+            randf_range(-60.0, 40.0)
+        )
+        strike.direction = Vector2.DOWN
+        strike.speed = 760.0
+        strike.damage = maxi(attack_damage / 2, 6)
+        strike.lifetime = 1.4
+        get_parent().add_child(strike)
+        strike.global_position = target.global_position + offset + Vector2(0, -620)
+
+func _ability_lvbu_halberd() -> void:
+    _ability_charge()
+    _charge_timer = 0.7
+    for shockwave in get_tree().get_nodes_in_group("players"):
+        if shockwave.global_position.distance_to(global_position) <= 220.0:
+            BattleAuthority.request_player_damage(
+                int(shockwave.network_owner_id),
+                maxi(attack_damage / 2, 8),
+                global_position
+            )
+
+func _ability_zhouyu_fire_volley() -> void:
+    if target == null or not is_instance_valid(target):
+        return
+    var count := int(_config.get("ability_power", 3)) + 2
+    var base_direction := (target.global_position - global_position).normalized()
+    for index in count:
+        var spread := (float(index) - float(count - 1) * 0.5) * 0.13
+        var arrow := ARROW_SCENE.instantiate()
+        arrow.direction = base_direction.rotated(spread)
+        arrow.damage = maxi(attack_damage / 2, 6)
+        arrow.burn_damage = maxi(attack_damage / 4, 4)
+        arrow.burn_duration = 2.5
+        get_parent().add_child(arrow)
+        arrow.global_position = global_position + Vector2(0, -18)
+
+func _ability_simayi_formation() -> void:
+    _ability_blink()
+    for player_node in get_tree().get_nodes_in_group("players"):
+        if player_node.global_position.distance_to(global_position) <= 260.0:
+            BattleAuthority.request_enemy_slow(player_node, 0.45, 2.0)
+
+func _ability_menghuo_beasts() -> void:
+    _ability_summon()
+    for minion in get_tree().get_nodes_in_group("enemies"):
+        if minion == self or minion.global_position.distance_to(global_position) > 320.0:
+            continue
+        if "move_speed" in minion:
+            minion.move_speed *= 1.25
+
+func _ability_zuoci_illusions() -> void:
+    _ability_volley()
+    var echo_count := 2
+    for echo_index in echo_count:
+        var offset := -160.0 if echo_index == 0 else 160.0
+        var echo_position := global_position + Vector2(offset, 0)
+        var arrow := ARROW_SCENE.instantiate()
+        var direction_to_target := (target.global_position - echo_position).normalized()
+        arrow.direction = direction_to_target
+        arrow.damage = maxi(attack_damage / 3, 5)
+        get_parent().add_child(arrow)
+        arrow.global_position = echo_position
 
 func receive_authority_damage(amount: int, source_position: Vector2) -> void:
     var was_alive := current_health > 0

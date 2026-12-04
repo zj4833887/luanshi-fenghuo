@@ -58,7 +58,14 @@ func _test_level(chapter_id: String, layer_index: int, level: Dictionary) -> voi
     _check(label + ":backdrop", backdrop != null)
     if backdrop != null:
         var art := backdrop.get_node_or_null("ChapterArt") as TextureRect
-        _check(label + ":art", art != null and art.texture != null)
+        var parallax := backdrop.get_node_or_null("ParallaxRoot") as Control
+        var has_parallax := false
+        if parallax != null:
+            for child in parallax.get_children():
+                if child is TextureRect and child.texture != null:
+                    has_parallax = true
+                    break
+        _check(label + ":art", has_parallax or (art != null and art.texture != null))
     if level_type != "event" and level_type != "rest":
         var player: Node = battle.get("player")
         _check(label + ":player", player != null and is_instance_valid(player))
