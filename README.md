@@ -21,6 +21,7 @@
 - [美术素材清单](docs/art-assets.md)
 - [UI 设计稿与组件规范](docs/ui-design.md)
 - [剩余素材需求 v4](docs/art-request-v4.md)
+- [换电脑继续开发 · 操作手册](docs/how-to-continue.md)
 
 ## 当前目标
 
