@@ -20,7 +20,7 @@ const CHAPTER_LINES := {
 @onready var preview_text: Label = $PreviewText
 
 func _ready() -> void:
-    UIFactory.style_screen(self, "res://art_design/overview.png", 0.72)
+    UIFactory.style_screen(self, "res://assets/backgrounds/chapter1.png", 0.72)
     UIFactory.add_header(self, "选择章节", "CAMPAIGN / 逐鹿中原")
     UIFactory.add_corner_mark(self, "第 %d 轮 · 难度 %d" % [
         GameState.cycle_count + 1, GameState.selected_difficulty

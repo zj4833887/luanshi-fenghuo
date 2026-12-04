@@ -8,12 +8,12 @@ const ItemDatabase := preload("res://game/scripts/item_database.gd")
 var _used: bool = false
 var _requested: bool = false
 
-@onready var visual: Polygon2D = $Visual
+@onready var visual: Sprite2D = $Visual
 @onready var label: Label = $Label
 
 func _ready() -> void:
     body_entered.connect(_on_body_entered)
-    label.text = "丹炉：3 件道具 + %d 金币换稀有道具" % gold_cost
+    label.text = "丹炉 · 3道具+%d金换稀有" % gold_cost
 
 func _on_body_entered(body: Node2D) -> void:
     if _used or _requested or not body.is_in_group("players") or not body.is_local_player:
@@ -45,7 +45,7 @@ func _apply_to(player_node: Node) -> void:
     BattleAuthority.request_gold(player_node.network_owner_id, -gold_cost)
     var reward := _pick_rare_item()
     BattleAuthority.request_item(player_node.network_owner_id, reward)
-    visual.color = Color(0.32, 0.26, 0.18)
+    visual.modulate = Color(0.45, 0.45, 0.45)
     label.text = "丹炉：已炼成 %s" % reward["name"]
     if NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(self, "_client_used", [player_node.network_owner_id, reward])
@@ -53,7 +53,7 @@ func _apply_to(player_node: Node) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _client_used(owner_id: int, reward: Dictionary) -> void:
     _used = true
-    visual.color = Color(0.32, 0.26, 0.18)
+    visual.modulate = Color(0.45, 0.45, 0.45)
     label.text = "丹炉：已炼成 %s" % reward.get("name", "道具")
 
 func _pick_rare_item() -> Dictionary:

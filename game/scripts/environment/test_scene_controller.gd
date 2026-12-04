@@ -213,19 +213,43 @@ func _setup_battle_backdrop(theme: Dictionary) -> void:
         texture_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
         texture_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
         texture_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-        # The painted backdrops are 1920x640 panoramas. Covering a 1920x1080
-        # viewport would crop them to a narrow band, so anchor them to the lower
-        # two thirds (behind the play field) and let the sky colour fill the rest.
+        # The painted backdrops are 1920x640 panoramas. Anchor them to the lower
+        # part of the screen and fade their top edge into the sky colour.
         texture_rect.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
         texture_rect.offset_left = 0.0
         texture_rect.offset_right = 0.0
-        texture_rect.offset_top = -720.0
-        texture_rect.offset_bottom = 0.0
+        texture_rect.offset_top = -1000.0
+        texture_rect.offset_bottom = -280.0
         texture_rect.grow_horizontal = Control.GROW_DIRECTION_BOTH
         texture_rect.grow_vertical = Control.GROW_DIRECTION_BEGIN
         backdrop_layer.add_child(texture_rect)
+    _setup_backdrop_fade(backdrop_layer, theme["sky"])
     texture_rect.texture = load(texture_path)
     texture_rect.modulate = Color(1.0, 1.0, 1.0, 0.92)
+
+func _setup_backdrop_fade(backdrop_layer: CanvasLayer, sky: Color) -> void:
+    var fade := backdrop_layer.get_node_or_null("SeamFade") as Control
+    if fade == null:
+        fade = Control.new()
+        fade.name = "SeamFade"
+        fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+        backdrop_layer.add_child(fade)
+        for index in range(16):
+            var strip := ColorRect.new()
+            strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+            strip.anchor_right = 1.0
+            strip.anchor_top = 1.0
+            strip.anchor_bottom = 1.0
+            strip.offset_left = 0.0
+            strip.offset_right = 0.0
+            strip.offset_top = -1000.0 + index * 10.0
+            strip.offset_bottom = strip.offset_top + 10.0
+            fade.add_child(strip)
+    for index in range(fade.get_child_count()):
+        var strip := fade.get_child(index) as ColorRect
+        if strip != null:
+            strip.color = Color(sky.r, sky.g, sky.b, 1.0 - float(index) / 15.0)
 
 func _show_level_name() -> void:
     var display_name := ""
@@ -923,7 +947,7 @@ func _generate_props() -> void:
         add_child(prop)
         prop.global_position = Vector2(
             float(entry["position_x"]) * 3200.0,
-            float(entry["position_y"]) * 720.0
+            610.0 + float(entry["position_y"]) * 40.0
         )
         if prop_type == "shrine" and prop.has_method("setup_blessing"):
             var blessing_roll := _run_rng.randi() % 3
@@ -967,8 +991,8 @@ func _sync_prop_state_remote(prop_id: int, used: bool, label_text: String) -> vo
         var visual := prop.get_node_or_null("Visual")
         if visual is CanvasItem:
             visual.visible = false if prop.get_meta("prop_type", "") == "chest" else true
-            if visual is Polygon2D and prop.get_meta("prop_type", "") != "chest":
-                visual.color = Color(0.24, 0.24, 0.24)
+            if visual is CanvasItem and prop.get_meta("prop_type", "") != "chest":
+                visual.modulate = Color(0.45, 0.45, 0.45)
     var label := prop.get_node_or_null("Label")
     if label is Label and label_text != "":
         label.text = label_text
@@ -1125,6 +1149,7 @@ func _spawn_boss() -> void:
     boss.boss_defeated.connect(_on_boss_defeated)
     _boss_node = boss
     _get_hud().show_boss_bar(boss)
+    AudioDirector.play("boss_roar", -5.0)
     if NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(self, "_spawn_boss_remote", [
             boss.global_position,

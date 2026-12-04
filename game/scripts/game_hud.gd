@@ -1,18 +1,58 @@
 extends CanvasLayer
 
-@onready var health_bar: ProgressBar = $MarginContainer/TopBar/HealthBar
-@onready var kill_label: Label = $MarginContainer/TopBar/KillLabel
-@onready var gold_label: Label = $MarginContainer/TopBar/GoldLabel
-@onready var item_label: Label = $MarginContainer/TopBar/ItemLabel
-@onready var skill_bar: ProgressBar = $MarginContainer/SkillBar
-@onready var rage_bar: ProgressBar = $MarginContainer/RageBar
-@onready var talisman_bar: ProgressBar = $MarginContainer/TalismanBar
-@onready var objective_label: Label = $MarginContainer/ObjectiveLabel
-@onready var element_label: Label = $MarginContainer/ElementLabel
-@onready var network_label: Label = $MarginContainer/NetworkLabel
-@onready var boss_bar: ProgressBar = $MarginContainer/BossBar
-@onready var boss_label: Label = $MarginContainer/BossLabel
-@onready var level_label: Label = $MarginContainer/LevelLabel
+const CharacterDatabase := preload("res://game/scripts/characters/character_database.gd")
+
+const INK := Color(0.035, 0.043, 0.050)
+const PAPER := Color(0.93, 0.90, 0.82)
+const MUTED := Color(0.60, 0.62, 0.62)
+const GOLD := Color(0.84, 0.66, 0.28)
+const GOLD_DARK := Color(0.35, 0.27, 0.14)
+const BLOOD := Color(0.70, 0.15, 0.12)
+const BLOOD_LIGHT := Color(0.93, 0.35, 0.22)
+const JADE := Color(0.28, 0.68, 0.66)
+
+const PLAYER_PORTRAITS := {
+    "guanyu": "guanyu",
+    "zhaoyun": "zhaoyun",
+    "zhangfei": "zhangfei",
+    "huangzhong": "huangzhong",
+    "zhugeliang": "zhugeliang",
+    "huaxiong": "elder_general",
+}
+
+const BOSS_PORTRAIT_NAMES := {
+    "张角": "zhangjiao",
+    "吕布": "lvbu",
+    "颜良文丑": "yanliang_wenchou",
+    "周瑜": "zhouyu",
+    "司马懿": "simayi",
+    "孟获祝融": "menghuo_zhurong",
+    "左慈": "zuoci",
+    "华雄": "elder_general",
+}
+
+var health_bar: ProgressBar
+var health_text: Label
+var kill_label: Label
+var gold_label: Label
+var item_label: Label
+var skill_bar: ProgressBar
+var rage_bar: ProgressBar
+var talisman_bar: ProgressBar
+var skill_state: Label
+var talisman_state: Label
+var rage_state: Label
+var objective_label: Label
+var element_label: Label
+var network_label: Label
+var boss_bar: ProgressBar
+var boss_label: Label
+var boss_panel: Panel
+var boss_portrait: TextureRect
+var level_label: Label
+var player_portrait: TextureRect
+var player_name_label: Label
+var player_role_label: Label
 
 var objective_manager: Node = null
 var point_general_platform: Node = null
@@ -26,19 +66,201 @@ var player_alive: bool = true
 var player_gold: int = 0
 var _network_label_timer: float = 0.0
 
+
 func _ready() -> void:
+    _build_ui()
     _update_network_label()
     _connect_players()
     get_tree().node_added.connect(_on_node_added)
+
+
+func _build_ui() -> void:
+    var legacy := get_node_or_null("MarginContainer")
+    if legacy != null:
+        legacy.visible = false
+        legacy.queue_free()
+    var root := Control.new()
+    root.name = "HUDRoot"
+    root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    add_child(root)
+    UIFactory.apply_theme(root)
+
+    # Objective header ------------------------------------------------------
+    var objective_panel := _panel(root, Vector2(840, 102), Color(0.56, 0.44, 0.22, 0.9))
+    _anchor(objective_panel, 0.5, 0.0, 0.5, 0.0, -420, 22, 420, 124)
+    level_label = _label(objective_panel, "第一章", 27, GOLD, Vector2(20, 8), Vector2(800, 38), HORIZONTAL_ALIGNMENT_CENTER)
+    objective_label = _label(objective_panel, "", 16, PAPER, Vector2(24, 50), Vector2(792, 44), HORIZONTAL_ALIGNMENT_CENTER)
+    _rule(objective_panel, Vector2(16, 94), Vector2(808, 1), Color(0.84, 0.66, 0.28, 0.55))
+
+    # Boss header -----------------------------------------------------------
+    boss_panel = _panel(root, Vector2(840, 78), Color(0.62, 0.18, 0.14, 0.95))
+    _anchor(boss_panel, 0.5, 0.0, 0.5, 0.0, -420, 132, 420, 210)
+    boss_panel.visible = false
+    var portrait_frame := _panel(boss_panel, Vector2(62, 62), GOLD_DARK)
+    portrait_frame.position = Vector2(8, 8)
+    boss_portrait = TextureRect.new()
+    boss_portrait.position = Vector2(10, 10)
+    boss_portrait.size = Vector2(58, 58)
+    boss_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    boss_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+    boss_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    boss_panel.add_child(boss_portrait)
+    boss_label = _label(boss_panel, "", 19, Color(1.0, 0.89, 0.72), Vector2(82, 3), Vector2(744, 28))
+    boss_bar = _bar(boss_panel, Vector2(82, 34), Vector2(744, 24), BLOOD, BLOOD_LIGHT)
+    boss_bar.show_percentage = true
+
+    # Top-right counters ----------------------------------------------------
+    var counter_panel := _panel(root, Vector2(370, 80), Color(0.45, 0.36, 0.20, 0.9))
+    _anchor(counter_panel, 1.0, 0.0, 1.0, 0.0, -406, 26, -36, 106)
+    kill_label = _label(counter_panel, "击杀: 0", 18, PAPER, Vector2(14, 24), Vector2(112, 32))
+    gold_label = _label(counter_panel, "金币: 0", 18, PAPER, Vector2(130, 24), Vector2(112, 32))
+    item_label = _label(counter_panel, "道具: 0", 18, PAPER, Vector2(246, 24), Vector2(112, 32))
+    network_label = _label(root, "", 13, MUTED, Vector2.ZERO, Vector2.ZERO, HORIZONTAL_ALIGNMENT_RIGHT)
+    _anchor(network_label, 1.0, 0.0, 1.0, 0.0, -560, 110, -36, 132)
+
+    # Player card -----------------------------------------------------------
+    var card := _panel(root, Vector2(430, 176), Color(0.52, 0.42, 0.22, 0.92))
+    _anchor(card, 0.0, 1.0, 0.0, 1.0, 36, -212, 466, -36)
+    var player_frame := _panel(card, Vector2(104, 116), GOLD_DARK)
+    player_frame.position = Vector2(14, 14)
+    player_portrait = TextureRect.new()
+    player_portrait.position = Vector2(17, 17)
+    player_portrait.size = Vector2(98, 110)
+    player_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    player_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+    player_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    card.add_child(player_portrait)
+    player_name_label = _label(card, "关羽", 27, PAPER, Vector2(132, 8), Vector2(282, 36))
+    player_role_label = _label(card, "武圣 · 近战重型", 13, MUTED, Vector2(132, 40), Vector2(282, 20))
+    health_bar = _bar(card, Vector2(132, 64), Vector2(278, 22), BLOOD, BLOOD_LIGHT)
+    health_text = _label(card, "1200 / 1200", 12, PAPER, Vector2(132, 65), Vector2(278, 20), HORIZONTAL_ALIGNMENT_CENTER)
+    element_label = _label(card, "五行：未激活", 13, MUTED, Vector2(132, 92), Vector2(278, 20))
+    _label(card, "WASD 移动 · 空格 跳跃 · J 普攻 · K 冲刺", 12, Color(0.62, 0.60, 0.55), Vector2(132, 126), Vector2(282, 36))
+
+    # Skill dock ------------------------------------------------------------
+    var dock := Control.new()
+    dock.name = "SkillDock"
+    dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    root.add_child(dock)
+    _anchor(dock, 0.5, 1.0, 0.5, 1.0, -268, -146, 268, -34)
+    _skill_slot(dock, Vector2(0, 0), "J", "斩", false)
+    _skill_slot(dock, Vector2(106, 0), "K", "突", false)
+    skill_state = _skill_slot(dock, Vector2(212, 0), "L", "技", false)
+    rage_state = _skill_slot(dock, Vector2(318, 0), "U", "绝", true)
+    talisman_state = _skill_slot(dock, Vector2(432, 0), "T", "囊", false)
+    talisman_bar = _bar(dock, Vector2(435, 101), Vector2(88, 4), JADE, Color(0.55, 0.92, 0.86))
+    skill_bar = _bar(dock, Vector2(215, 101), Vector2(88, 4), GOLD_DARK, GOLD)
+    rage_bar = _bar(dock, Vector2(321, 101), Vector2(100, 4), Color(0.40, 0.10, 0.08), BLOOD_LIGHT)
+    skill_bar.max_value = 100.0
+    skill_bar.value = 100.0
+    rage_bar.max_value = 100.0
+    talisman_bar.max_value = 100.0
+    rage_state.text = "0%"
+    talisman_state.text = "0%"
+    talisman_bar.visible = false
+    skill_bar.visible = false
+    rage_bar.visible = false
+
+
+func _panel(parent: Control, panel_size: Vector2, accent: Color) -> Panel:
+    var panel := Panel.new()
+    panel.size = panel_size
+    panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    var style := StyleBoxFlat.new()
+    style.bg_color = Color(0.022, 0.030, 0.036, 0.86)
+    style.border_color = accent
+    style.set_border_width_all(1)
+    style.set_corner_radius_all(2)
+    style.shadow_color = Color(0, 0, 0, 0.45)
+    style.shadow_size = 6
+    panel.add_theme_stylebox_override("panel", style)
+    parent.add_child(panel)
+    return panel
+
+
+func _label(parent: Control, text_value: String, font_size: int, color: Color,
+        pos: Vector2, size_value: Vector2, alignment: int = HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+    var label := Label.new()
+    label.text = text_value
+    label.position = pos
+    label.size = size_value
+    label.horizontal_alignment = alignment
+    label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    label.add_theme_font_size_override("font_size", font_size)
+    label.add_theme_color_override("font_color", color)
+    label.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.02, 0.9))
+    label.add_theme_constant_override("outline_size", 3)
+    parent.add_child(label)
+    return label
+
+
+func _bar(parent: Control, pos: Vector2, bar_size: Vector2, fill: Color, edge: Color) -> ProgressBar:
+    var bar := ProgressBar.new()
+    bar.position = pos
+    bar.size = bar_size
+    bar.show_percentage = false
+    bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    var back := StyleBoxFlat.new()
+    back.bg_color = Color(0.015, 0.020, 0.024, 0.92)
+    back.border_color = Color(0.16, 0.15, 0.13, 1.0)
+    back.set_border_width_all(1)
+    back.set_corner_radius_all(2)
+    var front := StyleBoxFlat.new()
+    front.bg_color = fill
+    front.border_color = edge
+    front.set_border_width_all(1)
+    front.set_corner_radius_all(2)
+    bar.add_theme_stylebox_override("background", back)
+    bar.add_theme_stylebox_override("fill", front)
+    bar.add_theme_font_size_override("font_size", 12)
+    bar.add_theme_color_override("font_color", PAPER)
+    parent.add_child(bar)
+    return bar
+
+
+func _skill_slot(parent: Control, pos: Vector2, key: String, title: String, ultimate: bool) -> Label:
+    var slot_size := Vector2(106, 108) if ultimate else Vector2(94, 108)
+    var accent := Color(0.72, 0.22, 0.16, 0.95) if ultimate else GOLD_DARK
+    var slot := _panel(parent, slot_size, accent)
+    slot.position = pos
+    _label(slot, key, 12, GOLD if not ultimate else Color(1.0, 0.55, 0.40), Vector2(6, 2), Vector2(30, 20))
+    _label(slot, title, 27, PAPER if not ultimate else Color(1.0, 0.76, 0.60), Vector2(0, 26), Vector2(slot_size.x, 44), HORIZONTAL_ALIGNMENT_CENTER)
+    return _label(slot, "就绪", 11, MUTED, Vector2(0, 82), Vector2(slot_size.x - 8, 16), HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func _rule(parent: Control, pos: Vector2, size_value: Vector2, color: Color) -> void:
+    var line := ColorRect.new()
+    line.position = pos
+    line.size = size_value
+    line.color = color
+    line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    parent.add_child(line)
+
+
+func _anchor(control: Control, left: float, top: float, right: float, bottom: float,
+        offset_left: float, offset_top: float, offset_right: float, offset_bottom: float) -> void:
+    control.anchor_left = left
+    control.anchor_top = top
+    control.anchor_right = right
+    control.anchor_bottom = bottom
+    control.offset_left = offset_left
+    control.offset_top = offset_top
+    control.offset_right = offset_right
+    control.offset_bottom = offset_bottom
+
 
 func _on_node_added(node: Node) -> void:
     if node.is_in_group("players") and node.has_signal("health_changed"):
         _connect_single_player(node)
 
+
 func _connect_players() -> void:
     var players := get_tree().get_nodes_in_group("players")
     for player_node in players:
         _connect_single_player(player_node)
+
 
 func _connect_single_player(player_node: Node) -> void:
     if not player_node.has_signal("health_changed"):
@@ -58,6 +280,20 @@ func _connect_single_player(player_node: Node) -> void:
         health_bar.max_value = player.maximum_health
         health_bar.value = player.current_health
         rage_bar.value = player.rage
+        _refresh_player_identity(player)
+
+
+func _refresh_player_identity(player_node: Node) -> void:
+    var character_id := str(player_node.get("character_id"))
+    var character := CharacterDatabase.get_character(character_id)
+    player_name_label.text = str(character.get("name", "武将"))
+    player_role_label.text = str(character.get("role", ""))
+    var portrait_name := str(PLAYER_PORTRAITS.get(character_id, "guanyu"))
+    var portrait_path := "res://assets/portraits/%s.png" % portrait_name
+    if ResourceLoader.exists(portrait_path):
+        player_portrait.texture = load(portrait_path)
+    health_text.text = "%d / %d" % [player_node.current_health, player_node.maximum_health]
+
 
 func _on_player_owner_ready(is_local: bool, player_node: Node) -> void:
     if is_local:
@@ -65,23 +301,26 @@ func _on_player_owner_ready(is_local: bool, player_node: Node) -> void:
         health_bar.max_value = player.maximum_health
         health_bar.value = player.current_health
         rage_bar.value = player.rage
+        _refresh_player_identity(player)
+
 
 func _update_network_label() -> void:
     if not NetworkManager.is_network_active():
         var seed_value: int = GameState.run_seed if GameState != null else 0
-        network_label.text = "离线模式 | 种子 %d" % seed_value
+        network_label.text = "离线模式 · 种子 %d" % seed_value
         return
     var role := "房主" if NetworkManager.is_host else "客户端"
     var seed_value: int = GameState.run_seed if GameState != null else 0
     var cycle_text := ""
     if GameState.cycle_count > 0:
-        cycle_text = " | 轮回 %d（敌强度 +%d%%）" % [
+        cycle_text = " · 轮回 %d（敌强度 +%d%%）" % [
             GameState.cycle_count, GameState.cycle_count * 30
         ]
-    network_label.text = "%s | Peer %d | 在线 %d | 种子 %d%s" % [
+    network_label.text = "%s · Peer %d · 在线 %d · 种子 %d%s" % [
         role, multiplayer.get_unique_id(), NetworkManager.connected_players.size(),
         seed_value, cycle_text
     ]
+
 
 func _process(_delta: float) -> void:
     _network_label_timer -= _delta
@@ -94,9 +333,14 @@ func _process(_delta: float) -> void:
         kill_label.text = "击杀: %d" % kill_count
     _last_enemy_count = enemy_count
     if player != null and is_instance_valid(player) and player.has_method("get_skill_progress"):
-        skill_bar.value = player.get_skill_progress() * 100.0
+        var skill_progress: float = player.get_skill_progress()
+        skill_bar.value = skill_progress * 100.0
+        if skill_state != null:
+            skill_state.text = "就绪" if skill_progress >= 0.999 else "%d%%" % int(skill_progress * 100.0)
     if player != null and is_instance_valid(player) and player.has_method("get_talisman_progress"):
         talisman_bar.value = player.get_talisman_progress() * 100.0
+        if talisman_state != null:
+            talisman_state.text = "%d%%" % int(player.get_talisman_progress() * 100.0)
         if not player.talisman.is_empty():
             talisman_bar.tooltip_text = "锦囊：%s（T 键）" % player.talisman.get("name", "")
     if player != null and is_instance_valid(player) and player.get("_item_runtime") != null:
@@ -111,7 +355,8 @@ func _process(_delta: float) -> void:
         else:
             element_label.text = "五行：%s 三件套" % "、".join(active_names)
     if objective_manager != null and objective_manager.has_signal("objective_progress"):
-        objective_label.text = objective_manager.get_progress_text()
+        var objective_text := str(objective_manager.get_progress_text())
+        objective_label.text = objective_text if objective_text != "" else "清剿敌军 · 击败敌将"
     if point_general_platform != null and is_instance_valid(point_general_platform):
         if point_general_platform.is_completed:
             objective_label.text = "点将完成，Boss 已现身"
@@ -120,59 +365,85 @@ func _process(_delta: float) -> void:
                 point_general_platform.progress / 18.0 * 100.0
             )
 
+
 func setup_objective(manager: Node) -> void:
     objective_manager = manager
     manager.objective_progress.connect(_on_objective_progress)
+
 
 func show_point_general(platform: Node) -> void:
     point_general_platform = platform
     if platform == null:
         objective_label.text = ""
 
+
 func show_boss_bar(boss: Node) -> void:
     if boss == null or not is_instance_valid(boss):
-        boss_bar.visible = false
-        boss_label.visible = false
+        boss_panel.visible = false
         return
-    boss_bar.visible = true
-    boss_label.visible = true
+    boss_panel.visible = true
     boss_bar.max_value = boss.maximum_health
     boss_bar.value = boss.current_health
+    var title := ""
+    var config = boss.get("_config")
+    if config is Dictionary:
+        title = str(config.get("title", ""))
     boss_label.text = str(boss.get("boss_name"))
+    if title != "":
+        boss_label.text += " · " + title
+    if boss_label.text == "":
+        boss_label.text = "敌将"
+    var lookup := boss_label.text.split(" · ")[0]
+    var portrait_name := str(BOSS_PORTRAIT_NAMES.get(lookup, "zhangjiao"))
+    var portrait_path := "res://assets/portraits/%s.png" % portrait_name
+    if ResourceLoader.exists(portrait_path):
+        boss_portrait.texture = load(portrait_path)
+
 
 func show_level_name(text: String) -> void:
     level_label.text = text
+    if objective_label.text == "":
+        objective_label.text = "清剿敌军 · 击败敌将"
+
 
 func update_boss_bar(boss: Node) -> void:
     if boss == null or not is_instance_valid(boss):
-        boss_bar.visible = false
-        boss_label.visible = false
+        boss_panel.visible = false
         return
-    if not boss_bar.visible:
+    if not boss_panel.visible:
         show_boss_bar(boss)
         return
     boss_bar.max_value = boss.maximum_health
     boss_bar.value = boss.current_health
 
+
 func _on_objective_progress(text: String) -> void:
     objective_label.text = text
+
 
 func _on_player_rage_changed(current: int, maximum: int, player_node: Node) -> void:
     if player_node != player:
         return
     rage_bar.max_value = maximum
     rage_bar.value = current
+    if rage_state != null:
+        rage_state.text = "%d%%" % int(float(current) / maxf(float(maximum), 1.0) * 100.0)
+
 
 func _on_player_health_changed(current: int, maximum: int, player_node: Node) -> void:
     if player_node != player:
         return
     health_bar.max_value = maximum
     health_bar.value = current
+    health_text.text = "%d / %d" % [current, maximum]
+
 
 func _on_player_died(player_node: Node) -> void:
     if player_node != player:
         return
     health_bar.value = 0
+    health_text.text = "0 / %d" % health_bar.max_value
+
 
 func _on_player_gold_changed(current: int, player_node: Node) -> void:
     if player_node != player:
@@ -180,11 +451,14 @@ func _on_player_gold_changed(current: int, player_node: Node) -> void:
     gold_label.text = "金币: %d" % current
     player_gold = current
 
+
 func get_result_summary() -> String:
     return "击杀 %d | 金币 %d | 道具 %d" % [kill_count, player_gold, item_count]
+
 
 func _on_player_item_acquired(_item_id: String, item_name: String, player_node: Node) -> void:
     if player_node != player:
         return
     item_count += 1
-    item_label.text = "道具: %d（%s）" % [item_count, item_name]
+    item_label.text = "道具: %d" % item_count
+    item_label.tooltip_text = "最近拾取：%s" % item_name

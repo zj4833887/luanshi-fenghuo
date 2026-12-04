@@ -130,7 +130,11 @@ func _apply_character_art() -> void:
     var target_height := 150.0
     var art_scale := target_height / float(texture.get_height())
     sprite.scale = Vector2(art_scale, art_scale)
-    sprite.position = Vector2(0.0, 3.0)
+    var body_half := 48.0
+    var body_shape := get_node_or_null("CollisionShape2D") as CollisionShape2D
+    if body_shape != null and body_shape.shape is RectangleShape2D:
+        body_half = (body_shape.shape as RectangleShape2D).size.y * 0.5
+    sprite.position = Vector2(0.0, body_half - target_height * 0.5)
     sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
     if visual != null:
         visual.visible = false
@@ -251,7 +255,7 @@ func _spawn_attack_slash() -> void:
     slash.scale = Vector2(facing * 0.8, 0.8)
     slash.modulate = Color(1.0, 0.95, 0.75, 0.85)
     get_parent().add_child(slash)
-    slash.global_position = global_position + Vector2(facing * 42.0, 0)
+    slash.global_position = global_position + Vector2(facing * 50.0, -42.0)
 
 func _emit_hit_event(target: Node, amount: int, attack_kind: String) -> void:
     if CombatEventBus == null:

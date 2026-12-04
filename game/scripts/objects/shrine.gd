@@ -6,7 +6,7 @@ signal blessing_chosen(blessing: Dictionary)
 var _used: bool = false
 var _requested: bool = false
 
-@onready var visual: Polygon2D = $Visual
+@onready var visual: Sprite2D = $Visual
 @onready var label: Label = $Label
 
 func _ready() -> void:
@@ -17,11 +17,11 @@ func _ready() -> void:
 func setup_blessing(id_value: String) -> void:
     blessing_id = id_value
     if blessing_id == "power":
-        label.text = "战鼓神龛：攻击 +8%"
+        label.text = "战鼓神龛 · 攻击+8%"
     elif blessing_id == "guard":
-        label.text = "石阵神龛：最大生命 +60"
+        label.text = "石阵神龛 · 生命+60"
     else:
-        label.text = "疾风神龛：移速 +25"
+        label.text = "疾风神龛 · 移速+25"
 
 func _on_body_entered(body: Node2D) -> void:
     if _used or _requested or not body.is_in_group("players") or not body.is_local_player:
@@ -52,7 +52,7 @@ func _apply_to(player_node: Node) -> void:
         player_node.health_changed.emit(player_node.current_health, player_node.maximum_health)
     else:
         player_node.move_speed += 25.0
-    visual.color = Color(0.24, 0.24, 0.24)
+    visual.modulate = Color(0.45, 0.45, 0.45)
     label.text = "已使用"
     if NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(self, "_client_used", [player_node.network_owner_id, blessing_id])
@@ -60,7 +60,7 @@ func _apply_to(player_node: Node) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _client_used(owner_id: int, id_value: String) -> void:
     _used = true
-    visual.color = Color(0.24, 0.24, 0.24)
+    visual.modulate = Color(0.45, 0.45, 0.45)
     label.text = "已使用"
     var target := BattleAuthority.find_player_by_owner(owner_id)
     if target == null:

@@ -12,7 +12,7 @@ const NETWORK_LOBBY_SCENE := preload("res://game/scenes/network/network_lobby.ts
 var last_address: String = "127.0.0.1"
 
 func _ready() -> void:
-	UIFactory.style_screen(self, "res://art_design/overview.png")
+	UIFactory.style_screen(self, "res://assets/backgrounds/chapter2.png")
 	UIFactory.prepare_button(single_player_button)
 	UIFactory.prepare_button(host_button)
 	UIFactory.prepare_button(join_button)

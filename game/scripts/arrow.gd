@@ -14,6 +14,12 @@ func _ready() -> void:
     body_entered.connect(_on_body_entered)
     rotation = direction.angle()
     _remaining_lifetime = lifetime
+    var visual := get_node_or_null("Visual") as Sprite2D
+    if visual != null and ResourceLoader.exists("res://assets/vfx/arrow_04.png"):
+        visual.texture = load("res://assets/vfx/arrow_04.png")
+        visual.scale = Vector2(0.16, 0.16)
+        visual.offset = Vector2(10.0, 0.0)
+        visual.modulate = Color(1.0, 0.93, 0.78, 1.0)
 
 func _physics_process(delta: float) -> void:
     position += direction * speed * delta

@@ -6,12 +6,12 @@ extends Area2D
 var _used: bool = false
 var _requested: bool = false
 
-@onready var visual: Polygon2D = $Visual
+@onready var visual: Sprite2D = $Visual
 @onready var label: Label = $Label
 
 func _ready() -> void:
     body_entered.connect(_on_body_entered)
-    label.text = "战鼓：难度 +%d，奖励 %d 金币" % [difficulty_bonus, reward_gold]
+    label.text = "战鼓 · 难度+%d / %d金" % [difficulty_bonus, reward_gold]
 
 func _on_body_entered(body: Node2D) -> void:
     if _used or _requested or not body.is_in_group("players") or not body.is_local_player:
@@ -38,7 +38,7 @@ func _apply_to(player_node: Node) -> void:
     if spawner != null and spawner.has_method("increase_difficulty"):
         spawner.increase_difficulty(difficulty_bonus)
     BattleAuthority.request_gold(player_node.network_owner_id, reward_gold)
-    visual.color = Color(0.3, 0.24, 0.16)
+    visual.modulate = Color(0.45, 0.45, 0.45)
     label.text = "战鼓已擂"
     if NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(
@@ -48,5 +48,5 @@ func _apply_to(player_node: Node) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _client_used(owner_id: int, bonus: int, gold: int) -> void:
     _used = true
-    visual.color = Color(0.3, 0.24, 0.16)
+    visual.modulate = Color(0.45, 0.45, 0.45)
     label.text = "战鼓已擂"

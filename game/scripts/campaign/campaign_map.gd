@@ -46,7 +46,7 @@ const OBJECTIVE_LABELS := {
 }
 
 func _ready() -> void:
-    UIFactory.style_screen(self, UIFactory.chapter_texture(chapter_id), 0.74)
+    UIFactory.style_screen(self, "res://assets/backgrounds/%s.png" % chapter_id, 0.80)
     UIFactory.add_header(self, "战役地图", "CAMPAIGN MAP / 选择下一战")
     UIFactory.add_back_button(self, "返回章节", _on_open_chapter_selector)
     if not NetworkManager.level_selected.is_connected(_on_network_level_selected):

@@ -201,7 +201,10 @@ static func add_corner_mark(root: Control, text: String) -> Label:
     return label
 
 static func chapter_texture(chapter_id: String) -> String:
-    return str(CHAPTER_TEXTURES.get(chapter_id, "res://art_design/overview.png"))
+    var path := "res://assets/backgrounds/%s.png" % chapter_id
+    if ResourceLoader.exists(path):
+        return path
+    return "res://assets/backgrounds/chapter1.png"
 
 static func play_confirm() -> void:
     if AudioDirector != null:

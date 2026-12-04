@@ -8,7 +8,7 @@ const CHEST_SCENE := preload("res://game/scenes/objects/chest.tscn")
 var _used: bool = false
 var _requested: bool = false
 
-@onready var visual: Polygon2D = $Visual
+@onready var visual: Sprite2D = $Visual
 @onready var label: Label = $Label
 
 func _ready() -> void:
@@ -43,7 +43,7 @@ func _apply_to(player_node: Node) -> void:
     chest.item_count = item_count
     get_parent().add_child(chest)
     chest.global_position = global_position + Vector2(80, 0)
-    visual.color = Color(0.24, 0.16, 0.16)
+    visual.modulate = Color(0.45, 0.45, 0.45)
     label.text = "血祭已完成"
     if NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(
@@ -53,7 +53,7 @@ func _apply_to(player_node: Node) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _client_used(owner_id: int, cost: int, altar_position: Vector2) -> void:
     _used = true
-    visual.color = Color(0.24, 0.16, 0.16)
+    visual.modulate = Color(0.45, 0.45, 0.45)
     label.text = "血祭已完成"
     var chest := CHEST_SCENE.instantiate()
     chest.item_count = item_count

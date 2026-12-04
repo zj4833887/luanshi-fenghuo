@@ -7,12 +7,12 @@ const ItemDatabase := preload("res://game/scripts/item_database.gd")
 var _used: bool = false
 var _requested: bool = false
 
-@onready var visual: Polygon2D = $Visual
+@onready var visual: Sprite2D = $Visual
 @onready var label: Label = $Label
 
 func _ready() -> void:
     body_entered.connect(_on_body_entered)
-    label.text = "赌坊：%d 金币赌一次" % gold_cost
+    label.text = "赌坊 · %d金一赌" % gold_cost
 
 func _on_body_entered(body: Node2D) -> void:
     if _used or _requested or not body.is_in_group("players") or not body.is_local_player:
@@ -52,7 +52,7 @@ func _apply_to(player_node: Node) -> void:
     else:
         message = "血本无归"
     label.text = "赌坊：%s" % message
-    visual.color = Color(0.28, 0.2, 0.3)
+    visual.modulate = Color(0.45, 0.45, 0.45)
     if NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(self, "_client_result", [message])
 
@@ -60,4 +60,4 @@ func _apply_to(player_node: Node) -> void:
 func _client_result(message: String) -> void:
     _used = true
     label.text = "赌坊：%s" % message
-    visual.color = Color(0.28, 0.2, 0.3)
+    visual.modulate = Color(0.45, 0.45, 0.45)

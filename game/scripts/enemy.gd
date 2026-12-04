@@ -16,6 +16,8 @@ var target: Node2D
 var gravity: float = ProjectSettings.get_setting("physics/2d/default_gravity")
 var network_enemy_id: int = 0
 var _last_hit_attacker: Node = null
+var _stun_timer: float = 0.0
+var _base_modulate: Color = Color(1, 1, 1, 1)
 
 const DEATH_EFFECT_SCENE := preload("res://game/scenes/vfx/death_effect.tscn")
 const COIN_SCENE := preload("res://game/scenes/objects/coin.tscn")
@@ -28,6 +30,8 @@ const COIN_SCENE := preload("res://game/scenes/objects/coin.tscn")
 func _ready() -> void:
     current_health = maximum_health
     _apply_enemy_art()
+    if sprite != null:
+        _base_modulate = sprite.modulate
     if Progression != null:
         Progression.discover_enemy(str(get_meta("enemy_id", scene_file_path.get_file().get_basename())))
 
@@ -54,6 +58,13 @@ func _draw() -> void:
 
 func _physics_process(delta: float) -> void:
     if not BattleAuthority.is_authority:
+        return
+    if _stun_timer > 0.0:
+        _stun_timer -= delta
+        velocity.x = move_toward(velocity.x, 0.0, 1400.0 * delta)
+        if not is_on_floor():
+            velocity.y += gravity * delta
+        move_and_slide()
         return
 
     if target == null or not is_instance_valid(target):
@@ -97,6 +108,11 @@ func receive_authority_damage(amount: int, source_position: Vector2) -> void:
     queue_redraw()
     var knockback_direction := signf(global_position.x - source_position.x)
     velocity.x += knockback_direction * 180.0
+    _stun_timer = 0.12
+    if sprite != null:
+        sprite.modulate = Color(1.8, 1.55, 1.35)
+        var flash := create_tween()
+        flash.tween_property(sprite, "modulate", _base_modulate, 0.12)
     _sync_health_to_clients()
     if current_health == 0:
         var death_effect := DEATH_EFFECT_SCENE.instantiate()
@@ -217,6 +233,7 @@ func _sync_network_position() -> void:
 func _attack() -> void:
     if sprite.has_method("play_attack"):
         sprite.play_attack(attack_interval * 0.6)
+    AudioDirector.play_varied("slash", -9.0)
     if is_instance_valid(target) and target.has_method("take_damage"):
         target.take_damage(attack_damage, global_position)
 

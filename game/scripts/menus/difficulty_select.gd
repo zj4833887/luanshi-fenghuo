@@ -21,7 +21,7 @@ const DIFFICULTY_COLORS := [
 @onready var status_label: Label = $StatusLabel
 
 func _ready() -> void:
-    UIFactory.style_screen(self, "res://art_design/overview.png")
+    UIFactory.style_screen(self, "res://assets/backgrounds/chapter1.png")
     var first_button: Button = null
     for difficulty_index in range(1, 6):
         var unlocked: bool = difficulty_index <= clampi(Progression.unlocked_difficulty, 1, 5)

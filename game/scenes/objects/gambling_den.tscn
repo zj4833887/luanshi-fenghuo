@@ -1,6 +1,7 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://game/scripts/objects/gambling_den.gd" id="1_gamble"]
+[ext_resource type="Texture2D" path="res://assets/ui/props/gambling.png" id="2_tex"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_gamble"]
 size = Vector2(76, 64)
@@ -10,21 +11,22 @@ collision_layer = 0
 collision_mask = 2
 script = ExtResource("1_gamble")
 
-[node name="Visual" type="Polygon2D" parent="."]
-color = Color(0.305882, 0.211765, 0.360784, 1)
-polygon = PackedVector2Array(-38, -32, 38, -32, 38, 32, -38, 32)
+[node name="Visual" type="Sprite2D" parent="."]
+position = Vector2(0, 0)
+scale = Vector2(0.42, 0.42)
+texture = ExtResource("2_tex")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 shape = SubResource("RectangleShape2D_gamble")
 
 [node name="Label" type="Label" parent="."]
 offset_left = -140.0
-offset_top = 40.0
+offset_top = -86.0
 offset_right = 140.0
-offset_bottom = 66.0
-theme_override_colors/font_color = Color(1, 1, 1, 1)
+offset_bottom = -60.0
+theme_override_colors/font_color = Color(0.93, 0.82, 0.58, 1)
 theme_override_colors/font_outline_color = Color(0.101961, 0.101961, 0.101961, 1)
 theme_override_constants/outline_size = 4
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 14
 text = "赌坊"
 horizontal_alignment = 1

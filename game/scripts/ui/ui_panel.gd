@@ -1,6 +1,6 @@
 extends Control
 
-@export var backdrop_path: String = "res://art_design/overview.png"
+@export var backdrop_path: String = "res://assets/backgrounds/chapter1.png"
 @export var panel_title: String = ""
 @export var panel_subtitle: String = ""
 @export var corner_text: String = "THREE KINGDOMS · CO-OP ROGUELITE"

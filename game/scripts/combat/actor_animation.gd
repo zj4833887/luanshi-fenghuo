@@ -61,8 +61,13 @@ func has_art() -> bool:
 func _apply_scale() -> void:
     var art_scale := display_height / float(CELL_HEIGHT)
     scale = Vector2(art_scale, art_scale)
-    # Cell is bottom-anchored: shift so the feet sit on the node origin.
-    position = Vector2(0.0, -CELL_HEIGHT * 0.5 * art_scale + 4.0)
+    # Cell is bottom-anchored: align the feet with the collider bottom so the
+    # sprite stands on the same ground as the physics body.
+    var foot_offset := 0.0
+    var body := get_parent().get_node_or_null("CollisionShape2D") as CollisionShape2D
+    if body != null and body.shape is RectangleShape2D:
+        foot_offset = (body.shape as RectangleShape2D).size.y * 0.5
+    position = Vector2(0.0, -CELL_HEIGHT * 0.5 * art_scale + foot_offset)
 
 func set_facing(direction: int) -> void:
     _facing = 1 if direction >= 0 else -1

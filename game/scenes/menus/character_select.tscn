@@ -59,13 +59,13 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -820.0
-offset_top = -230.0
-offset_right = 820.0
-offset_bottom = 300.0
-theme_override_constants/h_separation = 18
-theme_override_constants/v_separation = 18
-columns = 3
+offset_left = -846.0
+offset_top = -350.0
+offset_right = 846.0
+offset_bottom = -60.0
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 12
+columns = 6
 
 [node name="StatusLabel" type="Label" parent="."]
 layout_mode = 1

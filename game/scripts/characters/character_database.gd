@@ -4,6 +4,9 @@ const CHARACTERS := {
     "guanyu": {
         "name": "关羽",
         "role": "近战重型",
+        "element": "火",
+        "skill_name": "青龙斩",
+        "skill_desc": "向前挥出大范围刀势，命中积攒怒气。",
         "health": 1200,
         "damage": 40,
         "speed": 320.0,
@@ -18,6 +21,9 @@ const CHARACTERS := {
     "zhaoyun": {
         "name": "赵云",
         "role": "近战敏捷",
+        "element": "水",
+        "skill_name": "龙胆突",
+        "skill_desc": "快速突进，短时间内无视敌人碰撞。",
         "health": 950,
         "damage": 28,
         "speed": 380.0,
@@ -32,6 +38,9 @@ const CHARACTERS := {
     "zhangfei": {
         "name": "张飞",
         "role": "坦克",
+        "element": "土",
+        "skill_name": "燕人咆哮",
+        "skill_desc": "震退周围敌人，并短暂降低所受伤害。",
         "health": 1500,
         "damage": 30,
         "speed": 290.0,
@@ -46,6 +55,9 @@ const CHARACTERS := {
     "huangzhong": {
         "name": "黄忠",
         "role": "远程弓手",
+        "element": "金",
+        "skill_name": "烈火箭",
+        "skill_desc": "射出贯穿箭矢，暴击时造成额外伤害。",
         "health": 900,
         "damage": 34,
         "speed": 310.0,
@@ -60,6 +72,9 @@ const CHARACTERS := {
     "zhugeliang": {
         "name": "诸葛亮",
         "role": "法师/军师",
+        "element": "木",
+        "skill_name": "八阵图",
+        "skill_desc": "布下法阵，持续灼烧范围内的敌人。",
         "health": 850,
         "damage": 36,
         "speed": 300.0,
@@ -74,6 +89,9 @@ const CHARACTERS := {
     "huaxiong": {
         "name": "华雄",
         "role": "重装破阵",
+        "element": "土",
+        "skill_name": "裂阵斩",
+        "skill_desc": "重刀破防，对精英与首领造成额外伤害。",
         "health": 1350,
         "damage": 46,
         "speed": 285.0,

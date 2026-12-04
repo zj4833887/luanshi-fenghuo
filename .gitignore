@@ -7,6 +7,8 @@ tools_*.gd
 .cp*/
 .chromeprof*/
 .edgeprof*/
+__pycache__/
+*.pyc
 
 # Local scratch tests and output
 _tmp_mp_test/

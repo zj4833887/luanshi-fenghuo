@@ -25,7 +25,7 @@ func _open() -> void:
         return
     _opened = true
     AudioDirector.play("chest", -3.0)
-    $Visual.color = Color(0.235, 0.235, 0.235)
+    $Visual.modulate = Color(0.45, 0.45, 0.45)
     var items: Array = []
     var pickup_ids: Array = []
     var base_id: int = get_instance_id() * 100
@@ -54,7 +54,7 @@ func _request_open() -> void:
 func _spawn_pickups(items: Array, pickup_ids: Array, spawn_position: Vector2) -> void:
     _opened = true
     if is_instance_valid($Visual):
-        $Visual.color = Color(0.235, 0.235, 0.235)
+        $Visual.modulate = Color(0.45, 0.45, 0.45)
     for item_index in items.size():
         var pickup := ITEM_PICKUP_SCENE.instantiate()
         pickup.pickup_id = int(pickup_ids[item_index])
