@@ -2,6 +2,12 @@ extends "res://game/scripts/enemy.gd"
 
 const ARROW_SCENE := preload("res://game/scenes/enemies/arrow.tscn")
 
+## Archer kite band. It shoots from attack_range (320) but tries to hold this
+## distance instead of walking into melee like the base enemy does.
+@export var preferred_range: float = 240.0
+@export var retreat_range: float = 180.0
+@export var approach_range: float = 300.0
+
 func _ready() -> void:
     attack_range = 320.0
     move_speed = 90.0
@@ -12,6 +18,63 @@ func _ready() -> void:
     if art_id == "":
         art_id = "archer_yellow"
     super._ready()
+
+func _physics_process(delta: float) -> void:
+    if not BattleAuthority.is_authority:
+        return
+    if _stun_timer > 0.0:
+        _stun_timer -= delta
+        velocity.x = move_toward(velocity.x, 0.0, 1400.0 * delta)
+        if not is_on_floor():
+            velocity.y += gravity * delta
+        move_and_slide()
+        return
+
+    if target == null or not is_instance_valid(target):
+        target = _find_nearest_player()
+        return
+
+    var direction_x := target.global_position.x - global_position.x
+    var distance := absf(direction_x)
+    var moving := false
+    if distance < retreat_range:
+        var away := -signf(direction_x)
+        if away == 0.0:
+            away = -1.0
+        velocity.x = away * move_speed * 1.15
+        moving = true
+    elif distance > approach_range:
+        velocity.x = signf(direction_x) * move_speed
+        moving = true
+    else:
+        velocity.x = move_toward(velocity.x, 0.0, move_speed * 6.0 * delta)
+
+    var target_depth := clampf(float(target.get("depth_offset")), -depth_limit, depth_limit)
+    depth_offset = move_toward(depth_offset, target_depth, depth_speed * delta)
+    if not is_on_floor():
+        velocity.y += gravity * delta
+
+    attack_timer -= delta
+    var in_depth_range := absf(target_depth - depth_offset) <= depth_attack_tolerance
+    if distance <= attack_range and in_depth_range and attack_timer <= 0.0:
+        attack_timer = attack_interval
+        _attack()
+
+    if absf(direction_x) > 1.0:
+        if sprite.has_method("set_facing"):
+            sprite.set_facing(1 if direction_x > 0 else -1)
+        else:
+            sprite.flip_h = direction_x < 0
+    if sprite.has_method("play_walk"):
+        if moving:
+            sprite.play_walk()
+        else:
+            sprite.play_idle()
+    if sprite != null:
+        sprite.position = _base_sprite_offset + Vector2(0.0, depth_offset * 0.5)
+    z_index = int(depth_offset)
+    move_and_slide()
+    _sync_network_position()
 
 func _attack() -> void:
     if not is_instance_valid(target):

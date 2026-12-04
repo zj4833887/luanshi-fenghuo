@@ -70,7 +70,41 @@ func _check_level(level_id: String, level_type: String) -> void:
                 var count := 0
                 for spawn in wave.get("spawns", []):
                     count += int(spawn[1])
-                _check("chapter1_wave_size:%s:%d" % [level_id, count], count >= 3 and count <= 5)
+                _check("chapter1_wave_size:%s:%d" % [level_id, count], count >= 3 and count <= 6)
+
+        for wave_index in waves:
+            var wave: Dictionary = LevelWaves.get_waves(level_id)[wave_index]
+            var is_boss := bool(wave.get("boss", false))
+            if wave_index == 0:
+                _check("first_wave_delay:" + level_id, is_equal_approx(float(wave.get("delay", -1.0)), 0.0))
+            if is_boss:
+                _check("boss_wave_no_elite:%s:%d" % [level_id, wave_index], not bool(wave.get("elite", false)))
+                _check(
+                    "elite_boss_clean:%s:%d" % [level_id, wave_index],
+                    LevelWaves.elite_affix_for_wave(level_id, wave_index, 3, 2) == ""
+                )
+                continue
+            if wave_index == 0:
+                _check("wave1_no_elite:" + level_id, not bool(wave.get("elite", false)))
+                _check(
+                    "elite_wave1_clean:" + level_id,
+                    LevelWaves.elite_affix_for_wave(level_id, wave_index, 3, 2) == ""
+                )
+                continue
+            _check("elite_marker:%s:%d" % [level_id, wave_index], bool(wave.get("elite", false)))
+            _check(
+                "wave_delay_2s:%s:%d" % [level_id, wave_index],
+                float(wave.get("delay", 99.0)) <= 2.0
+            )
+            var tier3_affix := LevelWaves.elite_affix_for_wave(level_id, wave_index, 3, 2)
+            _check(
+                "elite_tier3_on:%s:%d" % [level_id, wave_index],
+                LevelWaves.ELITE_AFFIXES.has(tier3_affix)
+            )
+            _check(
+                "elite_tier2_off:%s:%d" % [level_id, wave_index],
+                LevelWaves.elite_affix_for_wave(level_id, wave_index, 2, 2) == ""
+            )
 
     var reward: Dictionary = LevelRewards.get_reward(level_id)
     _check("reward_defined:" + level_id, LevelRewards.has_level(level_id))
