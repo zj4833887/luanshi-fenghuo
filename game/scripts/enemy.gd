@@ -350,7 +350,30 @@ func receive_authority_damage(amount: int, source_position: Vector2) -> void:
             }
             _emit_kill_event.call_deferred(kill_event)
             died.emit()
-            queue_free()
+            _corpse_fade()
+
+## A body that vanishes on the same frame as the hit is the single biggest
+## "prototype" tell in a crowd fight. Freeze the corpse, tip it over and let it
+## sink into the ink smoke instead of popping out of existence.
+func _corpse_fade() -> void:
+    set_physics_process(false)
+    set_process(false)
+    collision_layer = 0
+    collision_mask = 0
+    if _depth_shadow != null:
+        var shadow_tween := create_tween()
+        shadow_tween.tween_property(_depth_shadow, "modulate:a", 0.0, 0.45)
+    var body: CanvasItem = sprite if sprite != null else visual
+    if body == null:
+        queue_free()
+        return
+    var fall_direction := -1.0 if facing >= 0 else 1.0
+    var tween := create_tween()
+    tween.set_parallel(true)
+    tween.tween_property(body, "rotation", fall_direction * 1.35, 0.30).set_ease(Tween.EASE_OUT)
+    tween.tween_property(body, "modulate", Color(0.42, 0.36, 0.32, 0.75), 0.30)
+    tween.tween_property(body, "modulate:a", 0.0, 0.34).set_delay(0.22)
+    tween.chain().tween_callback(queue_free)
 
 ## Short lean away from the blow so a hit reads even when the body art has no
 ## authored hit pose. Rotation is untouched by the depth code, so it is safe.
