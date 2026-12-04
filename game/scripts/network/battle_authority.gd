@@ -4,6 +4,8 @@ const MODE_AUTO := -1
 const MODE_CLIENT := 0
 const MODE_HOST := 1
 
+const ItemDatabase := preload("res://game/scripts/item_database.gd")
+
 var _authority_mode: int = MODE_AUTO
 var _downed_states: Dictionary = {}
 var _downed_tick_accum: float = 0.0
@@ -21,6 +23,17 @@ var is_authority: bool:
 
 func can_request() -> bool:
     return is_authority or NetworkManager.is_network_active()
+
+## Ceilings for client-supplied numbers. A client that sends an absurd value is
+## either buggy or hostile; either way the host must not honour it verbatim.
+const MAX_SLOW_AMOUNT := 0.8
+const MAX_SLOW_DURATION := 8.0
+const MAX_GOLD_GRANT := 500
+const MAX_HEAL_GRANT := 200
+const MAX_SHIELD_GRANT := 200
+## A single hit cannot plausibly exceed this. Without a ceiling a client could
+## one-shot any enemy, including a boss, by claiming an enormous amount.
+const MAX_ENEMY_DAMAGE := 9999
 
 func _is_authorized_owner(owner_id: int) -> bool:
     if not NetworkManager.is_network_active():
@@ -132,7 +145,13 @@ func _server_enemy_damage(
         return
     if owner_id <= 0:
         owner_id = multiplayer.get_remote_sender_id()
-    _apply_enemy_damage(enemy_path, amount, source_position, owner_id)
+    # `owner_id` used to be taken on trust, so a client could attribute damage to
+    # another player (or to nobody) and dodge every kill credit check.
+    if NetworkManager.is_network_active() and not _is_authorized_owner(owner_id):
+        return
+    if amount <= 0:
+        return
+    _apply_enemy_damage(enemy_path, mini(amount, MAX_ENEMY_DAMAGE), source_position, owner_id)
 
 func _apply_enemy_damage(
     enemy_path: String, amount: int, source_position: Vector2, owner_id: int = 0
@@ -463,7 +482,9 @@ func _server_gold(owner_id: int, amount: int) -> void:
         return
     if not _is_authorized_owner(owner_id):
         return
-    _apply_gold(owner_id, amount)
+    if amount <= 0:
+        return
+    _apply_gold(owner_id, mini(amount, MAX_GOLD_GRANT))
 
 func _apply_gold(owner_id: int, amount: int) -> void:
     var target := find_player_by_owner(owner_id)
@@ -491,7 +512,9 @@ func _server_heal(owner_id: int, amount: int) -> void:
         return
     if not _is_authorized_owner(owner_id):
         return
-    _apply_heal(owner_id, amount)
+    if amount <= 0:
+        return
+    _apply_heal(owner_id, mini(amount, MAX_HEAL_GRANT))
 
 func _apply_heal(owner_id: int, amount: int) -> void:
     var target := find_player_by_owner(owner_id)
@@ -521,7 +544,9 @@ func _server_shield(owner_id: int, amount: int) -> void:
         return
     if not _is_authorized_owner(owner_id):
         return
-    _apply_shield(owner_id, amount)
+    if amount <= 0:
+        return
+    _apply_shield(owner_id, mini(amount, MAX_SHIELD_GRANT))
 
 func _apply_shield(owner_id: int, amount: int) -> void:
     var target := find_player_by_owner(owner_id)
@@ -554,7 +579,14 @@ func request_enemy_slow(enemy: Node, amount: float, duration: float) -> void:
 func _server_enemy_slow(enemy_path: String, amount: float, duration: float) -> void:
     if multiplayer.get_unique_id() != 1:
         return
-    _apply_enemy_slow(enemy_path, amount, duration)
+    # A client used to be able to pass any duration here, including 1e9, which
+    # froze an enemy for the rest of the run and spawned one coroutine per call.
+    # Clamp to something a real slow can plausibly be.
+    var safe_amount := clampf(amount, 0.0, MAX_SLOW_AMOUNT)
+    var safe_duration := clampf(duration, 0.0, MAX_SLOW_DURATION)
+    if safe_duration <= 0.0:
+        return
+    _apply_enemy_slow(enemy_path, safe_amount, safe_duration)
 
 func _apply_enemy_slow(enemy_path: String, amount: float, duration: float) -> void:
     var target := get_node_or_null(NodePath(enemy_path))
@@ -627,7 +659,16 @@ func _server_item(owner_id: int, item: Dictionary) -> void:
         return
     if not _is_authorized_owner(owner_id):
         return
-    _apply_item(owner_id, item)
+    # The client used to hand over a whole Dictionary, so it could invent an item
+    # with any name, rarity or effect. Accept only an id the host can look up, and
+    # let the host build the item from its own table.
+    var item_id := str(item.get("id", ""))
+    if item_id == "":
+        return
+    var authoritative: Dictionary = ItemDatabase.get_item(item_id)
+    if authoritative.is_empty():
+        return
+    _apply_item(owner_id, authoritative)
 
 func _apply_item(owner_id: int, item: Dictionary) -> void:
     var target := find_player_by_owner(owner_id)

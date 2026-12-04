@@ -46,7 +46,9 @@ $fullTests = $coreTests + @(
     @{ Name = "occluder";         Scene = "res://tests/occluder_smoke.tscn";         Timeout = 180 },
     @{ Name = "room_rewards";     Scene = "res://tests/room_rewards_smoke.tscn";     Timeout = 180 },
     @{ Name = "audio";            Scene = "res://tests/audio_smoke.tscn";            Timeout = 180 },
-    @{ Name = "hero_traits";      Scene = "res://tests/hero_traits_smoke.tscn";      Timeout = 180 }
+    @{ Name = "hero_traits";      Scene = "res://tests/hero_traits_smoke.tscn";      Timeout = 180 },
+    @{ Name = "rpc_hardening";    Scene = "res://tests/rpc_hardening_smoke.tscn";    Timeout = 120 },
+    @{ Name = "network_4p";       Scene = "res://tests/network_4p_smoke.tscn";       Timeout = 180 }
 )
 
 $tests = if ($CoreOnly) { $coreTests } else { $fullTests }
