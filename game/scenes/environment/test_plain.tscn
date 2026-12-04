@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://game/scripts/environment/test_scene_controller.gd" id="9_controller"]
 [ext_resource type="PackedScene" path="res://game/scenes/ui/pause_menu.tscn" id="10_pause"]
@@ -7,6 +7,8 @@
 [ext_resource type="Script" path="res://game/scripts/enemy_spawner.gd" id="4_spawner"]
 [ext_resource type="PackedScene" path="res://game/scenes/enemies/spearman.tscn" id="5_spearman"]
 [ext_resource type="PackedScene" path="res://game/scenes/enemies/archer.tscn" id="6_archer"]
+[ext_resource type="PackedScene" path="res://game/scenes/enemies/shieldman.tscn" id="12_shieldman"]
+[ext_resource type="PackedScene" path="res://game/scenes/enemies/warlock.tscn" id="13_warlock"]
 [ext_resource type="PackedScene" path="res://game/scenes/objects/chest.tscn" id="7_chest"]
 [ext_resource type="Script" path="res://game/scripts/item_database.gd" id="8_itemdb"]
 [ext_resource type="PackedScene" path="res://game/scenes/ui/inventory_panel.tscn" id="11_inventory"]
@@ -39,7 +41,7 @@ shape = SubResource("RectangleShape2D_ground")
 [node name="EnemySpawner" type="Node2D" parent="."]
 position = Vector2(1200, 400)
 script = ExtResource("4_spawner")
-enemy_scenes = Array[PackedScene]([ExtResource("2_enemy"), ExtResource("5_spearman"), ExtResource("6_archer")])
+enemy_scenes = Array[PackedScene]([ExtResource("2_enemy"), ExtResource("5_spearman"), ExtResource("6_archer"), ExtResource("12_shieldman"), ExtResource("13_warlock")])
 base_spawn_interval = 4.0
 minimum_spawn_interval = 1.5
 spawn_acceleration = 0.95

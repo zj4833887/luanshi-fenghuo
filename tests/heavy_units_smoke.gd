@@ -1,0 +1,112 @@
+extends Node
+
+## Guards the two heavy line units: the shieldman must actually reduce damage
+## coming from the front (and only the front), and the warlock must actually
+## keep its distance and fire orbs through the replicated path.
+
+const SHIELDMAN_SCENE := preload("res://game/scenes/enemies/shieldman.tscn")
+const WARLOCK_SCENE := preload("res://game/scenes/enemies/warlock.tscn")
+const ARCHER_SCENE := preload("res://game/scenes/enemies/archer.tscn")
+
+var _total := 0
+var _failed := 0
+
+func _ready() -> void:
+    await get_tree().process_frame
+    BattleAuthority.setup_host()
+    await _check_shieldman()
+    await _check_warlock()
+    await _check_spawn_pool()
+    print("RESULT total=%d failed=%d" % [_total, _failed])
+    get_tree().quit(1 if _failed > 0 else 0)
+
+func _check_shieldman() -> void:
+    var shield: Node2D = _spawn(SHIELDMAN_SCENE, Vector2(600, 600))
+    _check("shieldman_health", int(shield.get("maximum_health")) == 190)
+    _check("shieldman_slow", float(shield.get("move_speed")) < 90.0)
+    _check("shieldman_art_id", str(shield.get("art_id")) == "shieldman")
+
+    # 面朝右（facing=1），从右侧打来算"正面"
+    shield.set("facing", 1)
+    var full: int = int(shield.get("maximum_health"))
+    shield.call("receive_authority_damage", 100, shield.global_position + Vector2(200, 0))
+    var front_taken: int = full - int(shield.get("current_health"))
+    _check("shieldman_front_reduced", front_taken < 100)
+    _check("shieldman_front_about_half", front_taken >= 50 and front_taken <= 60)
+
+    # 从背后打，全额
+    shield.set("current_health", full)
+    shield.call("receive_authority_damage", 100, shield.global_position + Vector2(-200, 0))
+    var back_taken: int = full - int(shield.get("current_health"))
+    _check("shieldman_back_full", back_taken == 100)
+
+    # 正面减伤后仍至少掉 1 血，避免无敌
+    shield.set("current_health", full)
+    shield.call("receive_authority_damage", 1, shield.global_position + Vector2(200, 0))
+    _check("shieldman_min_one_damage", int(shield.get("current_health")) < full)
+    shield.queue_free()
+
+func _check_warlock() -> void:
+    var lock: Node2D = _spawn(WARLOCK_SCENE, Vector2(600, 600))
+    _check("warlock_health", int(lock.get("maximum_health")) == 85)
+    _check("warlock_long_range", float(lock.get("attack_range")) >= 400.0)
+    _check("warlock_art_id", str(lock.get("art_id")) == "warlock")
+    _check("warlock_retreat_range", float(lock.get("retreat_range")) < float(lock.get("approach_range")))
+
+    # 放一个玩家在远处，术士应该向玩家靠近而不是后退
+    var player: Node2D = _spawn_player(Vector2(1200, 600))
+    lock.set("target", player)
+    var start_x: float = lock.global_position.x
+    for _i in range(30):
+        await get_tree().physics_frame
+    _check("warlock_approaches_far_target", lock.global_position.x > start_x + 5.0)
+
+    # 贴脸时应该后退
+    player.global_position = lock.global_position + Vector2(60, 0)
+    lock.set("attack_timer", 99.0)
+    var close_x: float = lock.global_position.x
+    for _i in range(30):
+        await get_tree().physics_frame
+    _check("warlock_retreats_when_close", lock.global_position.x < close_x - 5.0)
+
+    lock.queue_free()
+    player.queue_free()
+
+func _check_spawn_pool() -> void:
+    var plain: PackedScene = load("res://game/scenes/environment/test_plain.tscn")
+    _check("test_plain_loads", plain != null)
+    var root: Node = plain.instantiate()
+    add_child(root)
+    await get_tree().process_frame
+    var spawner: Node = root.get_node_or_null("EnemySpawner")
+    _check("spawner_present", spawner != null)
+    if spawner != null:
+        var scenes: Array = spawner.get("enemy_scenes")
+        _check("spawn_pool_has_five", scenes.size() == 5)
+        var names: Array[String] = []
+        for s in scenes:
+            names.append(str(s.resource_path).get_file().get_basename())
+        _check("spawn_pool_has_shieldman", names.has("shieldman"))
+        _check("spawn_pool_has_warlock", names.has("warlock"))
+        _check("spawn_pool_keeps_archer", names.has("archer"))
+    root.queue_free()
+
+func _spawn(scene: PackedScene, position_value: Vector2) -> Node2D:
+    var node: Node2D = scene.instantiate()
+    add_child(node)
+    node.global_position = position_value
+    return node
+
+func _spawn_player(position_value: Vector2) -> Node2D:
+    var scene: PackedScene = preload("res://game/scenes/characters/player.tscn")
+    var node: Node2D = scene.instantiate()
+    add_child(node)
+    node.global_position = position_value
+    node.set("gravity", 0.0)
+    return node
+
+func _check(label: String, ok: bool) -> void:
+    _total += 1
+    if not ok:
+        _failed += 1
+    print("%s %s" % ["PASS" if ok else "FAIL", label])

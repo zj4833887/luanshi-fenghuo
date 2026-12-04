@@ -24,14 +24,29 @@ var _base_modulate: Color = Color(1, 1, 1, 1)
 var depth_offset: float = 0.0
 var _base_sprite_offset: Vector2 = Vector2.ZERO
 var _summon_timer: float = 6.0
+var facing: int = 1
 
 const DEATH_EFFECT_SCENE := preload("res://game/scenes/vfx/death_effect.tscn")
 const COIN_SCENE := preload("res://game/scenes/objects/coin.tscn")
+
+## Elite affix colour layers. Applied as a tint on top of the actor art so an
+## elite stays readable even when the placeholder Polygon2D is hidden.
+const AFFIX_TINTS := {
+    "shielded": Color(0.58, 0.76, 1.0),
+    "frenzied": Color(1.0, 0.48, 0.42),
+    "summoner": Color(0.84, 0.6, 1.0),
+    "fire_arrows": Color(1.0, 0.7, 0.38),
+}
+const AFFIX_TINT_BLEND := 0.45
 
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var visual: Polygon2D = get_node_or_null("Visual")
 
 @export var art_id: String = ""
+## Multiplies into the actor art so variants that share one source sheet (for
+## example the shieldman, which reuses the blue infantry frames) still read as
+## a different unit at a glance.
+@export var art_tint: Color = Color(1, 1, 1, 1)
 
 func _ready() -> void:
     current_health = maximum_health
@@ -42,6 +57,7 @@ func _ready() -> void:
         _base_modulate = sprite.modulate
     if Progression != null:
         Progression.discover_enemy(str(get_meta("enemy_id", scene_file_path.get_file().get_basename())))
+    refresh_affix_visual()
 
 func _apply_enemy_art() -> void:
     if sprite == null or not sprite.has_method("set_actor_id"):
@@ -56,13 +72,42 @@ func _apply_enemy_art() -> void:
     if sprite.has_method("has_art") and sprite.has_art():
         if visual != null:
             visual.visible = false
+        sprite.modulate = art_tint
 
 func _draw() -> void:
+    _draw_affix_marker()
     if current_health <= 0 or current_health >= maximum_health:
         return
     var health_ratio := float(current_health) / float(maximum_health)
     draw_rect(Rect2(-20, -58, 40, 6), Color(0.0, 0.0, 0.0, 0.5))
     draw_rect(Rect2(-20, -58, 40.0 * health_ratio, 6), Color(0.753, 0.224, 0.224))
+
+## Small diamond over the head so an elite is identifiable even before it takes
+## a hit and the tint alone is not enough in a crowded wave.
+func _draw_affix_marker() -> void:
+    var affix_id := str(get_meta("affix_id", ""))
+    if not AFFIX_TINTS.has(affix_id):
+        return
+    var marker_color: Color = AFFIX_TINTS[affix_id]
+    var center := Vector2(0.0, -72.0)
+    draw_colored_polygon(
+        PackedVector2Array([
+            center + Vector2(0.0, -8.0),
+            center + Vector2(8.0, 0.0),
+            center + Vector2(0.0, 8.0),
+            center + Vector2(-8.0, 0.0),
+        ]),
+        Color(0.05, 0.04, 0.07, 0.78)
+    )
+    draw_colored_polygon(
+        PackedVector2Array([
+            center + Vector2(0.0, -5.5),
+            center + Vector2(5.5, 0.0),
+            center + Vector2(0.0, 5.5),
+            center + Vector2(-5.5, 0.0),
+        ]),
+        marker_color
+    )
 
 func _physics_process(delta: float) -> void:
     if not BattleAuthority.is_authority:
@@ -94,8 +139,9 @@ func _physics_process(delta: float) -> void:
         _attack()
 
     if absf(direction_x) > attack_range * 0.5:
+        facing = 1 if direction_x > 0 else -1
         if sprite.has_method("set_facing"):
-            sprite.set_facing(1 if direction_x > 0 else -1)
+            sprite.set_facing(facing)
         else:
             sprite.flip_h = direction_x < 0
     if sprite.has_method("play_walk"):
@@ -218,17 +264,34 @@ func apply_cycle_scale(cycle: int) -> void:
     coin_count += cycle
 
 func refresh_affix_visual() -> void:
-    if visual == null:
+    var affix_id := str(get_meta("affix_id", ""))
+    if visual != null:
+        match affix_id:
+            "shielded":
+                visual.color = Color(0.55, 0.62, 0.72)
+            "frenzied":
+                visual.color = Color(0.62, 0.18, 0.18)
+            "summoner":
+                visual.color = Color(0.38, 0.24, 0.52)
+            "fire_arrows":
+                visual.color = Color(0.66, 0.36, 0.14)
+    _refresh_art_modulate()
+    if is_inside_tree():
+        queue_redraw()
+
+## Recomputes the resting sprite colour from the per-unit tint plus the affix
+## layer. _base_modulate is updated too so the hit-flash tween always returns
+## to the elite colour instead of washing the affix off on the first hit.
+func _refresh_art_modulate() -> void:
+    if sprite == null:
         return
-    match str(get_meta("affix_id", "")):
-        "shielded":
-            visual.color = Color(0.55, 0.62, 0.72)
-        "frenzied":
-            visual.color = Color(0.62, 0.18, 0.18)
-        "summoner":
-            visual.color = Color(0.38, 0.24, 0.52)
-        "fire_arrows":
-            visual.color = Color(0.66, 0.36, 0.14)
+    var tint := art_tint
+    var affix_id := str(get_meta("affix_id", ""))
+    if AFFIX_TINTS.has(affix_id):
+        var affix_color: Color = AFFIX_TINTS[affix_id]
+        tint = tint.lerp(affix_color, AFFIX_TINT_BLEND)
+    sprite.modulate = tint
+    _base_modulate = tint
 
 @rpc("authority", "call_remote", "reliable")
 func sync_network_state(position_value: Vector2, max_health: int, damage: int, coins: int) -> void:
