@@ -6,6 +6,8 @@ extends Area2D
 
 signal entered(target_node: int)
 
+const LightingPipeline := preload("res://game/scripts/environment/lighting_pipeline.gd")
+
 const WIDTH := 96.0
 const HEIGHT := 150.0
 
@@ -101,25 +103,8 @@ func _build_visual() -> void:
     light.color = Color(1.0, 0.80, 0.45)
     light.energy = 0.9
     light.texture_scale = 1.8
-    light.texture = _make_glow_texture()
+    light.texture = LightingPipeline.radial_texture()
     add_child(light)
-
-func _make_glow_texture() -> GradientTexture2D:
-    var gradient := Gradient.new()
-    gradient.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
-    gradient.colors = PackedColorArray([
-        Color(1.0, 0.86, 0.56, 0.50),
-        Color(1.0, 0.62, 0.24, 0.20),
-        Color(1.0, 0.42, 0.12, 0.0),
-    ])
-    var texture := GradientTexture2D.new()
-    texture.gradient = gradient
-    texture.fill = GradientTexture2D.FILL_RADIAL
-    texture.fill_from = Vector2(0.5, 0.5)
-    texture.fill_to = Vector2(0.5, 0.0)
-    texture.width = 96
-    texture.height = 96
-    return texture
 
 func _process(_delta: float) -> void:
     if _prompt == null:

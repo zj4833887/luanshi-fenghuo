@@ -21,6 +21,7 @@ const RoomManager := preload("res://game/scripts/environment/room_manager.gd")
 const RoomGraph := preload("res://game/scripts/campaign/room_graph.gd")
 const LevelWaves := preload("res://game/scripts/campaign/level_waves.gd")
 const TORCH_FLICKER_SCRIPT := preload("res://game/scripts/environment/torch_flicker.gd")
+const LightingPipeline := preload("res://game/scripts/environment/lighting_pipeline.gd")
 const BACKDROP_BLUR_SHADER := preload("res://game/scripts/vfx/backdrop_blur.gdshader")
 
 const CHAPTER_THEMES := {
@@ -98,6 +99,7 @@ var _parallax_focus_x: float = PARALLAX_ANCHOR_X
 var chapter_mechanics: Node2D
 var wave_director: Node
 var room_manager: Node
+var lighting_pipeline: Node
 var _foreground_root: Node2D = null
 
 func _ready() -> void:
@@ -144,6 +146,7 @@ func _ready() -> void:
         return
 
     _setup_objective()
+    _setup_lighting()
     _setup_wave_director()
     if _can_spawn_authoritative() and not is_curse_altar:
         _generate_props()
@@ -1468,6 +1471,17 @@ func _setup_wave_director() -> void:
         wave_director = null
         return
     _setup_room_manager()
+
+## Lighting + glow. Built here rather than in each scene so all 25 levels share
+## one look and one place to tune it.
+func _setup_lighting() -> void:
+    if lighting_pipeline != null and is_instance_valid(lighting_pipeline):
+        return
+    lighting_pipeline = LightingPipeline.new()
+    lighting_pipeline.name = "LightingPipeline"
+    add_child(lighting_pipeline)
+    if player != null and is_instance_valid(player):
+        lighting_pipeline.call("attach_key_light", player)
 
 func _setup_room_manager() -> void:
     if wave_director == null:

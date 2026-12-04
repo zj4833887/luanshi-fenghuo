@@ -14,6 +14,7 @@ signal branch_chosen(from_node: int, to_node: int)
 
 const RoomGraph := preload("res://game/scripts/campaign/room_graph.gd")
 const DoorScript := preload("res://game/scripts/environment/room_door.gd")
+const LightingPipeline := preload("res://game/scripts/environment/lighting_pipeline.gd")
 
 const ROOM_WIDTH := 1400.0
 const WALL_HEIGHT := 2600.0
@@ -383,6 +384,18 @@ func _shift_players(origin: Vector2) -> void:
         )
         player_node.velocity = Vector2.ZERO
         index += 1
+    _reanchor_key_light()
+
+## The key light follows the local player, so after a room swap it has to be
+## re-pointed at whoever is local now.
+func _reanchor_key_light() -> void:
+    var pipeline: Node = controller.get("lighting_pipeline")
+    if pipeline == null or not is_instance_valid(pipeline):
+        return
+    for player_node in get_tree().get_nodes_in_group("players"):
+        if is_instance_valid(player_node) and bool(player_node.get("is_local_player")):
+            pipeline.call("attach_key_light", player_node)
+            return
 
 func _shift_spawner(origin: Vector2) -> void:
     var spawner := controller.get_node_or_null("EnemySpawner") as Node2D
@@ -539,22 +552,5 @@ func _add_palisade_torch(root: Node2D, mid_y: float) -> void:
     light.color = Color(1.0, 0.74, 0.42)
     light.energy = 0.85
     light.texture_scale = 2.2
-    light.texture = _make_torch_light_texture()
+    light.texture = LightingPipeline.radial_texture()
     root.add_child(light)
-
-func _make_torch_light_texture() -> GradientTexture2D:
-    var gradient := Gradient.new()
-    gradient.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
-    gradient.colors = PackedColorArray([
-        Color(1.0, 0.82, 0.52, 0.55),
-        Color(1.0, 0.58, 0.22, 0.22),
-        Color(1.0, 0.42, 0.12, 0.0),
-    ])
-    var texture := GradientTexture2D.new()
-    texture.gradient = gradient
-    texture.fill = GradientTexture2D.FILL_RADIAL
-    texture.fill_from = Vector2(0.5, 0.5)
-    texture.fill_to = Vector2(0.5, 0.0)
-    texture.width = 128
-    texture.height = 128
-    return texture
