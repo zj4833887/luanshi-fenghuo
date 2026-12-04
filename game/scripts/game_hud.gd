@@ -52,6 +52,10 @@ var skill_slot_bars: Array[ProgressBar] = []
 var objective_label: Label
 var element_label: Label
 var network_label: Label
+var room_chip: Panel
+var room_progress_label: Label
+var room_progress_hint: Label
+var room_progress_bar: ProgressBar
 var boss_bar: ProgressBar
 var boss_label: Label
 var boss_panel: Panel
@@ -80,6 +84,11 @@ var player_alive: bool = true
 var player_gold: int = 0
 var _network_label_timer: float = 0.0
 var _returning_after_host_left: bool = false
+var _room_manager: Node = null
+var _downed_tracking: bool = false
+var _downed_display_remaining: float = 0.0
+var _downed_display_total: float = 0.0
+var _last_downed_reported: float = -1.0
 
 
 func _ready() -> void:
@@ -109,6 +118,18 @@ func _build_ui() -> void:
     level_label = _label(objective_panel, "第一章", 27, GOLD, Vector2(20, 8), Vector2(800, 38), HORIZONTAL_ALIGNMENT_CENTER)
     objective_label = _label(objective_panel, "", 16, PAPER, Vector2(24, 50), Vector2(792, 44), HORIZONTAL_ALIGNMENT_CENTER)
     _rule(objective_panel, Vector2(16, 94), Vector2(808, 1), Color(0.84, 0.66, 0.28, 0.55))
+
+    # Room progress chip ----------------------------------------------------
+    room_chip = _panel(root, Vector2(250, 82), Color(0.56, 0.44, 0.22, 0.9))
+    _anchor(room_chip, 0.0, 0.0, 0.0, 0.0, 36, 22, 286, 104)
+    room_chip.visible = false
+    room_progress_label = _label(room_chip, "第 1 / 1 间", 22, GOLD,
+        Vector2(12, 3), Vector2(226, 30), HORIZONTAL_ALIGNMENT_CENTER)
+    room_progress_hint = _label(room_chip, "房间进度", 11, MUTED,
+        Vector2(12, 32), Vector2(226, 16), HORIZONTAL_ALIGNMENT_CENTER)
+    room_progress_bar = _bar(room_chip, Vector2(14, 56), Vector2(222, 6), GOLD_DARK, GOLD)
+    room_progress_bar.max_value = 1.0
+    room_progress_bar.value = 1.0
 
     # Boss header -----------------------------------------------------------
     boss_panel = _panel(root, Vector2(840, 78), Color(0.62, 0.18, 0.14, 0.95))
@@ -201,9 +222,9 @@ func _build_ui() -> void:
     talisman_bar.max_value = 100.0
     rage_state.text = "0%"
     talisman_state.text = "0%"
-    talisman_bar.visible = false
+    talisman_bar.visible = true
     skill_bar.visible = true
-    rage_bar.visible = false
+    rage_bar.visible = true
 
 
 func _panel(parent: Control, panel_size: Vector2, accent: Color) -> Panel:
@@ -471,6 +492,7 @@ func _process(_delta: float) -> void:
     if _network_label_timer <= 0.0:
         _network_label_timer = 1.0
         _update_network_label()
+    _refresh_room_progress()
     var enemy_count := get_tree().get_nodes_in_group("enemies").size()
     if enemy_count < _last_enemy_count:
         kill_count += _last_enemy_count - enemy_count
@@ -511,6 +533,12 @@ func _process(_delta: float) -> void:
             talisman_state.text = "%d%%" % int(player.get_talisman_progress() * 100.0)
         if not player.talisman.is_empty():
             talisman_bar.tooltip_text = "锦囊：%s（T 键）" % player.talisman.get("name", "")
+    if player != null and is_instance_valid(player):
+        var rage_value := clampi(int(player.get("rage")), 0, 100)
+        rage_bar.max_value = 100.0
+        rage_bar.value = float(rage_value)
+        if rage_state != null:
+            rage_state.text = "%d%%" % rage_value
     if player != null and is_instance_valid(player) and player.get("_item_runtime") != null:
         var runtime: Node = player.get("_item_runtime")
         var sets: Dictionary = runtime.get_active_element_sets()
@@ -532,18 +560,88 @@ func _process(_delta: float) -> void:
             objective_label.text = "点将台充能 %.0f%%（站入圈内坚守）" % (
                 point_general_platform.progress / 18.0 * 100.0
             )
-    _refresh_downed_overlay()
+    _refresh_downed_overlay(_delta)
 
-func _refresh_downed_overlay() -> void:
-    if player != null and is_instance_valid(player) and bool(player.get("is_downed")):
-        var remaining := float(player.get("downed_time_left"))
-        var progress := float(player.get("revive_progress"))
-        downed_panel.visible = true
-        downed_timer.text = "等待队友救援 %.0fs" % ceilf(remaining)
-        downed_bar.value = progress * 100.0
-        downed_hint.text = "救援中 %d%%" % int(progress * 100.0) if progress > 0.0 \
-            else "队友靠近后按住 E 救援"
+func _room_manager_ref() -> Node:
+    if _room_manager != null and is_instance_valid(_room_manager):
+        return _room_manager
+    var controller := get_parent()
+    if controller == null:
+        return null
+    var rooms: Node = controller.get_node_or_null("RoomManager")
+    if rooms == null:
+        return null
+    _room_manager = rooms
+    return rooms
+
+func _refresh_room_progress() -> void:
+    var rooms := _room_manager_ref()
+    if rooms == null:
+        room_chip.visible = false
+        return
+    var total := int(rooms.get("total_rooms"))
+    if total <= 0:
+        room_chip.visible = false
+        return
+    var current := clampi(int(rooms.get("current_room")) + 1, 1, total)
+    room_chip.visible = true
+    room_progress_label.text = "第 %d / %d 间" % [current, total]
+    room_progress_bar.max_value = float(total)
+    room_progress_bar.value = float(current)
+    if bool(rooms.get("is_transitioning")):
+        room_progress_hint.text = "肃清 · 前往下一间"
+    elif rooms.has_method("is_last_room") and bool(rooms.call("is_last_room")):
+        room_progress_hint.text = "最后一间 · 击败敌将"
     else:
+        room_progress_hint.text = "房间进度"
+
+func _has_teammate() -> bool:
+    for candidate in get_tree().get_nodes_in_group("players"):
+        if candidate == player:
+            continue
+        if is_instance_valid(candidate) and not candidate.is_queued_for_deletion():
+            return true
+    return false
+
+func _refresh_downed_overlay(delta: float = 0.0) -> void:
+    var downed_now := player != null and is_instance_valid(player) \
+        and bool(player.get("is_downed"))
+    if downed_now:
+        var reported := maxf(float(player.get("downed_time_left")), 0.0)
+        if not _downed_tracking:
+            _downed_tracking = true
+            _downed_display_remaining = reported
+            _downed_display_total = maxf(reported, 0.01)
+            _last_downed_reported = reported
+        else:
+            _downed_display_remaining = maxf(_downed_display_remaining - delta, 0.0)
+            if reported > _last_downed_reported + 0.001:
+                _downed_display_remaining = reported
+                _downed_display_total = maxf(reported, 0.01)
+            elif reported < _last_downed_reported - 0.001:
+                _downed_display_remaining = minf(_downed_display_remaining, reported)
+            _last_downed_reported = reported
+        var remaining := _downed_display_remaining
+        var progress := clampf(float(player.get("revive_progress")), 0.0, 1.0)
+        downed_panel.visible = true
+        if _has_teammate():
+            downed_title.text = "倒地！等待救援"
+            downed_timer.text = "等待救援 %.0f 秒" % ceilf(remaining)
+            downed_bar.value = progress * 100.0
+            downed_hint.text = "救援中 %d%%" % int(progress * 100.0) if progress > 0.0 \
+                else "队友靠近后按住 E 救援"
+        else:
+            downed_title.text = "倒地！单人 %d 秒后阵亡" % int(ceilf(_downed_display_total))
+            downed_timer.text = "阵亡倒计时 %.1f 秒" % remaining
+            downed_bar.value = clampf(
+                remaining / _downed_display_total * 100.0, 0.0, 100.0
+            )
+            downed_hint.text = "单人模式 · 无人救援"
+    else:
+        _downed_tracking = false
+        _downed_display_remaining = 0.0
+        _downed_display_total = 0.0
+        _last_downed_reported = -1.0
         downed_panel.visible = false
     var lines: Array[String] = []
     for candidate in get_tree().get_nodes_in_group("players"):

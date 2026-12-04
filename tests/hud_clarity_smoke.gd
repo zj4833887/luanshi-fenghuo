@@ -1,0 +1,142 @@
+extends Node
+
+## Guards the battle HUD clarity pass: room progress, solo downed countdown,
+## and the live skill / rage values shown in the skill dock.
+
+const BATTLE := preload("res://game/scenes/environment/test_plain.tscn")
+const PLAYER := preload("res://game/scenes/characters/player.tscn")
+
+var checks: Array[String] = []
+var failed: int = 0
+
+func _ready() -> void:
+    await get_tree().process_frame
+    var parent := get_parent()
+    if parent != get_tree().root:
+        parent.remove_child(self)
+        get_tree().root.add_child(self)
+
+    var scene := BATTLE.instantiate()
+    scene.set("chapter_id", "chapter1")
+    scene.set("level_id", "c1_camp")
+    scene.set("level_type", "battle")
+    scene.set("objective_type", "survive")
+    scene.set("is_boss_level", false)
+    scene.set("difficulty", 1)
+    scene.set("selected_character", "guanyu")
+    get_tree().root.add_child(scene)
+    get_tree().current_scene = scene
+    await get_tree().physics_frame
+    await get_tree().physics_frame
+    await get_tree().physics_frame
+
+    var spawner := scene.get_node_or_null("EnemySpawner")
+    if spawner != null:
+        spawner.set_physics_process(false)
+    for enemy in get_tree().get_nodes_in_group("enemies"):
+        enemy.queue_free()
+    await get_tree().process_frame
+
+    var hud: Node = scene.get_node_or_null("HUD")
+    _check("hud_present", hud != null)
+    var rooms: Node = scene.get("room_manager")
+    _check("room_manager_present", rooms != null)
+    if hud == null or rooms == null:
+        _finish()
+        return
+
+    var total := int(rooms.get("total_rooms"))
+    _check("room_mode_has_multiple_rooms", total >= 2)
+    var room_chip: Panel = hud.get("room_chip")
+    var room_label: Label = hud.get("room_progress_label")
+    var room_hint: Label = hud.get("room_progress_hint")
+    var room_bar: ProgressBar = hud.get("room_progress_bar")
+    _check("hud_room_label_exists", room_label != null)
+    _check("hud_room_chip_visible", room_chip != null and room_chip.visible)
+    _check("hud_room_label_initial", room_label != null
+        and room_label.text == "第 1 / %d 间" % total)
+    _check("hud_room_bar_initial", room_bar != null and int(room_bar.value) == 1
+        and int(room_bar.max_value) == total)
+
+    rooms.set("current_room", 1)
+    await get_tree().process_frame
+    await get_tree().process_frame
+    _check("hud_room_label_updates", room_label != null
+        and room_label.text == "第 2 / %d 间" % total)
+    _check("hud_room_bar_updates", room_bar != null and int(room_bar.value) == 2)
+
+    rooms.set("current_room", total - 1)
+    await get_tree().process_frame
+    await get_tree().process_frame
+    _check("hud_room_last_hint", room_hint != null and room_hint.text.contains("最后一间"))
+
+    var player: Node = scene.get("player")
+    _check("player_present", player != null)
+    if player == null:
+        _finish()
+        return
+
+    var rage_bar: ProgressBar = hud.get("rage_bar")
+    var rage_state: Label = hud.get("rage_state")
+    _check("hud_rage_bar_visible", rage_bar != null and rage_bar.visible)
+    player.set("rage", 42)
+    await get_tree().process_frame
+    _check("hud_rage_bar_value", rage_bar != null and int(rage_bar.value) == 42)
+    _check("hud_rage_text_value", rage_state != null and rage_state.text == "42%")
+    var skill_bars: Array = hud.get("skill_slot_bars")
+    _check("hud_skill_bars_4", skill_bars.size() == 4)
+    var skill_values_valid := true
+    for bar in skill_bars:
+        if bar == null or (bar as ProgressBar).max_value != 100.0:
+            skill_values_valid = false
+        elif (bar as ProgressBar).value < 0.0 or (bar as ProgressBar).value > 100.0:
+            skill_values_valid = false
+    _check("hud_skill_bars_range", skill_values_valid)
+
+    _check("hud_solo_player", get_tree().get_nodes_in_group("players").size() == 1)
+    player.set("current_health", 0)
+    player.call("begin_downed_authority", 3.0)
+    await get_tree().process_frame
+    await get_tree().process_frame
+
+    var downed_panel: Panel = hud.get("downed_panel")
+    var downed_title: Label = hud.get("downed_title")
+    var downed_timer: Label = hud.get("downed_timer")
+    var downed_hint: Label = hud.get("downed_hint")
+    _check("hud_downed_panel_visible", downed_panel != null and downed_panel.visible)
+    _check("hud_downed_solo_title", downed_title != null
+        and downed_title.text.contains("单人") and downed_title.text.contains("3 秒后阵亡"))
+    _check("hud_downed_countdown_text", downed_timer != null
+        and downed_timer.text.contains("阵亡倒计时"))
+    _check("hud_downed_solo_hint", downed_hint != null
+        and downed_hint.text.contains("无人救援"))
+    var timer_before := downed_timer.text if downed_timer != null else ""
+    await get_tree().create_timer(0.35).timeout
+    _check("hud_downed_countdown_ticks", downed_timer != null
+        and downed_timer.text != timer_before)
+
+    var teammate := PLAYER.instantiate()
+    get_tree().root.add_child(teammate)
+    teammate.global_position = player.global_position + Vector2(80, 0)
+    teammate.setup_network_owner(2, false)
+    await get_tree().process_frame
+    await get_tree().process_frame
+    _check("hud_downed_team_title", downed_title != null
+        and downed_title.text == "倒地！等待救援")
+    _check("hud_downed_team_hint", downed_hint != null
+        and downed_hint.text.contains("E 救援"))
+    teammate.queue_free()
+
+    _finish()
+
+func _check(label: String, ok: bool) -> void:
+    checks.append("%s:%s" % [label, "PASS" if ok else "FAIL"])
+    if not ok:
+        failed += 1
+        push_error("CHECK FAILED: " + label)
+    print("%s %s" % ["PASS" if ok else "FAIL", label])
+
+func _finish() -> void:
+    print("RESULT ", " ".join(checks))
+    print("RESULT failed=%d" % failed)
+    get_tree().quit(0 if failed == 0 else 1)

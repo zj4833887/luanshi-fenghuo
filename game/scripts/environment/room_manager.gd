@@ -1,9 +1,9 @@
 extends Node
 
 ## Room-by-room level mode: every wave becomes one enclosed arena. The player
-## cannot leave until the room is cleared; then a short transition slides the
-## whole battlefield to the next room. Boss rooms stay open-ended so the
-## existing boss flow (point-general platform, duo fights, HUD) is untouched.
+## cannot leave until the room is cleared; then a short black fade hides the
+## swap to the next arena. Boss rooms stay open-ended so the existing boss flow
+## (point-general platform, duo fights, HUD) is untouched.
 
 signal room_started(index: int, total: int)
 signal room_cleared(index: int, total: int)

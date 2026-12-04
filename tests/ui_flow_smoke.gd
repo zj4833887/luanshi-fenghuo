@@ -3,6 +3,7 @@ extends Node
 const INVENTORY_SCENE := "res://game/scenes/ui/inventory_panel.tscn"
 const SHOP_SCENE := "res://game/scenes/ui/shop_panel.tscn"
 const RESULT_SCENE := "res://game/scenes/ui/result_screen_v2.tscn"
+const RESULT_CLASSIC_SCENE := "res://game/scenes/ui/result_screen.tscn"
 
 var _failed := 0
 var _total := 0
@@ -12,6 +13,7 @@ func _ready() -> void:
     await _check_inventory()
     await _check_shop()
     await _check_result()
+    await _check_result_classic()
     print("RESULT total=%d failed=%d" % [_total, _failed])
     get_tree().quit(1 if _failed > 0 else 0)
 
@@ -140,6 +142,48 @@ func _check_result() -> void:
     _check("result_defeat_gold", gold_label != null and gold_label.text == "120")
     _check("result_defeat_rewards", reward_list != null and reward_list.get_child_count() == 1)
     _check("result_buttons_still_2", panel.find_children("*", "Button", true, false).size() == 2)
+    panel.queue_free()
+    await get_tree().process_frame
+
+func _check_result_classic() -> void:
+    var panel := await _spawn(RESULT_CLASSIC_SCENE, "ResultScreen")
+    if panel == null:
+        return
+    _check("result_classic_canvas_layer", panel is CanvasLayer)
+
+    var title := panel.find_child("TitleLabel", true, false) as Label
+    var detail := panel.find_child("DetailLabel", true, false) as Label
+    var restart := panel.find_child("RestartButton", true, false) as Button
+    var map_button := panel.find_child("MapButton", true, false) as Button
+    _check("result_classic_title", title != null)
+    _check("result_classic_detail", detail != null)
+    _check("result_classic_restart_button", restart != null and restart.text != "")
+    _check("result_classic_map_button", map_button != null and map_button.text != "")
+
+    var restarted := [false]
+    var mapped := [false]
+    panel.connect("restart_requested", func(): restarted[0] = true)
+    panel.connect("map_requested", func(): mapped[0] = true)
+
+    panel.call("show_result", true, "击杀 3 | 金币 20")
+    _check("result_classic_victory_visible", panel.visible)
+    _check("result_classic_victory_title", title != null and title.text.contains("胜利"))
+    _check("result_classic_victory_detail", detail != null and detail.text == "击杀 3 | 金币 20")
+    _check("result_classic_buttons_visible", restart.visible and map_button.visible)
+
+    restart.pressed.emit()
+    await get_tree().process_frame
+    _check("result_classic_restart_signal", restarted[0])
+    map_button.pressed.emit()
+    await get_tree().process_frame
+    _check("result_classic_map_signal", mapped[0])
+
+    panel.call("show_result", false)
+    _check("result_classic_defeat_title", title != null and title.text.contains("失败"))
+    _check("result_classic_default_detail", detail != null and detail.text != "")
+
+    panel.call("show_connection_status", "连接中断", "正在自动重连房主…")
+    _check("result_classic_connection_hides_buttons", not restart.visible and not map_button.visible)
     panel.queue_free()
     await get_tree().process_frame
 
