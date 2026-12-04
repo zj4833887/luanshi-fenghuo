@@ -55,6 +55,8 @@ func _build_enemies() -> void:
         "enemy": "黄巾步兵",
         "spearman": "黄巾枪兵",
         "archer": "黄巾弓兵",
+        "shieldman": "青甲盾兵",
+        "warlock": "白衣术士",
         "general_enemy": "敌方将领",
         "boss_zhangjiao": "张角"
     }

@@ -9,6 +9,8 @@ const ENEMY_CARDS := [
     {"id": "infantry", "cost": 2.0, "weight": 40.0, "min_tier": 1, "scene_index": 0},
     {"id": "spearman", "cost": 3.0, "weight": 28.0, "min_tier": 1, "scene_index": 1},
     {"id": "archer", "cost": 4.0, "weight": 22.0, "min_tier": 2, "scene_index": 2},
+    {"id": "shieldman", "cost": 4.5, "weight": 16.0, "min_tier": 2, "scene_index": 3},
+    {"id": "warlock", "cost": 5.0, "weight": 12.0, "min_tier": 3, "scene_index": 4},
 ]
 
 const ELITE_AFFIXES := [
