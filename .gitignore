@@ -34,3 +34,6 @@ art_incoming/_bg_backup/
 # Raw artist drops are duplicated by the sliced assets under assets/; keep the
 # folder + README in git so the pipeline is documented, not the 54MB source zip.
 art_incoming/_v3_pack/
+# v7 source-delivery PDF is 22 MB of verification thumbnails; keep it locally
+# for provenance but out of git (the real assets live under assets/).
+art_incoming/_v7_pdf/
