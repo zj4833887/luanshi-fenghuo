@@ -87,6 +87,9 @@ powershell -NoProfile -File tests\run_pair.ps1 -HostScene combat_host -ClientSce
 godot_console.exe --headless --path . res://tests/all_levels_smoke.tscn    # RESULT total=169 failed=0
 godot_console.exe --headless --path . res://tests/campaign_smoke.tscn      # 95 PASS
 godot_console.exe --headless --path . res://tests/downed_revive_smoke.tscn # 13 PASS
+godot_console.exe --headless --path . res://tests/affix_smoke.tscn         # RESULT total=8  failed=0
+godot_console.exe --headless --path . res://tests/panels_smoke.tscn        # RESULT total=26 failed=0
+godot_console.exe --headless --path . res://tests/run_state_smoke.tscn     # RESULT total=14 failed=0
 powershell -NoProfile -File tests\verify_network_surface.ps1               # 90 PASS
 ```
 
@@ -194,9 +197,10 @@ git push origin main
 - 5 层视差背景 + 地面 tile（9 个背景 ID）。
 - 手柄映射、音频调度、打击手感（顿帧/震屏/闪白）。
 
-**未提交的进行中改动**（`git status` 可见，勿回退）：
-- 新增：`shop.tscn/gd`、`settings_panel.tscn/gd`、`meta/game_settings.gd`、`meta/run_state.gd`、`tests/panels_smoke.*`、`tests/run_state_smoke.*`。
-- 修改：`test_plain.tscn`、`pause_menu.tscn/gd`、`campaign_map.gd`、`prop_director.gd`、`test_scene_controller.gd`、`project.godot`（新增两个 autoload）。
+**最近一轮已落地（提交 `d986f2a`）**：
+- 设置面板（音量/画质/按键）、商店与背包、`GameSettings` / `RunState` 两个 autoload。
+- 精英词缀真正生效：召唤（summoner）与火矢（fire-arrow），有 `tests/affix_smoke.tscn` 覆盖。
+- 暂停菜单改模态、修复暂停期间仍能操作的问题。
 
 **真实缺口（按可做性排序）：**
 
