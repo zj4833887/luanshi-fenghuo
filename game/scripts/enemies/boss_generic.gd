@@ -181,7 +181,7 @@ func _apply_boss_art() -> void:
     var tint := Color(1.0, 1.0, 1.0)
     if art_name == "":
         return
-    art_sprite.display_height = 178.0
+    art_sprite.display_height = 240.0
     art_sprite.set_actor_id(art_name)
     if art_sprite.has_method("has_art") and art_sprite.has_art():
         art_sprite.modulate = tint

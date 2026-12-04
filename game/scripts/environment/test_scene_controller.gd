@@ -20,6 +20,8 @@ const LevelWaveDirector := preload("res://game/scripts/campaign/level_wave_direc
 const RoomManager := preload("res://game/scripts/environment/room_manager.gd")
 const RoomGraph := preload("res://game/scripts/campaign/room_graph.gd")
 const LevelWaves := preload("res://game/scripts/campaign/level_waves.gd")
+const TORCH_FLICKER_SCRIPT := preload("res://game/scripts/environment/torch_flicker.gd")
+const BACKDROP_BLUR_SHADER := preload("res://game/scripts/vfx/backdrop_blur.gdshader")
 
 const CHAPTER_THEMES := {
     "chapter1": {"sky": Color(0.043, 0.086, 0.110), "ground": Color(0.12, 0.13, 0.13), "accent": Color(0.85, 0.72, 0.25)},
@@ -96,6 +98,7 @@ var _parallax_focus_x: float = PARALLAX_ANCHOR_X
 var chapter_mechanics: Node2D
 var wave_director: Node
 var room_manager: Node
+var _foreground_root: Node2D = null
 
 func _ready() -> void:
     _initialize_seed()
@@ -180,6 +183,8 @@ func _apply_level_theme() -> void:
         background.mouse_filter = Control.MOUSE_FILTER_IGNORE
         background.visible = false
     _setup_battle_backdrop(theme)
+    _setup_foreground_occluders(theme)
+    call_deferred("_upgrade_torch_flames")
     var ground_visual := get_node_or_null("Ground/Visual") as Polygon2D
     if ground_visual != null:
         ground_visual.color = theme["ground"]
@@ -214,6 +219,100 @@ func _apply_level_theme() -> void:
         ])
         marker.add_child(pennant)
         decoration_root.add_child(marker)
+
+## Silhouette grass tufts and rocks pinned to the very front of the frame. They
+## give the fight a real foreground plane, which is the single cheapest way to
+## stop a flat 2D scene from reading as a diorama. Drawn in world space above
+## every actor and nudged sideways faster than the camera so they parallax.
+func _setup_foreground_occluders(theme: Dictionary) -> void:
+    var existing := get_node_or_null("ForegroundOccluders") as Node2D
+    if existing != null:
+        existing.queue_free()
+    var root := Node2D.new()
+    root.name = "ForegroundOccluders"
+    root.z_index = 100
+    add_child(root)
+    _foreground_root = root
+    var rng := RandomNumberGenerator.new()
+    rng.seed = hash(level_id) + hash(chapter_id) + 9137
+    var ink := Color(0.035, 0.026, 0.020, 0.95)
+    var rim := theme.get("accent", Color(0.85, 0.72, 0.25)) as Color
+    var x := -260.0
+    while x < PARALLAX_SPAN + 260.0:
+        var tuft := Node2D.new()
+        tuft.position = Vector2(x, 800.0 + rng.randf_range(-6.0, 22.0))
+        var blades := 4 + rng.randi_range(0, 4)
+        for blade in blades:
+            var height := rng.randf_range(30.0, 68.0)
+            var lean := rng.randf_range(-40.0, 40.0)
+            var width := rng.randf_range(3.5, 7.0)
+            var shape := Polygon2D.new()
+            shape.polygon = _blade_polygon(height, lean, width)
+            shape.color = ink
+            tuft.add_child(shape)
+            var edge := Polygon2D.new()
+            edge.polygon = _blade_edge_polygon(height, lean, width)
+            edge.color = Color(rim.r, rim.g, rim.b, 0.16)
+            tuft.add_child(edge)
+        if rng.randf() < 0.28:
+            var rock := Polygon2D.new()
+            var rock_w := rng.randf_range(46.0, 92.0)
+            rock.polygon = PackedVector2Array([
+                Vector2(-rock_w * 0.5, 6.0),
+                Vector2(-rock_w * 0.34, -rock_w * 0.22),
+                Vector2(0.0, -rock_w * 0.34),
+                Vector2(rock_w * 0.32, -rock_w * 0.2),
+                Vector2(rock_w * 0.5, 6.0),
+            ])
+            rock.color = Color(0.035, 0.026, 0.020, 0.94)
+            tuft.add_child(rock)
+            var rock_rim := Polygon2D.new()
+            rock_rim.polygon = PackedVector2Array([
+                Vector2(-rock_w * 0.34, -rock_w * 0.22),
+                Vector2(0.0, -rock_w * 0.34),
+                Vector2(rock_w * 0.32, -rock_w * 0.2),
+                Vector2(rock_w * 0.24, -rock_w * 0.12),
+                Vector2(0.0, -rock_w * 0.24),
+                Vector2(-rock_w * 0.26, -rock_w * 0.14),
+            ])
+            rock_rim.color = Color(rim.r, rim.g, rim.b, 0.20)
+            tuft.add_child(rock_rim)
+        root.add_child(tuft)
+        x += rng.randf_range(150.0, 320.0)
+
+## Tapered, curved blade. Sampling a quadratic curve (instead of a 5-point
+## spike) keeps the silhouette organic at 1080p without needing AA.
+func _blade_polygon(height: float, lean: float, width: float) -> PackedVector2Array:
+    var steps := 9
+    var left_side := PackedVector2Array()
+    var right_side := PackedVector2Array()
+    for index in steps + 1:
+        var t := float(index) / float(steps)
+        var curve := Vector2(lean * t * t, -height * t)
+        var taper := width * pow(1.0 - t, 0.85)
+        var normal := Vector2(1.0, lean * 2.0 * t / maxf(height, 1.0)).normalized()
+        left_side.append(curve - normal * taper)
+        right_side.append(curve + normal * taper)
+    var points := left_side
+    for index in range(right_side.size() - 1, -1, -1):
+        points.append(right_side[index])
+    return points
+
+func _blade_edge_polygon(height: float, lean: float, width: float) -> PackedVector2Array:
+    var steps := 7
+    var points := PackedVector2Array()
+    for index in steps + 1:
+        var t := float(index) / float(steps)
+        var curve := Vector2(lean * t * t, -height * t)
+        var taper := width * pow(1.0 - t, 0.85)
+        var normal := Vector2(1.0, lean * 2.0 * t / maxf(height, 1.0)).normalized()
+        points.append(curve + normal * taper * 0.35)
+    for index in range(steps, -1, -1):
+        var t := float(index) / float(steps)
+        var curve := Vector2(lean * t * t, -height * t)
+        var taper := width * pow(1.0 - t, 0.85)
+        points.append(curve + Vector2(taper * 0.05, 0.0))
+    return points
 
 func _setup_battle_backdrop(theme: Dictionary) -> void:
     var backdrop_layer := get_node_or_null("BattleBackdrop") as CanvasLayer
@@ -325,6 +424,22 @@ func _build_parallax_layers(backdrop_layer: CanvasLayer, key: String) -> bool:
         ground_tile.modulate = Color(1.0, 1.0, 1.0, 1.0)
     else:
         ground_tile.texture = null
+    # The ground band runs to the bottom of the frame. Without a gradient the
+    # repeated tile reads as a flat strip; this fades it into shadow so the
+    # band gains depth and the eye stays on the walk line.
+    var ground_shade := root.get_node_or_null("GroundShade") as TextureRect
+    if ground_shade == null:
+        ground_shade = TextureRect.new()
+        ground_shade.name = "GroundShade"
+        ground_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        ground_shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+        ground_shade.stretch_mode = TextureRect.STRETCH_SCALE
+        ground_shade.anchor_right = 0.0
+        ground_shade.anchor_bottom = 0.0
+        root.add_child(ground_shade)
+        root.move_child(ground_shade, 2)
+    ground_shade.texture = _make_ground_shade_texture()
+    ground_shade.modulate = Color(1.0, 1.0, 1.0, 1.0)
     _parallax_layers.clear()
     for entry in available:
         var definition: Dictionary = entry["definition"]
@@ -343,12 +458,52 @@ func _build_parallax_layers(backdrop_layer: CanvasLayer, key: String) -> bool:
         layer.texture = load(str(entry["path"]))
         var alpha := float(definition.get("alpha", 1.0))
         layer.modulate = Color(1.0, 1.0, 1.0, alpha)
+        layer.material = _make_layer_material(suffix)
         layer.position = Vector2.ZERO
         _parallax_layers.append({
             "node": layer,
             "shift": float(definition.get("shift", 0.0)),
         })
     return true
+
+## Aerial perspective: the further back a plate sits, the blurrier, flatter and
+## cooler it gets. Painted plates are all equally crisp, which is the main
+## reason the parallax read as a stack of posters rather than a landscape.
+func _make_layer_material(suffix: String) -> ShaderMaterial:
+    var settings := {
+        "sky": {"blur": 6.0, "desat": 0.18, "tint": 0.12},
+        "far": {"blur": 4.2, "desat": 0.22, "tint": 0.15},
+        "mid": {"blur": 1.1, "desat": 0.10, "tint": 0.05},
+        "near": {"blur": 0.3, "desat": 0.04, "tint": 0.02},
+        "fore": {"blur": 0.0, "desat": 0.0, "tint": 0.0},
+    }
+    var entry: Dictionary = settings.get(suffix, settings["mid"])
+    var material := ShaderMaterial.new()
+    material.shader = BACKDROP_BLUR_SHADER
+    material.set_shader_parameter("blur_radius", float(entry["blur"]))
+    material.set_shader_parameter("desaturate", float(entry["desat"]))
+    material.set_shader_parameter("aerial_strength", float(entry["tint"]))
+    return material
+
+## Vertical gradient laid over the tiled ground so the band darkens toward the
+## bottom of the frame instead of ending in a hard repeated edge.
+func _make_ground_shade_texture() -> GradientTexture2D:
+    var gradient := Gradient.new()
+    gradient.offsets = PackedFloat32Array([0.0, 0.18, 0.66, 1.0])
+    gradient.colors = PackedColorArray([
+        Color(0.0, 0.0, 0.0, 0.0),
+        Color(0.07, 0.05, 0.035, 0.08),
+        Color(0.05, 0.035, 0.025, 0.30),
+        Color(0.03, 0.02, 0.015, 0.58),
+    ])
+    var texture := GradientTexture2D.new()
+    texture.gradient = gradient
+    texture.fill = GradientTexture2D.FILL_LINEAR
+    texture.fill_from = Vector2(0.0, 0.0)
+    texture.fill_to = Vector2(0.0, 1.0)
+    texture.width = 8
+    texture.height = 256
+    return texture
 
 func _get_parallax_focus_x() -> float:
     if room_manager != null and is_instance_valid(room_manager):
@@ -380,10 +535,12 @@ func _update_parallax_backdrop(delta: float) -> void:
     var world_per_px := maxf(world_w / art_w, world_h / art_h) * 1.06
     var screen_per_px := world_per_px * zoom
     var ground_screen_y := (PARALLAX_GROUND_WORLD_Y - cam_pos.y) * zoom + viewport_size.y * 0.5
+    _update_foreground_occluders(cam_pos, zoom, viewport_size, ground_screen_y)
 
     var root := _parallax_layers[0]["node"].get_parent() as Control
     var ground_fill := root.get_node_or_null("GroundFill") as ColorRect if root != null else null
     var ground_tile := root.get_node_or_null("GroundTile") as TextureRect if root != null else null
+    var ground_shade := root.get_node_or_null("GroundShade") as TextureRect if root != null else null
     var below_ground := maxf(0.0, viewport_size.y - ground_screen_y)
     if ground_fill != null:
         ground_fill.position = Vector2(0.0, ground_screen_y)
@@ -392,6 +549,9 @@ func _update_parallax_backdrop(delta: float) -> void:
         ground_tile.position = Vector2(0.0, ground_screen_y)
         ground_tile.size = Vector2(viewport_size.x, below_ground)
         ground_tile.modulate = Color(1.0, 1.0, 1.0, 0.55)
+    if ground_shade != null and ground_shade.texture != null:
+        ground_shade.position = Vector2(0.0, ground_screen_y)
+        ground_shade.size = Vector2(viewport_size.x, below_ground)
 
     for entry in _parallax_layers:
         var layer := entry["node"] as TextureRect
@@ -418,6 +578,119 @@ func _update_parallax_backdrop(delta: float) -> void:
             left_x,
             ground_screen_y - PARALLAX_ART_GROUND_Y * screen_per_px
         )
+
+## Foreground silhouettes live in world space, so they need to slide against the
+## camera faster than the play field. Moving the whole row by a fraction of the
+## camera delta keeps them glued to the frame edge instead of drifting away.
+func _update_foreground_occluders(
+    cam_pos: Vector2, zoom: float, viewport_size: Vector2, ground_screen_y: float
+) -> void:
+    if _foreground_root == null or not is_instance_valid(_foreground_root):
+        return
+    # Sit just under the walk line so the tufts overlap the actors' shins. That
+    # is what sells the depth; anchored at the frame bottom they vanish behind
+    # the HUD instead.
+    var desired_screen_y := ground_screen_y + 96.0
+    var world_y := cam_pos.y + (desired_screen_y - viewport_size.y * 0.5) / zoom
+    var drift := (cam_pos.x - PARALLAX_ANCHOR_X) * 0.14
+    _foreground_root.position = Vector2(drift, world_y - 800.0)
+
+## The palisade draws its flame as flat polygons. Once the room walls exist,
+## swap that block for a flickering glow sprite + point light so the torches
+## read as fire instead of an orange sticker. Runs deferred because the walls
+## are built by RoomManager after the theme pass.
+func _upgrade_torch_flames() -> void:
+    var torches: Array = []
+    _collect_torches(self, torches)
+    for torch in torches:
+        _replace_torch_flame(torch)
+
+func _collect_torches(node: Node, out: Array) -> void:
+    if node is Polygon2D:
+        var polygon := node as Polygon2D
+        if polygon.polygon.size() == 5 and absf(polygon.color.r - 0.98) < 0.02 \
+            and absf(polygon.color.g - 0.46) < 0.03:
+            out.append(polygon.get_parent())
+            return
+    for child in node.get_children():
+        _collect_torches(child, out)
+
+func _replace_torch_flame(holder: Node) -> void:
+    if holder == null or holder.has_node("Flicker"):
+        return
+    var anchor := Vector2.ZERO
+    var found := false
+    for child in holder.get_children():
+        if child is Polygon2D:
+            var polygon := child as Polygon2D
+            if polygon.polygon.size() != 5:
+                continue
+            var is_flame := absf(polygon.color.r - 0.98) < 0.02 \
+                or (polygon.color.r > 0.95 and polygon.color.g > 0.8)
+            if is_flame:
+                if not found:
+                    for point in polygon.polygon:
+                        anchor += point
+                    anchor /= float(polygon.polygon.size())
+                    found = true
+                polygon.queue_free()
+    if not found:
+        return
+    var flicker := Node2D.new()
+    flicker.name = "Flicker"
+    flicker.set_script(TORCH_FLICKER_SCRIPT)
+    flicker.position = anchor
+    holder.add_child(flicker)
+    var glow := Sprite2D.new()
+    glow.name = "Glow"
+    glow.texture = _make_torch_glow_texture()
+    glow.scale = Vector2(2.4, 2.4)
+    glow.modulate = Color(1.0, 1.0, 1.0, 0.62)
+    flicker.add_child(glow)
+    var flame := Sprite2D.new()
+    flame.name = "Flame"
+    flame.texture = _make_flame_texture()
+    flame.scale = Vector2(0.52, 0.68)
+    flame.modulate = Color(1.0, 1.0, 1.0, 0.92)
+    flicker.add_child(flame)
+
+func _make_torch_glow_texture() -> GradientTexture2D:
+    var gradient := Gradient.new()
+    gradient.offsets = PackedFloat32Array([0.0, 0.34, 0.68, 1.0])
+    gradient.colors = PackedColorArray([
+        Color(1.0, 0.86, 0.60, 0.42),
+        Color(1.0, 0.62, 0.26, 0.22),
+        Color(1.0, 0.42, 0.14, 0.07),
+        Color(1.0, 0.34, 0.10, 0.0),
+    ])
+    var texture := GradientTexture2D.new()
+    texture.gradient = gradient
+    texture.fill = GradientTexture2D.FILL_RADIAL
+    texture.fill_from = Vector2(0.5, 0.5)
+    texture.fill_to = Vector2(0.5, 0.0)
+    texture.width = 128
+    texture.height = 128
+    return texture
+
+## Teardrop flame: warm core, orange body, faint smoke tip. Drawn into an
+## ImageTexture so it can be tinted and scaled by the flicker node.
+func _make_flame_texture() -> ImageTexture:
+    var size := 64
+    var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
+    for y in size:
+        for x in size:
+            var u := (float(x) + 0.5) / float(size) * 2.0 - 1.0
+            var v := 1.0 - (float(y) + 0.5) / float(size)
+            # Taper toward the top so the silhouette reads as a flame.
+            var width := pow(1.0 - v, 0.72) * 0.92
+            var edge := 1.0 - smoothstep(width * 0.62, width, absf(u))
+            if v > 0.98 or v < 0.02:
+                edge = 0.0
+            var core := 1.0 - smoothstep(0.0, width * 0.5, absf(u))
+            var hot := clampf((v - 0.18) * 1.5, 0.0, 1.0) * core
+            var color := Color(0.98, 0.42, 0.10).lerp(Color(1.0, 0.92, 0.62), hot)
+            image.set_pixel(x, y, Color(color.r, color.g, color.b, edge))
+    return ImageTexture.create_from_image(image)
 
 func _get_active_camera() -> Camera2D:
     if player != null and is_instance_valid(player):

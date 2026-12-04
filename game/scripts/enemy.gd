@@ -100,7 +100,7 @@ func _apply_enemy_art() -> void:
         art = str(get_meta("art_id", ""))
     if art == "":
         return
-    sprite.display_height = 132.0
+    sprite.display_height = 168.0
     sprite.set_actor_id(art)
     if sprite.has_method("has_art") and sprite.has_art():
         if visual != null:

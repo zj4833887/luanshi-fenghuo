@@ -38,7 +38,14 @@ const DEPTH_Y_SCALE := 0.82
 const DEPTH_HIT_TOLERANCE := 70.0
 ## A slightly tighter camera so heroes read at the same scale as the reference
 ## co-op action games instead of looking like tiny board pieces.
-const CAMERA_ZOOM_MULTIPLIER := 1.08
+const CAMERA_ZOOM_MULTIPLIER := 1.12
+## Heroes were drawn at 150px tall inside a 1080p frame, which read as a board
+## piece. 200 puts the character at roughly a quarter of the screen height,
+## matching the reference co-op brawlers, while staying clear of the HUD.
+const HERO_DISPLAY_HEIGHT := 200.0
+## Nudges the frame down a touch so there is room for the foreground occluders
+## without pushing the walk line under the HUD.
+const CAMERA_VERTICAL_BIAS := -24.0
 const JUMP_BUFFER_TIME := 0.12
 const COYOTE_TIME := 0.10
 const ATTACK_BUFFER_TIME := 0.18
@@ -182,6 +189,7 @@ func _ready() -> void:
     _base_attack_position = attack_area.position
     _base_camera_zoom = camera.zoom * CAMERA_ZOOM_MULTIPLIER
     camera.zoom = _base_camera_zoom
+    camera.offset = Vector2(0.0, CAMERA_VERTICAL_BIAS)
     _build_depth_shadow()
     _item_runtime = ItemRuntime.new()
     _item_runtime.name = "ItemRuntime"
@@ -308,7 +316,7 @@ func _skill_cooldowns_for_character() -> Array[float]:
 
 func _apply_character_art() -> void:
     if sprite.has_method("set_actor_id"):
-        sprite.display_height = 150.0
+        sprite.display_height = HERO_DISPLAY_HEIGHT
         sprite.set_actor_id(character_id)
         if sprite.has_method("has_art") and sprite.has_art():
             if visual != null:
@@ -324,8 +332,8 @@ func _apply_character_art() -> void:
     sprite.hframes = 1
     sprite.vframes = 1
     sprite.centered = true
-    # Source art is 560x940 with the feet near the bottom; scale to ~1.35m tall.
-    var target_height := 150.0
+    # Source art is 560x940 with the feet near the bottom; scale to ~1.6m tall.
+    var target_height := HERO_DISPLAY_HEIGHT
     var art_scale := target_height / float(texture.get_height())
     sprite.scale = Vector2(art_scale, art_scale)
     var body_half := 48.0
@@ -502,7 +510,7 @@ func _update_camera_feel(delta: float) -> void:
         sin(_shake_clock * 63.0) * shake_amount,
         cos(_shake_clock * 47.0) * shake_amount * 0.75
     )
-    camera.offset = shake + Vector2(_look_ahead, 0.0)
+    camera.offset = shake + Vector2(_look_ahead, CAMERA_VERTICAL_BIAS)
     if _screen_grade != null and _screen_grade.has_method("set_aberration"):
         _screen_grade.call("set_aberration", _shake_trauma * _shake_trauma * 0.008)
     if _zoom_punch > 0.0001:
