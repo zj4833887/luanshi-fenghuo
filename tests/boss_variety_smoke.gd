@@ -6,6 +6,7 @@ extends Node
 
 const BOSS_SCENE := preload("res://game/scenes/enemies/boss_generic.tscn")
 const BossDatabase := preload("res://game/scripts/campaign/boss_database.gd")
+const PLAYER := preload("res://game/scenes/characters/player.tscn")
 
 var _total: int = 0
 var _failed: int = 0
@@ -15,6 +16,7 @@ func _ready() -> void:
     for boss_id in BossDatabase.get_boss_ids():
         await _check_boss(str(boss_id))
     await _check_phase_break()
+    await _check_every_skill_casts()
     print("RESULT total=%d failed=%d" % [_total, _failed])
     get_tree().quit(1 if _failed > 0 else 0)
 
@@ -28,7 +30,7 @@ func _check_boss(boss_id: String) -> void:
     var unique_skills := {}
     for skill_id in skills:
         unique_skills[str(skill_id)] = true
-    _check("%s:three_skills" % boss_id, unique_skills.size() >= 3)
+    _check("%s:five_skills" % boss_id, unique_skills.size() >= 5)
     _check(
         "%s:phase_threshold" % boss_id,
         is_equal_approx(float(boss.call("get_phase_threshold")), 0.5)
@@ -37,20 +39,50 @@ func _check_boss(boss_id: String) -> void:
         "%s:skill_interval" % boss_id,
         float(boss.call("get_skill_interval")) >= 1.2
     )
-    _check("%s:ability_list" % boss_id, boss.call("get_ability_ids").size() >= 3)
+    _check("%s:ability_list" % boss_id, boss.call("get_ability_ids").size() >= 5)
     _check(
         "%s:phase_skills" % boss_id,
-        boss.call("get_phase_skill_ids").size() >= 3
+        boss.call("get_phase_skill_ids").size() >= 5
     )
     var config: Dictionary = BossDatabase.get_boss(boss_id)
-    _check("%s:config_skills" % boss_id, config.has("skills") and config["skills"].size() >= 3)
+    _check("%s:config_skills" % boss_id, config.has("skills") and config["skills"].size() >= 5)
     var phase_skills: Array = config.get("phase_skills", [])
     var phase_unique := {}
     for skill_id in phase_skills:
         phase_unique[str(skill_id)] = true
-    _check("%s:phase_skills_distinct" % boss_id, phase_unique.size() >= 3)
+    _check("%s:phase_skills_distinct" % boss_id, phase_unique.size() >= 5)
+    # Every id in the config must have a real branch in _cast_skill(); a typo
+    # used to silently fall through to the generic shockwave.
+    var known := _known_skill_ids()
+    var unknown: Array[String] = []
+    for skill_id in skills:
+        if not known.has(str(skill_id)):
+            unknown.append(str(skill_id))
+    for skill_id in boss.call("get_phase_skill_ids"):
+        if not known.has(str(skill_id)):
+            unknown.append(str(skill_id))
+    _check("%s:skills_have_handlers" % boss_id, unknown.is_empty())
     boss.queue_free()
     await get_tree().process_frame
+
+func _known_skill_ids() -> Dictionary:
+    var ids := {}
+    var probe := BOSS_SCENE.instantiate()
+    var source: String = probe.get_script().get_source_code()
+    probe.free()
+    var in_match := false
+    for line in source.split("\n"):
+        var trimmed := line.strip_edges()
+        if trimmed.begins_with("func _cast_skill"):
+            in_match = true
+            continue
+        if not in_match:
+            continue
+        if trimmed.begins_with("func "):
+            break
+        if trimmed.begins_with("\"") and trimmed.ends_with(":"):
+            ids[trimmed.substr(1, trimmed.length() - 3)] = true
+    return ids
 
 func _check_phase_break() -> void:
     var boss := BOSS_SCENE.instantiate()
@@ -63,6 +95,39 @@ func _check_phase_break() -> void:
     _check("phase_break_enters_two", int(boss.call("get_phase")) == 2)
     _check("phase_break_still_alive", int(boss.current_health) > 0)
     boss.queue_free()
+    await get_tree().process_frame
+
+## Runtime guard: drive every configured skill once against a live player. A
+## missing branch or a bad argument shows up as a script error here instead of
+## in a real fight.
+func _check_every_skill_casts() -> void:
+    var player := PLAYER.instantiate()
+    get_tree().root.add_child(player)
+    player.setup_network_owner(77, true)
+    await get_tree().physics_frame
+    var seen := {}
+    var cast_count := 0
+    for boss_id in BossDatabase.get_boss_ids():
+        var config: Dictionary = BossDatabase.get_boss(boss_id)
+        for key in ["skills", "phase_skills"]:
+            for skill_id in config.get(key, []):
+                if seen.has(str(skill_id)):
+                    continue
+                seen[str(skill_id)] = true
+                var boss := BOSS_SCENE.instantiate()
+                add_child(boss)
+                boss.configure(boss_id)
+                boss.global_position = player.global_position + Vector2(120.0, -30.0)
+                await get_tree().physics_frame
+                boss.call("_cast_skill", str(skill_id))
+                await get_tree().physics_frame
+                cast_count += 1
+                boss.queue_free()
+                await get_tree().process_frame
+    _check("every_skill_cast_without_error", cast_count >= 20)
+    _check("skill_catalogue_covers_new_moves",
+        seen.has("spike_wave") and seen.has("ring_barrage"))
+    player.queue_free()
     await get_tree().process_frame
 
 func _check(label: String, condition: bool) -> void:

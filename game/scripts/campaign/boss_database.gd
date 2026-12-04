@@ -17,8 +17,8 @@ const BOSSES := {
         "ability_power": 2,
         "skill_interval": 4.2,
         "phase_threshold": 0.5,
-        "skills": ["summon_yellow_turban", "thunder_strike", "meteor_barrage"],
-        "phase_skills": ["summon_yellow_turban", "thunder_storm", "pillar_ring"]
+        "skills": ["summon_yellow_turban", "thunder_strike", "spike_wave", "meteor_barrage", "pillar_ring"],
+        "phase_skills": ["summon_yellow_turban", "thunder_storm", "spike_wave", "pillar_ring", "ring_barrage"]
     },
     "lvbu": {
         "name": "吕布",
@@ -36,8 +36,8 @@ const BOSSES := {
         "ability_power": 260,
         "skill_interval": 4.6,
         "phase_threshold": 0.5,
-        "skills": ["charge", "shockwave", "grab_lunge"],
-        "phase_skills": ["chain_charge", "shockwave", "sweep_beam"]
+        "skills": ["charge", "shockwave", "grab_lunge", "spike_wave", "sweep_beam"],
+        "phase_skills": ["chain_charge", "shockwave", "sweep_beam", "spike_wave", "ring_barrage"]
     },
     "yanliang_wenchou": {
         "name": "颜良文丑",
@@ -55,8 +55,8 @@ const BOSSES := {
         "ability_power": 3,
         "skill_interval": 4.8,
         "phase_threshold": 0.5,
-        "skills": ["pincer_charge", "pincer_volley", "crossfire"],
-        "phase_skills": ["pincer_charge", "arrow_storm", "crossfire"]
+        "skills": ["pincer_charge", "pincer_volley", "crossfire", "spike_wave", "ring_barrage"],
+        "phase_skills": ["pincer_charge", "arrow_storm", "crossfire", "spike_wave", "ring_barrage"]
     },
     "zhouyu": {
         "name": "周瑜",
@@ -74,8 +74,8 @@ const BOSSES := {
         "ability_power": 3,
         "skill_interval": 4.5,
         "phase_threshold": 0.5,
-        "skills": ["fire_volley", "ignite_ground", "pillar_ring"],
-        "phase_skills": ["fire_volley", "fire_sea", "meteor_barrage"]
+        "skills": ["fire_volley", "ignite_ground", "pillar_ring", "ring_barrage", "meteor_barrage"],
+        "phase_skills": ["fire_volley", "fire_sea", "meteor_barrage", "ring_barrage", "pillar_ring"]
     },
     "simayi": {
         "name": "司马懿",
@@ -93,8 +93,8 @@ const BOSSES := {
         "ability_power": 260,
         "skill_interval": 4.2,
         "phase_threshold": 0.5,
-        "skills": ["blink_strike", "formation_slow", "sweep_beam"],
-        "phase_skills": ["multi_blink", "formation_slow", "sweep_beam"]
+        "skills": ["blink_strike", "formation_slow", "sweep_beam", "ring_barrage", "spike_wave"],
+        "phase_skills": ["multi_blink", "formation_slow", "sweep_beam", "ring_barrage", "spike_wave"]
     },
     "menghuo": {
         "name": "孟获",
@@ -112,8 +112,8 @@ const BOSSES := {
         "ability_power": 3,
         "skill_interval": 4.6,
         "phase_threshold": 0.5,
-        "skills": ["summon_beasts", "shockwave", "grab_lunge"],
-        "phase_skills": ["beast_fury", "shockwave", "pillar_ring"]
+        "skills": ["summon_beasts", "shockwave", "grab_lunge", "spike_wave", "pillar_ring"],
+        "phase_skills": ["beast_fury", "shockwave", "pillar_ring", "spike_wave", "ring_barrage"]
     },
     "zuoci": {
         "name": "左慈",
@@ -131,8 +131,8 @@ const BOSSES := {
         "ability_power": 5,
         "skill_interval": 4.0,
         "phase_threshold": 0.5,
-        "skills": ["illusion_volley", "mirror_blink", "crossfire"],
-        "phase_skills": ["double_illusions", "mirror_blink", "crossfire"]
+        "skills": ["illusion_volley", "mirror_blink", "crossfire", "ring_barrage", "spike_wave"],
+        "phase_skills": ["double_illusions", "mirror_blink", "crossfire", "ring_barrage", "spike_wave"]
     },
     # Split halves of the duo encounters. Each pair spawns together so the
     # fight matches the "河北双雄" / "南蛮夫妇" brief instead of one stand-in.
@@ -152,8 +152,8 @@ const BOSSES := {
         "ability_power": 220,
         "skill_interval": 4.8,
         "phase_threshold": 0.5,
-        "skills": ["charge", "shockwave", "grab_lunge"],
-        "phase_skills": ["chain_charge", "shockwave", "sweep_beam"]
+        "skills": ["charge", "shockwave", "grab_lunge", "spike_wave", "sweep_beam"],
+        "phase_skills": ["chain_charge", "shockwave", "sweep_beam", "spike_wave", "ring_barrage"]
     },
     "wenchou": {
         "name": "文丑",
@@ -171,8 +171,8 @@ const BOSSES := {
         "ability_power": 3,
         "skill_interval": 4.8,
         "phase_threshold": 0.5,
-        "skills": ["fire_volley", "summon_archers", "crossfire"],
-        "phase_skills": ["arrow_storm", "summon_archers", "crossfire"]
+        "skills": ["fire_volley", "summon_archers", "crossfire", "ring_barrage", "spike_wave"],
+        "phase_skills": ["arrow_storm", "summon_archers", "crossfire", "ring_barrage", "spike_wave"]
     },
     "zhurong": {
         "name": "祝融",
@@ -190,8 +190,8 @@ const BOSSES := {
         "ability_power": 3,
         "skill_interval": 4.4,
         "phase_threshold": 0.5,
-        "skills": ["fire_volley", "ignite_ground", "meteor_barrage"],
-        "phase_skills": ["fire_sea", "fire_volley", "meteor_barrage"]
+        "skills": ["fire_volley", "ignite_ground", "meteor_barrage", "ring_barrage", "spike_wave"],
+        "phase_skills": ["fire_sea", "fire_volley", "meteor_barrage", "ring_barrage", "spike_wave"]
     }
 }
 

@@ -355,6 +355,10 @@ func _cast_skill(skill_id: String) -> void:
             _skill_crossfire()
         "pillar_ring":
             _skill_pillar_ring()
+        "spike_wave":
+            _skill_spike_wave()
+        "ring_barrage":
+            _skill_ring_barrage()
         "sweep_beam":
             _skill_sweep_beam()
         "grab_lunge":
@@ -1117,6 +1121,66 @@ func _skill_pillar_ring() -> void:
             Callable(self, "_apply_circle_damage").bind(pillar, 70.0, damage, 0, 0.0)
         )
     AudioDirector.play_varied("boss_roar", -9.0)
+
+## Ground spikes that march from the boss toward the target in sequence. The
+## stagger means the safe play is to sidestep, not to backpedal: the last ring
+## lands where a retreating player would end up.
+func _skill_spike_wave() -> void:
+    if not _ensure_target():
+        return
+    var direction := Vector2(_direction_to_target(), 0.0)
+    var start := global_position + Vector2(0.0, 12.0)
+    var damage := maxi(int(attack_damage * 0.72), 7)
+    var last_windup := 0.7
+    var steps := 5 if _phase < 2 else 6
+    for index in steps:
+        var center := start + direction * (110.0 + float(index) * 118.0)
+        center.y = clampf(center.y + sin(float(index) * 1.1) * 34.0, 470.0, 700.0)
+        var windup := 0.7 + float(index) * 0.16
+        last_windup = windup
+        _spawn_circle_telegraph(
+            center,
+            86.0,
+            windup,
+            Color(0.95, 0.72, 0.28, 0.55),
+            Callable(self, "_apply_circle_damage").bind(center, 86.0, damage, 0, 0.0)
+        )
+    _prepare_skill(last_windup)
+    AudioDirector.play_varied("boss_roar", -9.0)
+
+## Radial arrow volley: fires outward in a ring so the player has to read the
+## gap instead of dodging a single aimed line.
+func _skill_ring_barrage() -> void:
+    _prepare_skill(0.85)
+    var tint := (
+        Color(0.55, 0.78, 1.0, 0.5)
+        if boss_id == "wenchou" or boss_id == "simayi"
+        else Color(1.0, 0.58, 0.12, 0.5)
+    )
+    _spawn_circle_telegraph(
+        global_position,
+        240.0,
+        0.85,
+        tint,
+        Callable(self, "_fire_ring_barrage")
+    )
+    AudioDirector.play_varied("telegraph", -5.0)
+
+func _fire_ring_barrage() -> void:
+    if not BattleAuthority.is_authority:
+        return
+    var count := 10 if _phase < 2 else 14
+    var damage := maxi(int(attack_damage * 0.45), 5)
+    var burn := 0
+    var burn_time := 0.0
+    if boss_id == "zhurong" or boss_id == "zhouyu":
+        burn = maxi(int(attack_damage * 0.18), 2)
+        burn_time = 2.0
+    var origin := global_position + Vector2(0.0, -18.0)
+    for index in count:
+        var angle := TAU * float(index) / float(count) + 0.2
+        _spawn_arrow(origin, Vector2(cos(angle), sin(angle) * 0.55), damage, burn, burn_time)
+    AudioDirector.play_varied("bow_release", -5.0)
 
 ## A wide frontal sweep with a long wind-up: readable enough to jump or walk
 ## behind the boss, punishing enough that standing in front is not an option.
