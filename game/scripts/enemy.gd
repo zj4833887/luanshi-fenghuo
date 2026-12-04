@@ -15,6 +15,10 @@ signal died
 ## Half-width of the random depth band an enemy is born in. Without it every
 ## wave enters the room on one flat line and reads as a 2D shooting gallery.
 @export var depth_spawn_spread: float = 180.0
+## Melee wind-up before the hit lands. Without it a grunt deals damage on the
+## same frame it decides to attack, so the player has nothing to read and
+## nothing to dodge. Ranged subclasses that fire projectiles keep this at 0.
+@export var attack_windup: float = 0.26
 
 ## Must match player.gd's DEPTH_Y_SCALE so enemies and players share one
 ## perspective. The exact value is re-read from the current target when it
@@ -53,6 +57,7 @@ var facing: int = 1
 var _pending_difficulty_tier: int = 0
 var _pending_cycle: int = 0
 var _depth_shadow: Polygon2D = null
+var _attack_windup_left: float = 0.0
 
 const DEATH_EFFECT_SCENE := preload("res://game/scenes/vfx/death_effect.tscn")
 const COIN_SCENE := preload("res://game/scenes/objects/coin.tscn")
@@ -136,11 +141,27 @@ func _apply_enemy_art() -> void:
 
 func _draw() -> void:
     _draw_affix_marker()
+    _draw_attack_windup()
     if current_health <= 0 or current_health >= maximum_health:
         return
     var health_ratio := float(current_health) / float(maximum_health)
     draw_rect(Rect2(-20, -58, 40, 6), Color(0.0, 0.0, 0.0, 0.5))
     draw_rect(Rect2(-20, -58, 40.0 * health_ratio, 6), Color(0.753, 0.224, 0.224))
+
+## Ground line in front of the unit that fills up during the wind-up. It sits at
+## foot level so it reads as weapon reach, not as a floating UI bar.
+func _draw_attack_windup() -> void:
+    if _attack_windup_left <= 0.0 or attack_windup <= 0.0:
+        return
+    var progress := clampf(1.0 - _attack_windup_left / attack_windup, 0.0, 1.0)
+    var direction := 1.0 if facing >= 0 else -1.0
+    var reach := attack_range * (0.45 + 0.55 * progress)
+    var start := Vector2(direction * 10.0, 36.0)
+    var tip := Vector2(direction * reach, 36.0)
+    draw_line(start, tip, Color(0.03, 0.02, 0.02, 0.55), 10.0)
+    var warn := Color(1.0, 0.30, 0.18, 0.32 + 0.45 * progress)
+    draw_line(start, tip, warn, 4.0)
+    draw_circle(tip, 4.5 + 2.0 * progress, warn)
 
 ## Small diamond over the head so an elite is identifiable even before it takes
 ## a hit and the tint alone is not enough in a crowded wave.
@@ -181,6 +202,10 @@ func _physics_process(delta: float) -> void:
         return
     _tick_summoner(delta)
 
+    if _attack_windup_left > 0.0:
+        _tick_attack_windup(delta)
+        return
+
     if target == null or not is_instance_valid(target):
         target = _find_nearest_player()
         return
@@ -203,7 +228,7 @@ func _physics_process(delta: float) -> void:
     var in_depth_range := _is_depth_aligned(target)
     if absf(direction_x) <= attack_range and in_depth_range and attack_timer <= 0.0:
         attack_timer = attack_interval
-        _attack()
+        _begin_attack_windup()
 
     if absf(direction_x) > attack_range * 0.5:
         facing = 1 if direction_x > 0 else -1
@@ -321,6 +346,9 @@ func receive_authority_damage(amount: int, source_position: Vector2) -> void:
     var knockback_direction := signf(global_position.x - source_position.x)
     velocity.x += knockback_direction * 220.0
     _stun_timer = 0.18
+    # A hit interrupts a committed swing, otherwise trading blows feels unfair.
+    _attack_windup_left = 0.0
+    queue_redraw()
     if sprite != null:
         if sprite.has_method("play_hit"):
             sprite.call("play_hit", 0.18)
@@ -562,6 +590,40 @@ func _attack() -> void:
     if is_instance_valid(target) and target.has_method("take_damage"):
         if _is_depth_aligned(target):
             target.take_damage(attack_damage, global_position)
+
+## Commits to a swing: the body freezes, the sprite plays the attack frames and
+## a red ground line fills in front of the unit. Damage only lands when the line
+## completes, and only if the target is still in reach.
+func _begin_attack_windup() -> void:
+    if attack_windup <= 0.0:
+        _attack()
+        return
+    _attack_windup_left = attack_windup
+    velocity.x = 0.0
+    if sprite.has_method("play_attack"):
+        sprite.play_attack(attack_windup + 0.14)
+    AudioDirector.play_varied("telegraph", -13.0)
+    queue_redraw()
+
+func _tick_attack_windup(delta: float) -> void:
+    _attack_windup_left = maxf(_attack_windup_left - delta, 0.0)
+    velocity.x = move_toward(velocity.x, 0.0, 1100.0 * delta)
+    if not is_on_floor():
+        velocity.y += gravity * delta
+    move_and_slide()
+    _sync_network_position()
+    queue_redraw()
+    if _attack_windup_left > 0.0:
+        return
+    var still_in_reach := target != null and is_instance_valid(target) \
+        and absf(target.global_position.x - global_position.x) <= attack_range + 14.0 \
+        and _is_depth_aligned(target)
+    if still_in_reach:
+        _attack()
+    else:
+        # The player stepped out of the swing: sell the miss instead of
+        # silently whiffing, so dodging reads as a real dodge.
+        AudioDirector.play_varied("whiff", -8.0)
 
 func _tick_summoner(delta: float) -> void:
     if str(get_meta("affix_id", "")) != "summoner":

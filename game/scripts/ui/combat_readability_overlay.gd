@@ -27,6 +27,13 @@ var low_health_active: bool = false
 var last_damage_side: int = 0
 var damage_taken_total: int = 0
 
+## Presentation-only combat feedback. Neither node writes combat values.
+var combo_label: Label = null
+var combo_streak: int = 0
+var wave_banner: Label = null
+var wave_banner_tween: Tween = null
+var wave_director: Node = null
+
 var _last_health: int = -1
 var _vignette_alpha: float = 0.0
 var _started_msec: int = 0
@@ -54,6 +61,8 @@ func _ready() -> void:
     _started_msec = Time.get_ticks_msec()
     _build_vignette()
     _build_damage_arcs()
+    _build_combo_counter()
+    _build_wave_banner()
     _ensure_player()
     _ensure_skill_slots.call_deferred()
 
@@ -99,6 +108,52 @@ func _build_damage_arcs() -> void:
     damage_arc_right.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     add_child(damage_arc_right)
 
+## Big brush-style streak counter on the right edge. Fighting games put this
+## where the eye already rests after a hit, and it gives the three-hit chain a
+## reason to be chained.
+func _build_combo_counter() -> void:
+    combo_label = Label.new()
+    combo_label.name = "ComboCounter"
+    combo_label.text = ""
+    combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    combo_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    combo_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    combo_label.add_theme_font_size_override("font_size", 52)
+    combo_label.add_theme_color_override("font_color", Color(1.0, 0.87, 0.52))
+    combo_label.add_theme_color_override("font_outline_color", Color(0.02, 0.015, 0.01, 0.95))
+    combo_label.add_theme_constant_override("outline_size", 8)
+    combo_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.6))
+    combo_label.add_theme_constant_override("shadow_offset_x", 3)
+    combo_label.add_theme_constant_override("shadow_offset_y", 4)
+    combo_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+    combo_label.offset_left = -420.0
+    combo_label.offset_right = -56.0
+    combo_label.offset_top = -240.0
+    combo_label.offset_bottom = -160.0
+    combo_label.modulate.a = 0.0
+    add_child(combo_label)
+
+## Centre-screen wave banner. The wave director already emits the signals, so
+## this only renders them; it never drives spawning.
+func _build_wave_banner() -> void:
+    wave_banner = Label.new()
+    wave_banner.name = "WaveBanner"
+    wave_banner.text = ""
+    wave_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    wave_banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    wave_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    wave_banner.add_theme_font_size_override("font_size", 58)
+    wave_banner.add_theme_color_override("font_color", Color(0.96, 0.92, 0.80))
+    wave_banner.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.015, 0.95))
+    wave_banner.add_theme_constant_override("outline_size", 10)
+    wave_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+    wave_banner.offset_left = -420.0
+    wave_banner.offset_right = 420.0
+    wave_banner.offset_top = 196.0
+    wave_banner.offset_bottom = 300.0
+    wave_banner.modulate.a = 0.0
+    add_child(wave_banner)
+
 func _ensure_player() -> void:
     if player != null and is_instance_valid(player):
         return
@@ -124,6 +179,28 @@ func _ensure_player() -> void:
     if player.has_signal("health_changed") \
             and not player.health_changed.is_connected(_on_health_changed):
         player.health_changed.connect(_on_health_changed)
+    if player.has_signal("combo_changed") \
+            and not player.combo_changed.is_connected(_on_combo_changed):
+        player.combo_changed.connect(_on_combo_changed)
+    _bind_wave_director()
+
+## The wave director is created by the level controller, usually after the HUD.
+## Retry for a few frames rather than polling forever.
+func _bind_wave_director() -> void:
+    if wave_director != null and is_instance_valid(wave_director):
+        return
+    var scene := get_tree().current_scene
+    if scene == null:
+        return
+    var director := scene.get_node_or_null("WaveDirector")
+    if director == null:
+        get_tree().create_timer(0.4).timeout.connect(_bind_wave_director)
+        return
+    wave_director = director
+    if director.has_signal("wave_started"):
+        director.wave_started.connect(_on_wave_started)
+    if director.has_signal("wave_cleared"):
+        director.wave_cleared.connect(_on_wave_cleared)
 
 func _ensure_skill_slots() -> void:
     if _dock_ready:
@@ -276,7 +353,63 @@ func _on_health_changed(current: int, _maximum: int) -> void:
     if _last_health >= 0 and current < _last_health:
         damage_taken_total += _last_health - current
         flash_damage_from_side(_nearest_enemy_side())
+        # Taking a hit breaks the chain, same as dropping the attack window.
+        if combo_streak > 0:
+            _set_combo(0)
     _last_health = current
+
+func _on_combo_changed(step: int) -> void:
+    _set_combo(step)
+
+## step 0 means the chain lapsed; otherwise show the swing number in the chain.
+func _set_combo(step: int) -> void:
+    if combo_label == null:
+        return
+    if step <= 0:
+        combo_streak = 0
+        var fade := create_tween()
+        fade.tween_property(combo_label, "modulate:a", 0.0, 0.16)
+        return
+    combo_streak = step
+    combo_label.text = "连击 %d" % step
+    combo_label.modulate.a = 1.0
+    combo_label.scale = Vector2(1.22, 1.22)
+    combo_label.pivot_offset = Vector2(combo_label.size.x, combo_label.size.y * 0.5)
+    var punch := create_tween()
+    punch.tween_property(combo_label, "scale", Vector2.ONE, 0.18) \
+        .set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+func _on_wave_started(index: int, total: int) -> void:
+    if total > 0:
+        _show_wave_banner("第 %d / %d 波" % [index + 1, total], Color(0.96, 0.92, 0.80))
+
+func _on_wave_cleared(index: int, total: int) -> void:
+    if index + 1 >= total:
+        _show_wave_banner("敌将已破", Color(1.0, 0.82, 0.42))
+    else:
+        _show_wave_banner("清场", Color(0.82, 0.92, 0.86))
+    AudioDirector.play_varied("wave_clear", -6.0)
+
+func _show_wave_banner(text: String, color: Color) -> void:
+    if wave_banner == null:
+        return
+    if wave_banner_tween != null and wave_banner_tween.is_valid():
+        wave_banner_tween.kill()
+    wave_banner.text = text
+    wave_banner.add_theme_color_override("font_color", color)
+    wave_banner.modulate.a = 0.0
+    wave_banner.position.y = 214.0
+    wave_banner.scale = Vector2(1.06, 1.06)
+    wave_banner.pivot_offset = Vector2(wave_banner.size.x * 0.5, wave_banner.size.y * 0.5)
+    wave_banner_tween = create_tween()
+    wave_banner_tween.set_parallel(true)
+    wave_banner_tween.tween_property(wave_banner, "modulate:a", 1.0, 0.22)
+    wave_banner_tween.tween_property(wave_banner, "position:y", 196.0, 0.34) \
+        .set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+    wave_banner_tween.tween_property(wave_banner, "scale", Vector2.ONE, 0.34) \
+        .set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+    wave_banner_tween.chain().tween_interval(0.9)
+    wave_banner_tween.chain().tween_property(wave_banner, "modulate:a", 0.0, 0.34)
 
 func _nearest_enemy_side() -> int:
     if player == null or not is_instance_valid(player):
@@ -336,6 +469,10 @@ func get_clarity_state() -> Dictionary:
         "last_damage_side": last_damage_side,
         "left_arc_strength": left_strength,
         "right_arc_strength": right_strength,
+        "combo_streak": combo_streak,
+        "combo_visible": combo_label != null and combo_label.modulate.a > 0.05,
+        "wave_banner_text": wave_banner.text if wave_banner != null else "",
+        "wave_banner_visible": wave_banner != null and wave_banner.modulate.a > 0.05,
     }
 
 func get_run_stats() -> Dictionary:

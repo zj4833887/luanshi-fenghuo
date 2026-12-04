@@ -14,6 +14,9 @@ func _ready() -> void:
     maximum_health = 60
     attack_damage = 12
     attack_interval = 2.2
+    # Ranged units already telegraph with the arrow itself; a melee wind-up
+    # would only delay the shot without adding readability.
+    attack_windup = 0.0
     current_health = maximum_health
     if art_id == "":
         art_id = "archer_yellow"

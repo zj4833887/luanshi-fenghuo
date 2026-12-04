@@ -43,6 +43,9 @@ func _physics_process(delta: float) -> void:
             velocity.y += gravity * delta
         move_and_slide()
         return
+    if _attack_windup_left > 0.0:
+        _tick_attack_windup(delta)
+        return
 
     if target == null or not is_instance_valid(target):
         target = _find_nearest_player()

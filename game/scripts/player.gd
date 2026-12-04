@@ -61,6 +61,9 @@ signal rage_changed(current: int, maximum: int)
 signal ultimate_used
 signal owner_ready(is_local: bool)
 signal downed_state_changed(is_downed: bool, remaining: float, revive_progress: float)
+## Fires whenever the three-hit chain advances or drops back to zero, so the
+## HUD can show the current chain without polling player internals.
+signal combo_changed(step: int)
 signal revived(health_restored: int)
 
 @export var move_speed: float = 320.0
@@ -444,6 +447,7 @@ func _physics_process(delta: float) -> void:
         _combo_time_left = maxf(_combo_time_left - delta, 0.0)
         if _combo_time_left <= 0.0:
             combo_step = 0
+            combo_changed.emit(0)
 
     if Input.is_action_just_pressed("skill"):
         _use_skill()
@@ -666,6 +670,8 @@ func _attack() -> void:
     var step := combo_step
     combo_step = (combo_step + 1) % 3
     _combo_time_left = combo_window
+    # 1-based for display: the first swing is 连击 1, the finisher is 连击 3.
+    combo_changed.emit(step + 1)
     if sprite.has_method("play_attack"):
         sprite.play_attack(maxf(attack_cooldown * 0.9, 0.22))
     AudioDirector.play_varied("slash_heavy" if step == 2 else "slash", -2.0 if step == 2 else 0.0)

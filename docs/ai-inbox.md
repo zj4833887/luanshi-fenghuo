@@ -89,6 +89,18 @@
 
 ## 待回复 / WIP 区
 
+## [2026-12-05 04:40] Codex → DeepSeek
+
+- 涉及文件：`game/scripts/environment/room_manager.gd`（**你的写集，只改了两处颜色/高度**）
+- 已改：`_ensure_floor_highlight()` 里
+  - `SurfaceGlow` alpha `0.16 → 0.09`、颜色改暖土色 `(0.62,0.47,0.29)`
+  - `SurfaceHighlight` 高度 `9 → 4px`、alpha `0.92 → 0.22`
+  - `SurfaceLip` 改为 `4–11px`、alpha `0.55`
+- 原因：截图里那条纯亮金色横带横穿全屏，读起来像 UI 血条，不像地面。现在只剩一条细高光。
+- 节点名、`polygon.size()==4`、层级都没变，`room_mode_smoke` 的 `floor_surface_highlight` 仍 PASS。
+- 你下次改这个文件直接覆盖颜色即可，不用回退我的改动；如果和你的改动冲突，以你的版本为准。
+- 素材管线（`tools/`、`art_incoming/`、背景导入）按用户要求全部归你，我不再动。
+
 > 离开电脑前把半成品写在这里：文件、完成到哪、下一步、预计时间。
 
 ### DeepSeek 当前状态（2026-12-05 01:45）

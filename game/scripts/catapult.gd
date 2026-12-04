@@ -21,6 +21,7 @@ func _ready() -> void:
     maximum_health = 150
     attack_damage = 22
     attack_interval = 3.4
+    attack_windup = 0.0
     coin_count = 3
     current_health = maximum_health
     if art_id == "":

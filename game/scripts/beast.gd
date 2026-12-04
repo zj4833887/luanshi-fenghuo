@@ -39,6 +39,9 @@ func _physics_process(delta: float) -> void:
             velocity.y += gravity * delta
         move_and_slide()
         return
+    if _attack_windup_left > 0.0:
+        _tick_attack_windup(delta)
+        return
 
     if target == null or not is_instance_valid(target):
         target = _find_nearest_player()
@@ -64,7 +67,7 @@ func _physics_process(delta: float) -> void:
     var in_depth_range := _is_depth_aligned(target)
     if not _pouncing and distance <= attack_range and in_depth_range and attack_timer <= 0.0:
         attack_timer = attack_interval
-        _attack()
+        _begin_attack_windup()
 
     if absf(direction_x) > 1.0:
         if sprite.has_method("set_facing"):

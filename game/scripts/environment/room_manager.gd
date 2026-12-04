@@ -311,7 +311,9 @@ func _ensure_floor_highlight() -> void:
         Vector2(-half_w, top_local), Vector2(half_w, top_local),
         Vector2(half_w, top_local + 52.0), Vector2(-half_w, top_local + 52.0),
     ])
-    glow.color = Color(0.98, 0.76, 0.40, 0.16)
+    # Warm dust kicked up along the walk line, not a glowing UI strip. Keep it
+    # dim enough that the painted ground tile still reads as the surface.
+    glow.color = Color(0.62, 0.47, 0.29, 0.09)
     var highlight := ground.get_node_or_null("SurfaceHighlight") as Polygon2D
     if highlight == null:
         highlight = Polygon2D.new()
@@ -320,9 +322,11 @@ func _ensure_floor_highlight() -> void:
         ground.add_child(highlight)
     highlight.polygon = PackedVector2Array([
         Vector2(-half_w, top_local), Vector2(half_w, top_local),
-        Vector2(half_w, top_local + 9.0), Vector2(-half_w, top_local + 9.0),
+        Vector2(half_w, top_local + 4.0), Vector2(-half_w, top_local + 4.0),
     ])
-    highlight.color = Color(0.98, 0.84, 0.56, 0.92)
+    # A thin worn edge where the dirt meets the air, so the collision line is
+    # legible without a solid gold band across the whole screen.
+    highlight.color = Color(0.78, 0.63, 0.40, 0.22)
     var lip := ground.get_node_or_null("SurfaceLip") as Polygon2D
     if lip == null:
         lip = Polygon2D.new()
@@ -330,10 +334,10 @@ func _ensure_floor_highlight() -> void:
         lip.z_index = 2
         ground.add_child(lip)
     lip.polygon = PackedVector2Array([
-        Vector2(-half_w, top_local + 9.0), Vector2(half_w, top_local + 9.0),
-        Vector2(half_w, top_local + 16.0), Vector2(-half_w, top_local + 16.0),
+        Vector2(-half_w, top_local + 4.0), Vector2(half_w, top_local + 4.0),
+        Vector2(half_w, top_local + 11.0), Vector2(-half_w, top_local + 11.0),
     ])
-    lip.color = Color(0.33, 0.23, 0.15, 0.70)
+    lip.color = Color(0.24, 0.17, 0.11, 0.55)
 
 ## Moves floor, walls, players, spawner and props onto the given room's origin.
 func _place_room_geometry(node_id: int) -> void:
