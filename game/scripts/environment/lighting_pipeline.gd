@@ -111,6 +111,14 @@ const CHAPTER_PRESETS := {
 @export var rim_light_color: Color = Color(0.55, 0.72, 1.0, 1.0)
 @export var rim_light_scale: float = 1.9
 @export var rim_light_offset: Vector2 = Vector2(-34.0, -78.0)
+## Shadows cost a per-light depth pass. The key light casts them (it is what makes
+## the hero and the palisade read as solid); the rim light stays cheap because a
+## second shadow-casting light doubles the cost for almost no visual gain.
+## Measured with tests/bench_lighting.tscn -- see docs/handoff for the numbers.
+@export var key_light_shadows: bool = true
+@export var rim_light_shadows: bool = false
+## Quality tier: low / medium / high. See set_quality_tier().
+@export var quality_tier: String = "high"
 
 var _world_env: WorldEnvironment
 var _modulate: CanvasModulate
@@ -197,7 +205,7 @@ func attach_key_light(target: Node2D) -> void:
         _key_light.energy = key_light_energy
         _key_light.texture_scale = key_light_scale
         _key_light.blend_mode = Light2D.BLEND_MODE_ADD
-        _key_light.shadow_enabled = false
+        _key_light.shadow_enabled = key_light_shadows
         add_child(_key_light)
     _key_light.global_position = target.global_position + Vector2(0.0, -40.0)
 
@@ -209,7 +217,7 @@ func attach_key_light(target: Node2D) -> void:
         _rim_light.energy = rim_light_energy
         _rim_light.texture_scale = rim_light_scale
         _rim_light.blend_mode = Light2D.BLEND_MODE_ADD
-        _rim_light.shadow_enabled = false
+        _rim_light.shadow_enabled = rim_light_shadows
         add_child(_rim_light)
     _rim_light.global_position = target.global_position + rim_light_offset
 
@@ -290,7 +298,49 @@ func get_light_state() -> Dictionary:
         "rim_energy": rim_light_energy,
         "ambient": ambient_color,
         "has_rim": _rim_light != null and is_instance_valid(_rim_light),
+        "quality": quality_tier,
+        "shadows": key_light_shadows,
     }
+
+## Three quality tiers. `low` is for weak integrated GPUs: no shadows, no rim
+## light, minimal glow. `high` is the default on this machine, where the shadow
+## bench measured 0.00% overhead. Tiers only touch this pipeline, so switching
+## never requires a scene reload.
+const QUALITY_LOW := "low"
+const QUALITY_MEDIUM := "medium"
+const QUALITY_HIGH := "high"
+
+func set_quality_tier(tier: String) -> void:
+    quality_tier = tier
+    match tier:
+        QUALITY_LOW:
+            key_light_shadows = false
+            rim_light_shadows = false
+            glow_intensity = 0.18
+            glow_bloom = 0.0
+            tonemap_exposure = 0.94
+        QUALITY_MEDIUM:
+            key_light_shadows = true
+            rim_light_shadows = false
+            glow_intensity = 0.30
+            glow_bloom = 0.04
+            tonemap_exposure = 0.92
+        _:
+            key_light_shadows = true
+            rim_light_shadows = false
+            glow_intensity = 0.30
+            glow_bloom = 0.04
+            tonemap_exposure = 0.92
+    if _world_env != null and is_instance_valid(_world_env) and _world_env.environment != null:
+        _world_env.environment.glow_intensity = glow_intensity
+        _world_env.environment.glow_bloom = glow_bloom
+        _world_env.environment.tonemap_exposure = tonemap_exposure
+    if _key_light != null and is_instance_valid(_key_light):
+        _key_light.shadow_enabled = key_light_shadows
+    if _rim_light != null and is_instance_valid(_rim_light):
+        _rim_light.shadow_enabled = rim_light_shadows
+        # The rim light is pure decoration; drop it entirely on low.
+        _rim_light.visible = tier != QUALITY_LOW
 
 func has_environment() -> bool:
     return _world_env != null and is_instance_valid(_world_env) and _world_env.environment != null

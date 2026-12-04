@@ -22,6 +22,7 @@ const RoomGraph := preload("res://game/scripts/campaign/room_graph.gd")
 const LevelWaves := preload("res://game/scripts/campaign/level_waves.gd")
 const TORCH_FLICKER_SCRIPT := preload("res://game/scripts/environment/torch_flicker.gd")
 const LightingPipeline := preload("res://game/scripts/environment/lighting_pipeline.gd")
+const LightOccluders := preload("res://game/scripts/environment/light_occluders.gd")
 const BACKDROP_BLUR_SHADER := preload("res://game/scripts/vfx/backdrop_blur.gdshader")
 
 const CHAPTER_THEMES := {
@@ -1483,6 +1484,28 @@ func _setup_lighting() -> void:
     if player != null and is_instance_valid(player):
         lighting_pipeline.call("attach_key_light", player)
 
+## Props that stand on the walk line block the player's key light, so they get a
+## matching occluder. Sizes are per-type because a chest is knee-high while a
+## furnace is taller than the hero.
+const PROP_OCCLUDER_SIZES := {
+    "chest": Vector2(56.0, 40.0),
+    "shrine": Vector2(64.0, 96.0),
+    "blood_altar": Vector2(88.0, 64.0),
+    "war_drum": Vector2(64.0, 64.0),
+    "furnace": Vector2(72.0, 112.0),
+    "gambling": Vector2(72.0, 72.0),
+    "shop": Vector2(120.0, 104.0),
+}
+
+func _add_prop_occluder(prop: Node, prop_type: String) -> void:
+    if prop == null or not is_instance_valid(prop) or not (prop is Node2D):
+        return
+    var size: Vector2 = PROP_OCCLUDER_SIZES.get(prop_type, Vector2.ZERO)
+    if size == Vector2.ZERO:
+        return
+    var occluder := LightOccluders.rect(size, Vector2(0.0, -size.y * 0.5))
+    LightOccluders.attach(prop as Node2D, occluder, "PropOccluder")
+
 func _setup_room_manager() -> void:
     if wave_director == null:
         return
@@ -1563,6 +1586,7 @@ func _generate_props() -> void:
             blessing_id = "power" if blessing_roll == 0 else ("guard" if blessing_roll == 1 else "haste")
             prop.blessing_id = blessing_id
             prop.setup_blessing(blessing_id)
+        _add_prop_occluder(prop, prop_type)
         if NetworkManager.is_network_active() and multiplayer.is_server():
             NetworkManager.broadcast_to_ready(self, "_spawn_prop_remote", [
                 prop_type,

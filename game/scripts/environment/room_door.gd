@@ -7,6 +7,7 @@ extends Area2D
 signal entered(target_node: int)
 
 const LightingPipeline := preload("res://game/scripts/environment/lighting_pipeline.gd")
+const LightOccluders := preload("res://game/scripts/environment/light_occluders.gd")
 
 const WIDTH := 96.0
 const HEIGHT := 150.0
@@ -105,6 +106,13 @@ func _build_visual() -> void:
     light.texture_scale = 1.8
     light.texture = LightingPipeline.radial_texture()
     add_child(light)
+
+    # The stone arch blocks the gate light, so the doorway reads as a lit opening
+    # cut into a solid frame instead of a free-floating glow.
+    var arch_occluder := LightOccluders.rect(
+        Vector2(WIDTH * 1.12, 22.0), Vector2(0.0, -HEIGHT - 20.0)
+    )
+    LightOccluders.attach(self, arch_occluder, "ArchOccluder")
 
 func _process(_delta: float) -> void:
     if _prompt == null:

@@ -15,6 +15,7 @@ signal branch_chosen(from_node: int, to_node: int)
 const RoomGraph := preload("res://game/scripts/campaign/room_graph.gd")
 const DoorScript := preload("res://game/scripts/environment/room_door.gd")
 const LightingPipeline := preload("res://game/scripts/environment/lighting_pipeline.gd")
+const LightOccluders := preload("res://game/scripts/environment/light_occluders.gd")
 
 const ROOM_WIDTH := 1400.0
 const WALL_HEIGHT := 2600.0
@@ -339,6 +340,11 @@ func _ensure_floor_highlight() -> void:
         Vector2(half_w, top_local + 11.0), Vector2(-half_w, top_local + 11.0),
     ])
     lip.color = Color(0.24, 0.17, 0.11, 0.55)
+    # The ground slab blocks the key light from reaching the dirt below the walk
+    # line, which is what makes the surface read as a lit plane.
+    var ground_occluder := LightOccluders.ground(ROOM_WIDTH + 400.0, FLOOR_BOTTOM - FLOOR_TOP)
+    LightOccluders.attach(ground, ground_occluder, "GroundOccluder",
+        Vector2(0.0, top_local))
 
 ## Moves floor, walls, players, spawner and props onto the given room's origin.
 func _place_room_geometry(node_id: int) -> void:
@@ -367,12 +373,27 @@ func _build_room_walls(node_id: int, origin: Vector2) -> void:
             (shape.shape as RectangleShape2D).size = Vector2(80.0, WALL_HEIGHT)
             wall.add_child(shape)
             wall.add_child(_make_palisade())
+            _add_wall_occluder(wall)
             controller.add_child(wall)
             _walls[side] = wall
         var x := bounds.x - 40.0 if side == "left" else bounds.y + 40.0
         wall.global_position = Vector2(x, origin.y + (FLOOR_TOP + FLOOR_BOTTOM) * 0.5)
         wall.collision_layer = wall_layer
         wall.collision_mask = wall_mask
+
+## The palisade is the main thing light should not pass through. One convex
+## occluder per wall covers the planks plus the banner, so a torch on one side
+## throws a real silhouette instead of washing over the fence.
+func _add_wall_occluder(wall: StaticBody2D) -> void:
+    if wall == null:
+        return
+    var mid_y := (FLOOR_TOP + FLOOR_BOTTOM) * 0.5
+    # Local space of the wall: top of the palisade is FLOOR_TOP - 340 - mid_y.
+    var top := FLOOR_TOP - 340.0 - mid_y
+    var bottom := FLOOR_TOP + 55.0 - mid_y
+    var height := bottom - top
+    var occluder := LightOccluders.rect(Vector2(104.0, height), Vector2(0.0, top + height * 0.5))
+    LightOccluders.attach(wall, occluder, "LightOccluder")
 
 func _shift_players(origin: Vector2) -> void:
     var index := 0
