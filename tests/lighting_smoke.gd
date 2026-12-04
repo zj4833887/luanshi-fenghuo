@@ -34,7 +34,9 @@ func _ready() -> void:
         _check("glow_blend_is_softlight",
             env.glow_blend_mode == Environment.GLOW_BLEND_MODE_SOFTLIGHT)
         # Threshold must stay high or the sepia ground blooms into a haze.
-        _check("glow_threshold_high", env.glow_hdr_threshold >= 0.8)
+        # Measured: 0.92 blew the sky to white on the chapter1 plate.
+        _check("glow_threshold_above_plate_luma", env.glow_hdr_threshold >= 1.0)
+        _check("exposure_not_blown", env.tonemap_exposure <= 1.0)
         _check("adjustment_enabled", env.adjustment_enabled)
 
     _check("ambient_modulate_created", host.get_node_or_null("BattleCanvasModulate") != null)

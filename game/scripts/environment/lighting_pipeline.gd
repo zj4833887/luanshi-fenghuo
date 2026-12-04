@@ -90,18 +90,20 @@ const CHAPTER_PRESETS := {
 }
 
 @export var enabled: bool = true
-## Ambient tint multiplied over the whole battle canvas. Kept slightly warm and
-## slightly dark so lit areas have somewhere to pop from.
-@export var ambient_color: Color = Color(0.88, 0.86, 0.82, 1.0)
-@export var glow_intensity: float = 0.55
-@export var glow_bloom: float = 0.12
-@export var glow_strength: float = 1.0
-@export var tonemap_exposure: float = 1.0
-## Warm key light that follows the player, so the hero always reads against the
-## background instead of sinking into it.
-@export var key_light_energy: float = 0.55
+## Ambient tint multiplied over the whole battle canvas. Deliberately *below*
+## white: the painted backdrops already sit near the top of the range, so a
+## neutral or lifted ambient pushes the sky to pure white and bleaches the
+## heroes' robes.
+@export var ambient_color: Color = Color(0.86, 0.835, 0.79, 1.0)
+@export var glow_intensity: float = 0.30
+@export var glow_bloom: float = 0.04
+@export var glow_strength: float = 0.95
+## Below 1.0 pulls the whole frame down so highlights have headroom. Measured
+## against capture_lighting: 1.0 blew the sky to white on every chapter plate.
+@export var tonemap_exposure: float = 0.92
+@export var key_light_energy: float = 0.38
 @export var key_light_color: Color = Color(1.0, 0.90, 0.74, 1.0)
-@export var key_light_scale: float = 2.6
+@export var key_light_scale: float = 2.2
 ## Rim light behind the hero. The key light alone flattens a sprite into the
 ## background; a cool rim on the opposite side separates the silhouette, which
 ## is the trick that makes 2D sprites sit inside a painted scene.
@@ -152,24 +154,25 @@ func _install_environment(host: Node) -> void:
     env.background_mode = Environment.BG_CANVAS
     env.tonemap_mode = Environment.TONE_MAPPER_ACES
     env.tonemap_exposure = tonemap_exposure
-    env.tonemap_white = 1.15
+    env.tonemap_white = 1.6
     env.glow_enabled = true
     env.glow_intensity = glow_intensity
     env.glow_bloom = glow_bloom
     env.glow_strength = glow_strength
     env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
-    # Only let genuinely bright pixels bloom; otherwise the whole sepia ground
-    # turns into a haze and the depth sorting stops reading.
-    env.glow_hdr_threshold = 0.92
+    # Only let genuinely bright pixels bloom. The sepia plates are already close
+    # to 0.9 luma, so a lower threshold turns the entire sky into haze.
+    env.glow_hdr_threshold = 1.05
     env.glow_hdr_scale = 2.0
     env.glow_normalized = true
     for level in 7:
-        env.set_glow_level(level, 1.0 if level <= 3 else 0.0)
-    # Slight desaturation of the darkest values keeps shadows from going muddy.
+        env.set_glow_level(level, 1.0 if level <= 2 else 0.0)
+    # Keep the grade almost neutral: the art is already colour-graded, and
+    # stacking a second grade on top is what bleached the robes.
     env.adjustment_enabled = true
-    env.adjustment_brightness = 1.02
-    env.adjustment_contrast = 1.04
-    env.adjustment_saturation = 1.06
+    env.adjustment_brightness = 1.0
+    env.adjustment_contrast = 1.02
+    env.adjustment_saturation = 1.03
 
 func _install_modulate(host: Node) -> void:
     _modulate = host.get_node_or_null("BattleCanvasModulate") as CanvasModulate
