@@ -76,6 +76,16 @@ const PAD_FALLBACK_KEYS := {
     "skill_4": KEY_4,
 }
 
+## Arrow-key bindings for all four move axes. project.godot only ships W/A/S/D
+## for movement, which makes the d-pad-like arrow keys silently do nothing for
+## up/down even though left/right work. Ensure both wasd and arrows always move.
+const MOVE_ARROW_KEYS := {
+    "move_left": [KEY_LEFT],
+    "move_right": [KEY_RIGHT],
+    "move_up": [KEY_UP],
+    "move_down": [KEY_DOWN],
+}
+
 ## Actions whose trigger/analog threshold should be forgiving.
 const ANALOG_SENSITIVE_ACTIONS := ["attack", "skill", "jump"]
 
@@ -96,6 +106,7 @@ func _ready() -> void:
     _disable_ime()
     _remap_actions_to_keycode()
     _ensure_fallback_keyboard_bindings()
+    _ensure_move_arrow_bindings()
     _setup_gamepad()
     _apply_deadzones()
     if not Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
@@ -166,6 +177,33 @@ func _ensure_fallback_keyboard_bindings() -> void:
         key_event.keycode = int(PAD_FALLBACK_KEYS[action])
         key_event.pressed = true
         InputMap.action_add_event(action, key_event)
+
+## Adds an arrow-key copy for every movement axis if it is missing. This keeps
+## the physical-keycode convention used everywhere else so AZERTY/QWERTZ layouts
+## stay correct and the IME fix in the remap pass still applies to the arrows.
+func _ensure_move_arrow_bindings() -> void:
+    for action in MOVE_ARROW_KEYS.keys():
+        if not InputMap.has_action(action):
+            InputMap.add_action(action)
+        for key in _key_list(MOVE_ARROW_KEYS[action]):
+            if _has_physical_key_event(action, key):
+                continue
+            var key_event := InputEventKey.new()
+            key_event.physical_keycode = int(key)
+            key_event.keycode = int(key)
+            key_event.pressed = true
+            InputMap.action_add_event(action, key_event)
+
+func _has_physical_key_event(action: String, physical_keycode: int) -> bool:
+    for event in InputMap.action_get_events(action):
+        if event is InputEventKey and event.physical_keycode == physical_keycode:
+            return true
+    return false
+
+func _key_list(value) -> Array:
+    if value is Array:
+        return value
+    return [value]
 
 func _has_keyboard_event(action: String) -> bool:
     for event in InputMap.action_get_events(action):

@@ -27,6 +27,10 @@ const SKILL_SLOT_ACTIONS := ["skill_1", "skill_2", "skill_3", "skill_4"]
 const FALL_RESCUE_Y := 860.0
 const FALL_RESCUE_Y_TARGET := 560.0
 
+## How far one unit of depth_offset shifts the sprite/shadow on screen. Shared
+## by the visual offset, the attack area and hit-depth maths so they never drift.
+const DEPTH_Y_SCALE := 0.62
+
 signal health_changed(current: int, maximum: int)
 signal shield_changed(current: int)
 signal died
@@ -62,7 +66,7 @@ signal revived(health_restored: int)
 @export var revive_health_ratio: float = 0.3
 @export var revive_invulnerability: float = 1.5
 @export var depth_speed: float = 260.0
-@export var depth_limit: float = 96.0
+@export var depth_limit: float = 130.0
 @export var depth_dodge_threshold: float = 40.0
 
 var current_health: int
@@ -289,7 +293,10 @@ func _physics_process(delta: float) -> void:
         attack_area.position.x = absf(_base_attack_position.x) * facing
 
     if sprite.has_method("play_walk"):
-        if absf(direction) > 0.05 and is_on_floor():
+        # Vertical lane movement should animate too, otherwise pressing up/down
+        # looks like the character is sliding on a single line.
+        var is_moving := absf(direction) > 0.05 or absf(depth_axis) > 0.15
+        if is_moving and is_on_floor():
             sprite.play_walk()
         else:
             sprite.play_idle()
@@ -325,16 +332,17 @@ func _physics_process(delta: float) -> void:
             controller.broadcast_player_position(network_owner_id, global_position)
 
 func _update_depth(axis: float, delta: float) -> void:
-    if absf(axis) < 0.15:
-        _depth_target = move_toward(_depth_target, 0.0, depth_speed * 0.35 * delta)
-    else:
+    # Depth is a persistent lane position, not a spring back to centre. Releasing
+    # the up/down key must keep the player where they stopped, otherwise every
+    # input snaps back to one line and depth dodging is impossible.
+    if absf(axis) >= 0.15:
         _depth_target = clampf(
             _depth_target + axis * depth_speed * delta, -depth_limit, depth_limit
         )
     depth_offset = move_toward(depth_offset, _depth_target, depth_speed * 2.0 * delta)
 
 func _apply_depth_visual() -> void:
-    var offset := Vector2(0.0, depth_offset * 0.55)
+    var offset := Vector2(0.0, depth_offset * DEPTH_Y_SCALE)
     sprite.position = _base_sprite_position + offset
     if visual != null:
         visual.position = _base_visual_position + offset
@@ -342,11 +350,11 @@ func _apply_depth_visual() -> void:
         _shadow.position = Vector2(0.0, 44.0 + depth_offset * 0.25)
         var shrink := 1.0 - absf(depth_offset) / maxf(depth_limit, 1.0) * 0.25
         _shadow.scale = Vector2(shrink, shrink)
-    attack_area.position.y = _base_attack_position.y + depth_offset * 0.55
+    attack_area.position.y = _base_attack_position.y + depth_offset * DEPTH_Y_SCALE
     z_index = int(depth_offset)
 
 func depth_distance_to(target_position: Vector2) -> float:
-    return absf((target_position.y - global_position.y) - depth_offset * 0.55)
+    return absf((target_position.y - global_position.y) - depth_offset * DEPTH_Y_SCALE)
 
 func _process(delta: float) -> void:
     if _fall_rescue_cooldown > 0.0:
@@ -557,7 +565,7 @@ func _in_attack_arc(target_position: Vector2) -> bool:
         return false
     if absf(offset.x) > attack_range + 40.0:
         return false
-    return absf(offset.y - depth_offset * 0.55) <= attack_range
+    return absf(offset.y - depth_offset * DEPTH_Y_SCALE) <= attack_range
 
 func _spawn_attack_slash() -> void:
     var slash := SKILL_SLASH_SCENE.instantiate()

@@ -40,14 +40,25 @@ func _ready() -> void:
     await get_tree().physics_frame
     _check("depth_moves_up", player.depth_offset < -8.0)
     _check("depth_visual_applied", absf(player.get_node("Sprite2D").position.y - player._base_sprite_position.y) > 2.0)
+    # Depth must persist while the key is held and after release. If it springs
+    # back to 0 the player can never stand above/below the enemy line.
+    var held_up: float = player.depth_offset
+    _check("depth_held_while_pressed", held_up < -8.0)
 
     Input.action_press("move_down")
     await get_tree().create_timer(0.9, true, false, true).timeout
     Input.action_release("move_down")
     await get_tree().physics_frame
+    await get_tree().create_timer(0.3, true, false, true).timeout
+    var settled_depth: float = player.depth_offset
+    await get_tree().create_timer(0.3, true, false, true).timeout
     _check("depth_moves_down", player.depth_offset > 0.0)
     _check("depth_clamped", absf(player.depth_offset) <= player.depth_limit + 0.01)
     _check("body_y_stable", absf(player.global_position.y - start_y) < 60.0)
+    _check("depth_persists_after_release", absf(player.depth_offset - settled_depth) < 6.0)
+    _check("depth_limit_reaches_lane", player.depth_limit >= 110.0)
+    _check("move_up_bound_to_arrow_up", _action_has_physical_key("move_up", KEY_UP))
+    _check("move_down_bound_to_arrow_down", _action_has_physical_key("move_down", KEY_DOWN))
 
     var loadout: Array = player.get_skill_loadout()
     _check("loadout_has_four", loadout.size() == 4)
@@ -96,6 +107,14 @@ func _ready() -> void:
 func _check(label: String, ok: bool) -> void:
     checks.append("%s:%s" % [label, "PASS" if ok else "FAIL"])
     print("%s %s" % ["PASS" if ok else "FAIL", label])
+
+func _action_has_physical_key(action: String, keycode: int) -> bool:
+    if not InputMap.has_action(action):
+        return false
+    for event in InputMap.action_get_events(action):
+        if event is InputEventKey and event.physical_keycode == keycode:
+            return true
+    return false
 
 func _finish() -> void:
     var summary := " ".join(checks)
