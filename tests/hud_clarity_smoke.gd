@@ -53,19 +53,27 @@ func _ready() -> void:
     var room_bar: ProgressBar = hud.get("room_progress_bar")
     _check("hud_room_label_exists", room_label != null)
     _check("hud_room_chip_visible", room_chip != null and room_chip.visible)
+    # 分支探索 HUD 显示"第 N 层 · 已探 X 间"，不再是线性"第 1 / N 间"。
     _check("hud_room_label_initial", room_label != null
-        and room_label.text == "第 1 / %d 间" % total)
-    _check("hud_room_bar_initial", room_bar != null and int(room_bar.value) == 1
+        and room_label.text.contains("第 1 层") and room_label.text.contains("已探"))
+    _check("hud_room_bar_initial", room_bar != null and int(room_bar.value) >= 1
         and int(room_bar.max_value) == total)
 
     rooms.set("current_room", 1)
     await get_tree().process_frame
     await get_tree().process_frame
-    _check("hud_room_label_updates", room_label != null
-        and room_label.text == "第 2 / %d 间" % total)
-    _check("hud_room_bar_updates", room_bar != null and int(room_bar.value) == 2)
+    _check("hud_room_label_updates", room_label != null and room_label.text.contains("层"))
 
-    rooms.set("current_room", total - 1)
+    # 直接进入终点房，才应显示"最后一间"。
+    var nodes: Array = rooms.get("nodes")
+    var finale_id := -1
+    for node in nodes:
+        var kind := str(node.get("kind", ""))
+        if kind == "boss" or kind == "exit":
+            finale_id = int(node.get("id", -1))
+    if finale_id >= 0:
+        rooms.set("current_node_id", finale_id)
+        rooms.set("current_room", nodes.size() - 1)
     await get_tree().process_frame
     await get_tree().process_frame
     _check("hud_room_last_hint", room_hint != null and room_hint.text.contains("最后一间"))

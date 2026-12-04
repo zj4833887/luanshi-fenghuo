@@ -1,25 +1,34 @@
-extends Node
+﻿extends Node
 
-## Room-by-room level mode: every wave becomes one enclosed arena. The player
-## cannot leave until the room is cleared; then a short black fade hides the
-## swap to the next arena. Boss rooms stay open-ended so the existing boss flow
-## (point-general platform, duo fights, HUD) is untouched.
+## Room-by-room exploration. Rooms are nodes of a branching graph (see
+## campaign/room_graph.gd) laid out on a 2D grid, so a run snakes through the
+## level instead of marching along one line. Clearing a room opens gates that
+## lead to the linked rooms; walking into a gate commits to that branch.
+##
+## The director is driven in manual mode: this manager tells it which wave to
+## play when a room is entered, instead of letting it advance on its own.
 
 signal room_started(index: int, total: int)
 signal room_cleared(index: int, total: int)
+signal branch_chosen(from_node: int, to_node: int)
+
+const RoomGraph := preload("res://game/scripts/campaign/room_graph.gd")
+const DoorScript := preload("res://game/scripts/environment/room_door.gd")
 
 const ROOM_WIDTH := 1400.0
 const WALL_HEIGHT := 2600.0
 const FLOOR_TOP := 670.0
 const FLOOR_BOTTOM := 2400.0
-const ROOM_STEP := 2000.0
-const TRANSITION_TIME := 0.9
+const TRANSITION_TIME := 0.75
 const FADE_LAYER := 128
 const CAMERA_MARGIN := 170.0
 
 var controller: Node
+var graph: Dictionary = {}
+var nodes: Array = []
 var total_rooms: int = 0
 var current_room: int = 0
+var current_node_id: int = 0
 var is_transitioning: bool = false
 
 var _walls: Dictionary = {}
@@ -27,29 +36,110 @@ var _floor_shape: RectangleShape2D
 var _transition_timer: float = 0.0
 var _pending_shift: bool = false
 var _shift_done: bool = false
-var _shift_x: float = 0.0
+var _pending_node: int = -1
 var _connected: bool = false
 var _fade_layer: CanvasLayer
 var _fade_rect: ColorRect
+var _doors: Array = []
+var _visited: Array = []
+var _cleared_rooms: Array = []
 
-func setup(controller_value: Node, rooms: int) -> void:
+func setup(controller_value: Node, graph_value: Dictionary) -> void:
     controller = controller_value
-    total_rooms = maxi(rooms, 1)
-    current_room = 0
+    graph = graph_value
+    nodes = graph.get("nodes", [])
+    total_rooms = maxi(nodes.size(), 1)
+    current_node_id = int(graph.get("start_id", 0))
+    current_room = _index_of_node(current_node_id)
+    _visited = [current_node_id]
+    _cleared_rooms = []
     is_transitioning = false
     _transition_timer = 0.0
     _pending_shift = false
     _shift_done = false
+    _pending_node = -1
     _setup_transition_overlay()
     _ensure_floor_shape()
-    _build_room_walls(0)
+    _place_room_geometry(current_node_id)
     _apply_camera_limits()
     _place_world_props()
     room_started.emit(current_room, total_rooms)
     _announce_room_start()
 
-## Full-screen black veil used by the room-change transition. It lives above
-## the HUD so the swap of walls/floor/enemies is never visible as a hard cut.
+func _index_of_node(node_id: int) -> int:
+    for index in nodes.size():
+        if int(nodes[index].get("id", -1)) == node_id:
+            return index
+    return 0
+
+func current_node() -> Dictionary:
+    return RoomGraph.get_node(nodes, current_node_id)
+
+func visited_nodes() -> Array:
+    return _visited.duplicate()
+
+func is_room_cleared(node_id: int) -> bool:
+    return _cleared_rooms.has(node_id)
+
+## True once the exit/boss room has been reached and cleared.
+func is_last_room() -> bool:
+    var node := current_node()
+    var kind := str(node.get("kind", ""))
+    return kind == RoomGraph.KIND_BOSS or kind == RoomGraph.KIND_EXIT
+
+func room_origin(node_id: int) -> Vector2:
+    return RoomGraph.room_origin(RoomGraph.get_node(nodes, node_id))
+
+func current_bounds() -> Vector2:
+    var origin := room_origin(current_node_id)
+    return Vector2(origin.x, origin.x + ROOM_WIDTH)
+
+## Y offset of the current room. Unlike the old linear layout, rooms can sit at
+## different heights so the map genuinely branches.
+func current_room_y() -> float:
+    return room_origin(current_node_id).y
+
+func clamp_position(pos: Vector2) -> Vector2:
+    var bounds := current_bounds()
+    return Vector2(clampf(pos.x, bounds.x + 60.0, bounds.y - 60.0), pos.y)
+
+func parallax_anchor_x() -> float:
+    var bounds := current_bounds()
+    return bounds.x + ROOM_WIDTH * 0.5
+
+func connect_director(director: Node) -> void:
+    if director == null or _connected:
+        return
+    _connected = true
+    if director.has_signal("wave_started"):
+        director.wave_started.connect(_on_wave_started)
+    if director.has_signal("wave_cleared"):
+        director.wave_cleared.connect(_on_wave_cleared)
+
+## Called by the controller once a room's wave has been told to start. Rooms
+## without combat (treasure) clear immediately so the player can loot and move on.
+func begin_current_room() -> void:
+    var node := current_node()
+    if RoomGraph.has_combat(node):
+        return
+    _mark_cleared()
+
+func _mark_cleared() -> void:
+    if _cleared_rooms.has(current_node_id):
+        return
+    _cleared_rooms.append(current_node_id)
+    room_cleared.emit(current_room, total_rooms)
+    if is_last_room():
+        # Finale room: hand control back to the director so the normal level
+        # completion path (reward, result screen, progression) runs.
+        var director := controller.get("wave_director")
+        if director != null and is_instance_valid(director) and director.has_method("finish_level"):
+            director.call("finish_level")
+        return
+    _open_doors()
+
+# ---------------------------------------------------------------- transition
+
 func _setup_transition_overlay() -> void:
     if _fade_layer != null and is_instance_valid(_fade_layer):
         return
@@ -63,8 +153,6 @@ func _setup_transition_overlay() -> void:
     _fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
     _fade_rect.anchor_right = 1.0
     _fade_rect.anchor_bottom = 1.0
-    _fade_rect.offset_right = 0.0
-    _fade_rect.offset_bottom = 0.0
     _fade_rect.visible = false
     _fade_layer.add_child(_fade_rect)
 
@@ -76,39 +164,125 @@ func _set_fade_alpha(alpha: float) -> void:
     _fade_rect.color = Color(0.015, 0.012, 0.01, clamped)
 
 func _announce_room_start() -> void:
+    var node := current_node()
+    var label: String = RoomGraph.kind_label(str(node.get("kind", "")))
     var manager: Node = controller.get("objective_manager")
     if manager != null and manager.has_method("notify_mechanic_progress"):
-        manager.call("notify_mechanic_progress",
-            "第 %d / %d 间 · 肃清敌人" % [current_room + 1, total_rooms], 2.5)
+        manager.call("notify_mechanic_progress", "%s · 第 %d 层" % [label, int(node.get("layer", 0)) + 1], 2.5)
 
-## Keep the painted parallax anchored to the room the player currently stands
-## in, so shifting to the next arena does not scroll the backdrop away.
-func parallax_anchor_x() -> float:
-    var bounds := current_bounds()
-    return bounds.x + ROOM_WIDTH * 0.5
-
-func room_bounds(room_index: int) -> Vector2:
-    var left := float(room_index) * ROOM_STEP
-    return Vector2(left, left + ROOM_WIDTH)
-
-func current_bounds() -> Vector2:
-    return room_bounds(current_room)
-
-func clamp_position(pos: Vector2) -> Vector2:
-    var bounds := current_bounds()
-    return Vector2(clampf(pos.x, bounds.x + 60.0, bounds.y - 60.0), pos.y)
-
-func is_last_room() -> bool:
-    return current_room >= total_rooms - 1
-
-func connect_director(director: Node) -> void:
-    if director == null or _connected:
+## Walking into a gate. Commits to that branch and starts the fade.
+func enter_node(node_id: int) -> void:
+    if is_transitioning or node_id == current_node_id:
         return
-    _connected = true
-    if director.has_signal("wave_started"):
-        director.wave_started.connect(_on_wave_started)
-    if director.has_signal("wave_cleared"):
-        director.wave_cleared.connect(_on_wave_cleared)
+    var node: Dictionary = RoomGraph.get_node(nodes, node_id)
+    if node.is_empty():
+        return
+    _close_doors()
+    _pending_node = node_id
+    _pending_shift = true
+    _shift_done = false
+    is_transitioning = true
+    _transition_timer = TRANSITION_TIME
+    branch_chosen.emit(current_node_id, node_id)
+
+func _physics_process(delta: float) -> void:
+    if not is_transitioning:
+        return
+    _transition_timer = maxf(_transition_timer - delta, 0.0)
+    var elapsed := TRANSITION_TIME - _transition_timer
+    var half := TRANSITION_TIME * 0.5
+    if _pending_shift and not _shift_done and elapsed >= half:
+        _shift_done = true
+        _pending_shift = false
+        _move_to_pending_room()
+    var fade := clampf(1.0 - absf(elapsed - half) / half, 0.0, 1.0)
+    _set_fade_alpha(fade * fade * (3.0 - 2.0 * fade))
+    if _transition_timer > 0.0:
+        return
+    is_transitioning = false
+    _set_fade_alpha(0.0)
+
+func _move_to_pending_room() -> void:
+    if _pending_node < 0:
+        return
+    current_node_id = _pending_node
+    _pending_node = -1
+    current_room = _index_of_node(current_node_id)
+    if not _visited.has(current_node_id):
+        _visited.append(current_node_id)
+    _place_room_geometry(current_node_id)
+    _place_world_props()
+    _apply_camera_limits()
+    room_started.emit(current_room, total_rooms)
+    _announce_room_start()
+    if not RoomGraph.has_combat(current_node()):
+        _mark_cleared()
+
+# ------------------------------------------------------------------- doors
+
+func _open_doors() -> void:
+    _close_doors()
+    var node := current_node()
+    var links: Array = node.get("links", [])
+    if links.is_empty():
+        return
+    var bounds := current_bounds()
+    var origin_y := current_room_y()
+    var usable := 0
+    for link_id in links:
+        var target: Dictionary = RoomGraph.get_node(nodes, int(link_id))
+        if target.is_empty():
+            continue
+        usable += 1
+    if usable == 0:
+        return
+    var index := 0
+    for link_id in links:
+        var target: Dictionary = RoomGraph.get_node(nodes, int(link_id))
+        if target.is_empty():
+            continue
+        var slot := float(index + 1) / float(usable + 1)
+        var door: Node2D = DoorScript.new()
+        door.name = "Door_%d_to_%d" % [current_node_id, int(link_id)]
+        door.set("target_node", int(link_id))
+        door.set("label_text", RoomGraph.kind_label(str(target.get("kind", ""))))
+        controller.add_child(door)
+        door.global_position = Vector2(bounds.x + ROOM_WIDTH * slot, FLOOR_TOP + origin_y)
+        if door.has_signal("entered"):
+            door.entered.connect(_on_door_entered)
+        _doors.append(door)
+        index += 1
+
+func _close_doors() -> void:
+    for door in _doors:
+        if door != null and is_instance_valid(door):
+            door.queue_free()
+    _doors.clear()
+
+func doors_open() -> int:
+    var count := 0
+    for door in _doors:
+        if door != null and is_instance_valid(door) and not door.is_queued_for_deletion():
+            count += 1
+    return count
+
+func door_targets() -> Array:
+    var targets: Array = []
+    for door in _doors:
+        if door != null and is_instance_valid(door):
+            targets.append(int(door.get("target_node")))
+    return targets
+
+func _on_door_entered(target_node: int) -> void:
+    enter_node(target_node)
+
+func _on_wave_started(_index: int, _total: int) -> void:
+    pass
+
+func _on_wave_cleared(_index: int, _total: int) -> void:
+    _mark_cleared()
+
+# ---------------------------------------------------------------- geometry
 
 func _ensure_floor_shape() -> void:
     var ground := controller.get_node_or_null("Ground") as StaticBody2D
@@ -119,21 +293,8 @@ func _ensure_floor_shape() -> void:
         return
     _floor_shape = shape_node.shape as RectangleShape2D
     _floor_shape.size = Vector2(ROOM_WIDTH + 400.0, FLOOR_BOTTOM - FLOOR_TOP)
-    ground.position = Vector2(
-        ROOM_WIDTH * 0.5, (FLOOR_TOP + FLOOR_BOTTOM) * 0.5
-    )
-    var visual := ground.get_node_or_null("Visual") as Polygon2D
-    if visual != null:
-        var half_w := _floor_shape.size.x * 0.5
-        var half_h := _floor_shape.size.y * 0.5
-        visual.polygon = PackedVector2Array([
-            Vector2(-half_w, -half_h), Vector2(half_w, -half_h),
-            Vector2(half_w, half_h), Vector2(-half_w, half_h),
-        ])
     _ensure_floor_highlight()
 
-## A warm strip along FLOOR_TOP makes the walkable surface read as a stage
-## instead of a bottomless pit. Children of Ground so they follow the room.
 func _ensure_floor_highlight() -> void:
     var ground := controller.get_node_or_null("Ground") as StaticBody2D
     if ground == null:
@@ -174,11 +335,23 @@ func _ensure_floor_highlight() -> void:
     ])
     lip.color = Color(0.33, 0.23, 0.15, 0.70)
 
-func _build_room_walls(room_index: int) -> void:
-    var bounds := room_bounds(room_index)
+## Moves floor, walls, players, spawner and props onto the given room's origin.
+func _place_room_geometry(node_id: int) -> void:
+    var origin := room_origin(node_id)
+    var ground := controller.get_node_or_null("Ground") as StaticBody2D
+    if ground != null:
+        ground.position = Vector2(
+            origin.x + ROOM_WIDTH * 0.5, origin.y + (FLOOR_TOP + FLOOR_BOTTOM) * 0.5
+        )
+    _build_room_walls(node_id, origin)
+    _shift_players(origin)
+    _shift_spawner(origin)
+
+func _build_room_walls(node_id: int, origin: Vector2) -> void:
     var floor_body := controller.get_node_or_null("Ground") as StaticBody2D
     var wall_layer := floor_body.collision_layer if floor_body != null else 1
     var wall_mask := floor_body.collision_mask if floor_body != null else 1
+    var bounds := Vector2(origin.x, origin.x + ROOM_WIDTH)
     for side in ["left", "right"]:
         var wall := _walls.get(side) as StaticBody2D
         if wall == null:
@@ -192,17 +365,78 @@ func _build_room_walls(room_index: int) -> void:
             controller.add_child(wall)
             _walls[side] = wall
         var x := bounds.x - 40.0 if side == "left" else bounds.y + 40.0
-        wall.global_position = Vector2(x, (FLOOR_TOP + FLOOR_BOTTOM) * 0.5)
+        wall.global_position = Vector2(x, origin.y + (FLOOR_TOP + FLOOR_BOTTOM) * 0.5)
         wall.collision_layer = wall_layer
         wall.collision_mask = wall_mask
 
-## A tall, warmly lit palisade with a banner. The player should read the room
-## boundary at a glance even against a dark backdrop.
+func _shift_players(origin: Vector2) -> void:
+    var index := 0
+    for player_node in get_tree().get_nodes_in_group("players"):
+        if not is_instance_valid(player_node):
+            continue
+        player_node.global_position = Vector2(
+            origin.x + 160.0 + float(index) * 70.0, FLOOR_TOP - 60.0 + origin.y
+        )
+        player_node.velocity = Vector2.ZERO
+        index += 1
+
+func _shift_spawner(origin: Vector2) -> void:
+    var spawner := controller.get_node_or_null("EnemySpawner") as Node2D
+    if spawner == null:
+        return
+    spawner.global_position = Vector2(origin.x + ROOM_WIDTH * 0.5, origin.y + 400.0)
+    var spawn_points := spawner.get_node_or_null("SpawnPoints") as Node2D
+    if spawn_points == null:
+        return
+    var offsets := [-420.0, 0.0, 420.0]
+    var index := 0
+    for marker in spawn_points.get_children():
+        if marker is Node2D:
+            marker.position = Vector2(
+                offsets[index % offsets.size()], -80.0 if index % 2 == 1 else 0.0
+            )
+            index += 1
+
+## PropDirector scatters props across the whole level, but a room is only 1400px
+## wide, so anything outside would sit behind a wall and never be reachable.
+func _place_world_props() -> void:
+    var bounds := current_bounds()
+    var origin_y := current_room_y()
+    var props: Array = []
+    for node in get_tree().get_nodes_in_group("world_props"):
+        if is_instance_valid(node) and node is Node2D:
+            props.append(node)
+    if props.is_empty():
+        return
+    props.sort_custom(func(a: Node2D, b: Node2D) -> bool:
+        return a.global_position.x < b.global_position.x
+    )
+    var slot_width := ROOM_WIDTH * 0.58 / float(maxi(props.size(), 1))
+    for index in props.size():
+        var prop: Node2D = props[index]
+        prop.global_position = Vector2(
+            bounds.x + ROOM_WIDTH * 0.2 + slot_width * (float(index) + 0.5),
+            FLOOR_TOP - 30.0 + origin_y
+        )
+
+func _apply_camera_limits() -> void:
+    var bounds := current_bounds()
+    var origin_y := current_room_y()
+    for player_node in get_tree().get_nodes_in_group("players"):
+        var cam := player_node.get_node_or_null("Camera2D") as Camera2D
+        if cam == null:
+            continue
+        cam.limit_left = int(bounds.x - CAMERA_MARGIN)
+        cam.limit_right = int(bounds.y + CAMERA_MARGIN)
+        cam.limit_top = int(origin_y - 600.0)
+        cam.limit_bottom = int(origin_y + FLOOR_TOP + 240.0)
+
+# ------------------------------------------------------------- palisade art
+
 func _make_palisade() -> Node2D:
     var root := Node2D.new()
     root.name = "Palisade"
     root.z_index = 3
-    # Local to the wall node, whose origin sits at mid-height of the wall.
     var mid_y := (FLOOR_TOP + FLOOR_BOTTOM) * 0.5
     var top := FLOOR_TOP - 340.0 - mid_y
     var bottom := FLOOR_TOP + 55.0 - mid_y
@@ -265,23 +499,6 @@ func _add_palisade_banner(root: Node2D, mid_y: float) -> void:
     ])
     rod.color = Color(0.94, 0.76, 0.34)
     root.add_child(rod)
-    for side in [-1.0, 1.0]:
-        var trim := Polygon2D.new()
-        trim.polygon = PackedVector2Array([
-            Vector2(float(side) * 24.0 - 2.0, 474.0 - mid_y),
-            Vector2(float(side) * 24.0 + 2.0, 474.0 - mid_y),
-            Vector2(float(side) * 24.0 + 2.0, 610.0 - mid_y),
-            Vector2(float(side) * 24.0 - 2.0, 610.0 - mid_y),
-        ])
-        trim.color = Color(0.90, 0.72, 0.32, 0.85)
-        root.add_child(trim)
-    var emblem := Polygon2D.new()
-    emblem.polygon = PackedVector2Array([
-        Vector2(0.0, 526.0 - mid_y), Vector2(11.0, 546.0 - mid_y),
-        Vector2(0.0, 566.0 - mid_y), Vector2(-11.0, 546.0 - mid_y),
-    ])
-    emblem.color = Color(0.96, 0.82, 0.42)
-    root.add_child(emblem)
 
 func _add_palisade_torch(root: Node2D, mid_y: float) -> void:
     var flame_y := 408.0 - mid_y
@@ -296,20 +513,6 @@ func _add_palisade_torch(root: Node2D, mid_y: float) -> void:
         glow.color = Color(1.0, 0.55, 0.16,
             0.07 if float(glow_radius) > 60.0 else 0.10)
         root.add_child(glow)
-    var bracket := Polygon2D.new()
-    bracket.polygon = PackedVector2Array([
-        Vector2(-5.0, 430.0 - mid_y), Vector2(5.0, 430.0 - mid_y),
-        Vector2(5.0, 470.0 - mid_y), Vector2(-5.0, 470.0 - mid_y),
-    ])
-    bracket.color = Color(0.24, 0.16, 0.09)
-    root.add_child(bracket)
-    var cup := Polygon2D.new()
-    cup.polygon = PackedVector2Array([
-        Vector2(-15.0, 410.0 - mid_y), Vector2(15.0, 410.0 - mid_y),
-        Vector2(9.0, 430.0 - mid_y), Vector2(-9.0, 430.0 - mid_y),
-    ])
-    cup.color = Color(0.22, 0.15, 0.09)
-    root.add_child(cup)
     var outer := Polygon2D.new()
     outer.polygon = PackedVector2Array([
         Vector2(0.0, 350.0 - mid_y), Vector2(16.0, 388.0 - mid_y),
@@ -351,138 +554,3 @@ func _make_torch_light_texture() -> GradientTexture2D:
     texture.width = 128
     texture.height = 128
     return texture
-
-func _on_wave_started(index: int, _total: int) -> void:
-    # Boss waves keep the arena open; the room system only fences normal waves.
-    if index >= total_rooms - 1:
-        return
-
-func _on_wave_cleared(index: int, _total: int) -> void:
-    room_cleared.emit(index, total_rooms)
-    if index >= total_rooms - 1:
-        return
-    _pending_shift = true
-    _shift_done = false
-    _shift_x = ROOM_STEP
-    is_transitioning = true
-    _transition_timer = TRANSITION_TIME
-    _announce_room_cleared(index)
-
-func _announce_room_cleared(index: int) -> void:
-    var manager: Node = controller.get("objective_manager")
-    if manager != null and manager.has_method("notify_mechanic_progress"):
-        manager.call("notify_mechanic_progress",
-            "第 %d 间已肃清 · 进入下一间" % (index + 1), 2.0)
-
-func _physics_process(delta: float) -> void:
-    if not is_transitioning:
-        return
-    _transition_timer = maxf(_transition_timer - delta, 0.0)
-    var elapsed := TRANSITION_TIME - _transition_timer
-    var half := TRANSITION_TIME * 0.5
-    # Swap the battlefield exactly when the screen is fully black.
-    if _pending_shift and not _shift_done and elapsed >= half:
-        _shift_done = true
-        _pending_shift = false
-        _advance_room()
-    var fade := clampf(1.0 - absf(elapsed - half) / half, 0.0, 1.0)
-    _set_fade_alpha(fade * fade * (3.0 - 2.0 * fade))
-    if _transition_timer > 0.0:
-        return
-    is_transitioning = false
-    _set_fade_alpha(0.0)
-
-func _advance_room() -> void:
-    current_room += 1
-    var bounds := current_bounds()
-    _build_room_walls(current_room)
-    _shift_floor()
-    _shift_players()
-    _shift_spawner()
-    _shift_props()
-    _apply_camera_limits()
-    room_started.emit(current_room, total_rooms)
-    _announce_room_start()
-
-func _shift_floor() -> void:
-    var ground := controller.get_node_or_null("Ground") as StaticBody2D
-    if ground == null:
-        return
-    var bounds := current_bounds()
-    ground.position = Vector2(
-        bounds.x + ROOM_WIDTH * 0.5, (FLOOR_TOP + FLOOR_BOTTOM) * 0.5
-    )
-
-func _shift_players() -> void:
-    var bounds := current_bounds()
-    for player_node in get_tree().get_nodes_in_group("players"):
-        if not is_instance_valid(player_node):
-            continue
-        player_node.global_position = Vector2(
-            bounds.x + 160.0, player_node.global_position.y
-        )
-        player_node.velocity = Vector2.ZERO
-
-func _shift_spawner() -> void:
-    var spawner := controller.get_node_or_null("EnemySpawner") as Node2D
-    if spawner == null:
-        return
-    var bounds := current_bounds()
-    spawner.global_position = Vector2(bounds.x + ROOM_WIDTH * 0.5, 400.0)
-    var spawn_points := spawner.get_node_or_null("SpawnPoints") as Node2D
-    if spawn_points == null:
-        return
-    var offsets := [-420.0, 0.0, 420.0]
-    var index := 0
-    for marker in spawn_points.get_children():
-        if marker is Node2D:
-            marker.position = Vector2(
-                offsets[index % offsets.size()], -80.0 if index % 2 == 1 else 0.0
-            )
-            index += 1
-
-func _shift_props() -> void:
-    var bounds := current_bounds()
-    var chest := controller.get_node_or_null("Chest") as Node2D
-    if chest != null:
-        chest.global_position = Vector2(bounds.x + ROOM_WIDTH * 0.62, 640.0)
-    var altar: Node2D = controller.get("_curse_altar")
-    if altar != null:
-        altar.global_position = Vector2(bounds.x + ROOM_WIDTH * 0.8, 620.0)
-    _place_world_props()
-
-## PropDirector scatters props across the whole 3200px level, but a room is only
-## 1400px wide, so anything past the first screen used to sit behind a wall and
-## could never be touched. Re-pack the surviving props inside the live arena.
-func _place_world_props() -> void:
-    var bounds := current_bounds()
-    var props: Array = []
-    for node in get_tree().get_nodes_in_group("world_props"):
-        if is_instance_valid(node) and node is Node2D:
-            props.append(node)
-    if props.is_empty():
-        return
-    props.sort_custom(func(a: Node2D, b: Node2D) -> bool:
-        return a.global_position.x < b.global_position.x
-    )
-    var slot_width := ROOM_WIDTH * 0.58 / float(maxi(props.size(), 1))
-    for index in props.size():
-        var prop: Node2D = props[index]
-        var prop_y := 640.0
-        if prop.global_position.y < 600.0 or prop.global_position.y > 680.0:
-            prop_y = 640.0
-        prop.global_position = Vector2(
-            bounds.x + ROOM_WIDTH * 0.2 + slot_width * (float(index) + 0.5),
-            prop_y
-        )
-
-func _apply_camera_limits() -> void:
-    var bounds := current_bounds()
-    for player_node in get_tree().get_nodes_in_group("players"):
-        var cam := player_node.get_node_or_null("Camera2D") as Camera2D
-        if cam == null:
-            continue
-        cam.limit_left = int(bounds.x - CAMERA_MARGIN)
-        cam.limit_right = int(bounds.y + CAMERA_MARGIN)
-        cam.limit_top = -600
-        cam.limit_bottom = int(FLOOR_TOP + 240.0)

@@ -585,13 +585,22 @@ func _refresh_room_progress() -> void:
         return
     var current := clampi(int(rooms.get("current_room")) + 1, 1, total)
     room_chip.visible = true
-    room_progress_label.text = "第 %d / %d 间" % [current, total]
+    var visited := 1
+    if rooms.has_method("visited_nodes"):
+        visited = maxi((rooms.call("visited_nodes") as Array).size(), 1)
+    var layer := 1
+    if rooms.has_method("current_node"):
+        var node: Dictionary = rooms.call("current_node")
+        layer = int(node.get("layer", 0)) + 1
+    room_progress_label.text = "第 %d 层 · 已探 %d 间" % [layer, visited]
     room_progress_bar.max_value = float(total)
-    room_progress_bar.value = float(current)
+    room_progress_bar.value = float(clampi(visited, 1, total))
     if bool(rooms.get("is_transitioning")):
-        room_progress_hint.text = "肃清 · 前往下一间"
+        room_progress_hint.text = "穿过门 · 前往下一间"
     elif rooms.has_method("is_last_room") and bool(rooms.call("is_last_room")):
         room_progress_hint.text = "最后一间 · 击败敌将"
+    elif rooms.has_method("doors_open") and int(rooms.call("doors_open")) > 0:
+        room_progress_hint.text = "已肃清 · 选一扇门继续"
     else:
         room_progress_hint.text = "房间进度"
 

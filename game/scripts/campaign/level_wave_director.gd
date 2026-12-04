@@ -46,6 +46,10 @@ var _boss_wave: bool = false
 var _boss_connected: bool = false
 var _hud_timer: float = 0.0
 var _boss_clear_timer: float = 0.0
+## When true the director stops advancing on its own: the room manager decides
+## which wave plays next (branching exploration). Wave "index" is then just the
+## authored wave slot, not a linear counter.
+var _manual_mode: bool = false
 
 func setup(
     level_id_value: String,
@@ -78,6 +82,41 @@ func setup(
 func is_active() -> bool:
     return _phase != "idle" and _phase != "done"
 
+## Switches the director to room-driven mode: it will not advance to the next
+## authored wave by itself, and start_wave() must be called per room instead.
+func set_manual_mode(enabled: bool = true) -> void:
+    _manual_mode = enabled
+
+func is_manual_mode() -> bool:
+    return _manual_mode
+
+## Room mode: the finale room was cleared, so the level is over. Grants the
+## reward and runs the same finish path as a linear level.
+func finish_level() -> void:
+    if _phase == "done":
+        return
+    _grant_reward()
+    _finish()
+
+## Plays one specific authored wave. Used by the room manager when the player
+## enters a room. `wave_index` is the room's wave slot (its layer).
+func start_wave(wave_index: int) -> void:
+    if _waves.is_empty():
+        return
+    var index := clampi(wave_index, 0, _waves.size() - 1)
+    _wave_index = index - 1
+    _phase = "delay"
+    _elite_affix = ""
+    _elite_pending = false
+    _wave_nodes.clear()
+    _spawn_queue.clear()
+    _boss_wave = bool(_waves[index].get("boss", false))
+    _boss_connected = false
+    _reward_granted = _reward_granted and index < _waves.size() - 1
+    _delay_timer = 0.0
+    set_physics_process(true)
+    _begin_current_wave()
+
 func current_wave() -> int:
     return _wave_index + 1
 
@@ -103,7 +142,7 @@ func get_progress_text() -> String:
     return ""
 
 func _physics_process(delta: float) -> void:
-    if _phase == "idle" or _phase == "done":
+    if _phase == "idle" or _phase == "done" or _phase == "waiting_room":
         return
     if not BattleAuthority.is_authority:
         return
@@ -227,6 +266,13 @@ func _wave_nodes_cleared() -> bool:
 
 func _on_wave_cleared() -> void:
     wave_cleared.emit(_wave_index, _waves.size())
+    if _manual_mode:
+        # Room mode: stop here. The room manager opens doors and calls
+        # start_wave() again when the player commits to a branch.
+        _phase = "waiting_room"
+        _wave_nodes.clear()
+        _spawn_queue.clear()
+        return
     if _wave_index >= _waves.size() - 1:
         _grant_reward()
         _finish()

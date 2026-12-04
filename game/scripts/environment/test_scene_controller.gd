@@ -18,6 +18,7 @@ const LevelDatabase := preload("res://game/scripts/campaign/level_database.gd")
 const ChapterMechanics := preload("res://game/scripts/environment/chapter_mechanics.gd")
 const LevelWaveDirector := preload("res://game/scripts/campaign/level_wave_director.gd")
 const RoomManager := preload("res://game/scripts/environment/room_manager.gd")
+const RoomGraph := preload("res://game/scripts/campaign/room_graph.gd")
 const LevelWaves := preload("res://game/scripts/campaign/level_waves.gd")
 
 const CHAPTER_THEMES := {
@@ -1200,14 +1201,38 @@ func _setup_room_manager() -> void:
         return
     if is_boss_level:
         return
-    var rooms: int = wave_director.call("total_waves")
-    if rooms <= 1:
+    var wave_total: int = wave_director.call("total_waves")
+    if wave_total <= 1:
         return
+    var has_boss: bool = bool(LevelWaves.has_boss_wave(level_id))
+    var graph_seed: int = run_seed + cycle_count * 104729 + hash(level_id)
+    var graph: Dictionary = RoomGraph.build(wave_total, has_boss, graph_seed)
     room_manager = RoomManager.new()
     room_manager.name = "RoomManager"
     add_child(room_manager)
-    room_manager.setup(self, rooms)
+    # Room-driven mode: the manager decides which authored wave plays next, so
+    # the map can branch instead of marching through waves 0,1,2,...
+    wave_director.call("set_manual_mode", true)
+    room_manager.setup(self, graph)
     room_manager.connect_director(wave_director)
+    _start_current_room_wave()
+    if room_manager.has_signal("room_started"):
+        room_manager.room_started.connect(_on_room_started)
+
+func _start_current_room_wave() -> void:
+    if room_manager == null or wave_director == null:
+        return
+    var node: Dictionary = room_manager.call("current_node")
+    if node.is_empty():
+        return
+    if room_manager.has_method("begin_current_room"):
+        room_manager.call("begin_current_room")
+    if not RoomGraph.has_combat(node):
+        return
+    wave_director.call("start_wave", int(node.get("wave", 0)))
+
+func _on_room_started(_index: int, _total: int) -> void:
+    _start_current_room_wave()
 
 func _setup_chapter_mechanics() -> void:
     var mechanic_ids: Array = ChapterMechanics.CHAPTER_MECHANIC_IDS.get(chapter_id, [])
