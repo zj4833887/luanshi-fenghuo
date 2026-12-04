@@ -28,7 +28,7 @@ func _check_boss(boss_id: String) -> void:
     var unique_skills := {}
     for skill_id in skills:
         unique_skills[str(skill_id)] = true
-    _check("%s:two_skills" % boss_id, unique_skills.size() >= 2)
+    _check("%s:three_skills" % boss_id, unique_skills.size() >= 3)
     _check(
         "%s:phase_threshold" % boss_id,
         is_equal_approx(float(boss.call("get_phase_threshold")), 0.5)
@@ -37,13 +37,18 @@ func _check_boss(boss_id: String) -> void:
         "%s:skill_interval" % boss_id,
         float(boss.call("get_skill_interval")) >= 1.2
     )
-    _check("%s:ability_list" % boss_id, boss.call("get_ability_ids").size() >= 2)
+    _check("%s:ability_list" % boss_id, boss.call("get_ability_ids").size() >= 3)
     _check(
         "%s:phase_skills" % boss_id,
-        boss.call("get_phase_skill_ids").size() >= 2
+        boss.call("get_phase_skill_ids").size() >= 3
     )
     var config: Dictionary = BossDatabase.get_boss(boss_id)
-    _check("%s:config_skills" % boss_id, config.has("skills") and config["skills"].size() >= 2)
+    _check("%s:config_skills" % boss_id, config.has("skills") and config["skills"].size() >= 3)
+    var phase_skills: Array = config.get("phase_skills", [])
+    var phase_unique := {}
+    for skill_id in phase_skills:
+        phase_unique[str(skill_id)] = true
+    _check("%s:phase_skills_distinct" % boss_id, phase_unique.size() >= 3)
     boss.queue_free()
     await get_tree().process_frame
 

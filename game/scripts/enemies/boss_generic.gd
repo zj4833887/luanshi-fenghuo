@@ -72,29 +72,29 @@ const BOSS_ART_FALLBACK := {
 # The skills each boss cycles through. Every entry has a matching branch in
 # _cast_skill(); the database can override these lists per encounter.
 const BOSS_SKILLS := {
-    "zhangjiao": ["summon_yellow_turban", "thunder_strike"],
-    "lvbu": ["charge", "shockwave"],
-    "yanliang_wenchou": ["pincer_charge", "arrow_storm"],
-    "zhouyu": ["fire_volley", "ignite_ground"],
-    "simayi": ["blink_strike", "formation_slow"],
-    "menghuo": ["summon_beasts", "shockwave"],
-    "zuoci": ["illusion_volley", "mirror_blink"],
-    "yanliang": ["charge", "shockwave"],
-    "wenchou": ["fire_volley", "summon_archers"],
-    "zhurong": ["fire_volley", "ignite_ground"],
+    "zhangjiao": ["summon_yellow_turban", "thunder_strike", "meteor_barrage"],
+    "lvbu": ["charge", "shockwave", "grab_lunge"],
+    "yanliang_wenchou": ["pincer_charge", "arrow_storm", "crossfire"],
+    "zhouyu": ["fire_volley", "ignite_ground", "pillar_ring"],
+    "simayi": ["blink_strike", "formation_slow", "sweep_beam"],
+    "menghuo": ["summon_beasts", "shockwave", "grab_lunge"],
+    "zuoci": ["illusion_volley", "mirror_blink", "crossfire"],
+    "yanliang": ["charge", "shockwave", "grab_lunge"],
+    "wenchou": ["fire_volley", "summon_archers", "crossfire"],
+    "zhurong": ["fire_volley", "ignite_ground", "meteor_barrage"],
 }
 
 const BOSS_PHASE_SKILLS := {
-    "zhangjiao": ["summon_yellow_turban", "thunder_storm"],
-    "lvbu": ["chain_charge", "shockwave"],
-    "yanliang_wenchou": ["pincer_charge", "pincer_volley"],
-    "zhouyu": ["fire_volley", "fire_sea"],
-    "simayi": ["multi_blink", "formation_slow"],
-    "menghuo": ["beast_fury", "shockwave"],
-    "zuoci": ["double_illusions", "mirror_blink"],
-    "yanliang": ["chain_charge", "shockwave"],
-    "wenchou": ["arrow_storm", "summon_archers"],
-    "zhurong": ["fire_sea", "fire_volley"],
+    "zhangjiao": ["summon_yellow_turban", "thunder_storm", "pillar_ring"],
+    "lvbu": ["chain_charge", "shockwave", "sweep_beam"],
+    "yanliang_wenchou": ["pincer_charge", "pincer_volley", "crossfire"],
+    "zhouyu": ["fire_volley", "fire_sea", "meteor_barrage"],
+    "simayi": ["multi_blink", "formation_slow", "sweep_beam"],
+    "menghuo": ["beast_fury", "shockwave", "pillar_ring"],
+    "zuoci": ["double_illusions", "mirror_blink", "crossfire"],
+    "yanliang": ["chain_charge", "shockwave", "sweep_beam"],
+    "wenchou": ["arrow_storm", "summon_archers", "crossfire"],
+    "zhurong": ["fire_sea", "fire_volley", "meteor_barrage"],
 }
 
 func configure(id_value: String) -> void:
@@ -349,6 +349,16 @@ func _cast_skill(skill_id: String) -> void:
             _skill_summon_archers()
         "arrow_storm":
             _skill_fire_volley(false, 3, 0.9, Color(0.5, 0.75, 1.0, 0.55))
+        "meteor_barrage":
+            _skill_meteor_barrage()
+        "crossfire":
+            _skill_crossfire()
+        "pillar_ring":
+            _skill_pillar_ring()
+        "sweep_beam":
+            _skill_sweep_beam()
+        "grab_lunge":
+            _skill_grab_lunge()
         _:
             _skill_shockwave(220.0, 0.8, 0.7, Color(1.0, 0.82, 0.3, 0.55))
 
@@ -997,6 +1007,165 @@ func _spawn_archers(count: int) -> void:
             "archer_yellow",
             Color(1.0, 0.92, 0.7, 1.0)
         )
+
+## Line-shaped authority damage. Circle telegraphs cover ground slams; beams
+## and sweeps need a capsule test or a wide rectangle would hit players standing
+## far off to the side of the painted line.
+func _apply_line_damage(
+    origin: Vector2,
+    direction: Vector2,
+    length: float,
+    thickness: float,
+    damage: int,
+    slow_amount: float = 0.0,
+    slow_duration: float = 0.0
+) -> void:
+    if not BattleAuthority.is_authority:
+        return
+    var dir := direction.normalized()
+    if dir == Vector2.ZERO:
+        return
+    var hit_count := 0
+    for player_node in get_tree().get_nodes_in_group("players"):
+        if not _player_alive(player_node):
+            continue
+        var offset: Vector2 = player_node.global_position - origin
+        var along := clampf(offset.dot(dir), 0.0, length)
+        var closest := origin + dir * along
+        if player_node.global_position.distance_to(closest) > thickness * 0.5:
+            continue
+        BattleAuthority.request_player_damage(_owner_id(player_node), damage, origin)
+        if slow_amount > 0.0 and slow_duration > 0.0:
+            BattleAuthority.request_enemy_slow(player_node, slow_amount, slow_duration)
+        _impact_hit(player_node.global_position)
+        hit_count += 1
+    if hit_count > 0:
+        _shake_players(7.0)
+
+## Zhangjiao / Zhurong: meteors land on a staggered grid so the safe gaps keep
+## moving instead of letting the party stand still in one corner.
+func _skill_meteor_barrage() -> void:
+    if not _ensure_target():
+        return
+    var center := target.global_position
+    var damage := maxi(int(attack_damage * 0.75), 7)
+    var burn_damage := maxi(int(attack_damage * 0.2), 2)
+    var last_windup := 0.6
+    for index in 5:
+        var angle := TAU * float(index) / 5.0 + 0.35
+        var radius := 120.0 if index % 2 == 0 else 205.0
+        var drop := center + Vector2(cos(angle) * radius, sin(angle) * 42.0)
+        var windup := 0.6 + float(index) * 0.14
+        last_windup = windup
+        _spawn_circle_telegraph(
+            drop,
+            82.0,
+            windup,
+            Color(1.0, 0.62, 0.2, 0.6),
+            Callable(self, "_apply_circle_damage").bind(
+                drop, 82.0, damage, burn_damage, 2.0
+            )
+        )
+    _prepare_skill(last_windup)
+    AudioDirector.play_varied("telegraph", -5.0)
+
+## Wenchou / Zuoci: two volleys converge from both sides of the arena, so the
+## party has to move out of the middle rather than just dodge one line.
+func _skill_crossfire() -> void:
+    if not _ensure_target():
+        return
+    _prepare_skill(0.8)
+    var center := target.global_position
+    var direction := Vector2(_direction_to_target(), 0.0)
+    var damage := maxi(int(attack_damage * 0.5), 6)
+    for side in [-1.0, 1.0]:
+        var origin := center + Vector2(side * 430.0, -30.0)
+        _spawn_line_telegraph(
+            origin,
+            Vector2(-side, 0.0),
+            880.0,
+            90.0,
+            0.8,
+            Color(0.55, 0.85, 1.0, 0.5),
+            Callable(self, "_fire_crossfire_arrows").bind(
+                origin, Vector2(-side, 0.0), damage
+            )
+        )
+    AudioDirector.play_varied("telegraph", -5.0)
+
+func _fire_crossfire_arrows(origin: Vector2, direction: Vector2, damage: int) -> void:
+    if not BattleAuthority.is_authority:
+        return
+    for index in 3:
+        var offset := (float(index) - 1.0) * 0.08
+        _spawn_arrow(origin, direction.rotated(offset), damage)
+
+## A ring of ground pillars: the centre stays safe for a beat, then the ring
+## closes in, forcing the party to commit to a side instead of turtling.
+func _skill_pillar_ring() -> void:
+    _prepare_skill(0.9)
+    var damage := maxi(int(attack_damage * 0.7), 7)
+    var count := 8
+    for index in count:
+        var angle := TAU * float(index) / float(count)
+        var pillar := global_position + Vector2(cos(angle) * 190.0, sin(angle) * 60.0)
+        _spawn_circle_telegraph(
+            pillar,
+            70.0,
+            0.9,
+            Color(0.72, 0.5, 1.0, 0.55),
+            Callable(self, "_apply_circle_damage").bind(pillar, 70.0, damage, 0, 0.0)
+        )
+    AudioDirector.play_varied("boss_roar", -9.0)
+
+## A wide frontal sweep with a long wind-up: readable enough to jump or walk
+## behind the boss, punishing enough that standing in front is not an option.
+func _skill_sweep_beam() -> void:
+    if not _ensure_target():
+        return
+    _prepare_skill(0.85)
+    var direction := Vector2(_direction_to_target(), 0.0)
+    var damage := maxi(int(attack_damage * 1.0), 9)
+    _spawn_line_telegraph(
+        global_position + Vector2(0, -20),
+        direction,
+        620.0,
+        150.0,
+        0.85,
+        Color(0.45, 0.9, 1.0, 0.5),
+        Callable(self, "_apply_line_damage").bind(
+            global_position + Vector2(0, -20), direction, 620.0, 150.0, damage
+        )
+    )
+    AudioDirector.play_varied("telegraph", -4.0)
+
+## Short lunge that drags the target: damage plus a heavy slow so the follow-up
+## swing lands unless the player dashes out.
+func _skill_grab_lunge() -> void:
+    if not _ensure_target():
+        return
+    _prepare_skill(0.6)
+    var direction := Vector2(_direction_to_target(), 0.0)
+    var damage := maxi(int(attack_damage * 0.85), 8)
+    _spawn_line_telegraph(
+        global_position + Vector2(0, -10),
+        direction,
+        210.0,
+        90.0,
+        0.6,
+        Color(1.0, 0.35, 0.2, 0.55),
+        Callable(self, "_finish_grab_lunge").bind(direction, damage)
+    )
+    AudioDirector.play_varied("telegraph", -4.0)
+
+func _finish_grab_lunge(direction: Vector2, damage: int) -> void:
+    if not BattleAuthority.is_authority or current_health <= 0:
+        return
+    global_position.x += direction.x * 120.0
+    _apply_line_damage(
+        global_position + Vector2(0, -10), direction, 190.0, 96.0, damage, 0.55, 1.6
+    )
+    AudioDirector.play_varied("stagger", -4.0)
 
 func _skill_pincer_volley() -> void:
     if not _ensure_target():

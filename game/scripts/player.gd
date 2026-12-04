@@ -47,6 +47,12 @@ const HERO_DISPLAY_HEIGHT := 200.0
 ## front depth lane still clears the HUD card, low enough to leave sky for the
 ## painted backdrop.
 const CAMERA_VERTICAL_BIAS := 0.0
+## Co-op brawlers pull the frame back as the fight widens. Without it three
+## enemies converging from both sides leave the player unable to see who is
+## winding up, which is what makes a crowd read as noise instead of a fight.
+const CROWD_ZOOM_RADIUS := 520.0
+const CROWD_ZOOM_STEPS := [1.0, 0.94, 0.88, 0.82]
+const CROWD_ZOOM_LERP := 2.4
 const JUMP_BUFFER_TIME := 0.12
 const COYOTE_TIME := 0.10
 const ATTACK_BUFFER_TIME := 0.18
@@ -65,6 +71,8 @@ signal downed_state_changed(is_downed: bool, remaining: float, revive_progress: 
 ## HUD can show the current chain without polling player internals.
 signal combo_changed(step: int)
 signal revived(health_restored: int)
+signal roll_started(direction: int)
+signal roll_finished
 
 @export var move_speed: float = 320.0
 @export var jump_speed: float = 620.0
@@ -79,8 +87,8 @@ signal revived(health_restored: int)
 @export var combo_finisher_multiplier: float = 1.45
 @export var attack_lunge_speed: float = 190.0
 @export var dash_speed: float = 900.0
-@export var dash_duration: float = 0.12
-@export var dash_cooldown: float = 1.2
+@export var dash_duration: float = 0.28
+@export var dash_cooldown: float = 0.85
 @export var skill_damage: int = 90
 @export var skill_cooldown: float = 8.0
 @export var skill_range_x: float = 96.0
@@ -137,6 +145,7 @@ var _shake_clock: float = 0.0
 var _look_ahead: float = 0.0
 var _base_camera_zoom: Vector2 = Vector2.ONE
 var _zoom_punch: float = 0.0
+var _crowd_zoom: float = 1.0
 var _jump_buffer: float = 0.0
 var _coyote: float = 0.0
 var _jump_lock: float = 0.0
@@ -190,6 +199,7 @@ var depth_offset: float = 0.0
 var _depth_target: float = 0.0
 var _shadow: Polygon2D
 var _base_sprite_position: Vector2 = Vector2.ZERO
+var _base_sprite_scale: Vector2 = Vector2.ONE
 var _base_visual_position: Vector2 = Vector2.ZERO
 var _base_attack_position: Vector2 = Vector2.ZERO
 var _atmosphere_ready: bool = false
@@ -199,6 +209,7 @@ func _ready() -> void:
     current_health = maximum_health
     health_changed.emit(current_health, maximum_health)
     _base_sprite_position = sprite.position
+    _base_sprite_scale = sprite.scale
     if visual != null:
         _base_visual_position = visual.position
     _base_attack_position = attack_area.position
@@ -333,6 +344,7 @@ func _apply_character_art() -> void:
     if sprite.has_method("set_actor_id"):
         sprite.display_height = HERO_DISPLAY_HEIGHT
         sprite.set_actor_id(character_id)
+        _base_sprite_scale = sprite.scale
         if sprite.has_method("has_art") and sprite.has_art():
             if visual != null:
                 visual.visible = false
@@ -351,6 +363,7 @@ func _apply_character_art() -> void:
     var target_height := HERO_DISPLAY_HEIGHT
     var art_scale := target_height / float(texture.get_height())
     sprite.scale = Vector2(art_scale, art_scale)
+    _base_sprite_scale = sprite.scale
     var body_half := 48.0
     var body_shape := get_node_or_null("CollisionShape2D") as CollisionShape2D
     if body_shape != null and body_shape.shape is RectangleShape2D:
@@ -379,7 +392,9 @@ func _physics_process(delta: float) -> void:
         _ultimate_timer = maxf(_ultimate_timer - delta, 0.0)
     if is_dashing:
         velocity.y += gravity * delta * 0.25
+        _update_depth(0.0, delta)
         move_and_slide()
+        _apply_roll_depth_visual()
         return
 
     var direction := Input.get_axis("move_left", "move_right")
@@ -535,7 +550,30 @@ func _update_camera_feel(delta: float) -> void:
         _screen_grade.call("set_aberration", _shake_trauma * _shake_trauma * 0.008)
     if _zoom_punch > 0.0001:
         _zoom_punch = move_toward(_zoom_punch, 0.0, delta * 0.22)
-    camera.zoom = _base_camera_zoom * (1.0 + _zoom_punch)
+    _crowd_zoom = lerpf(
+        _crowd_zoom, _crowd_zoom_target(), clampf(delta * CROWD_ZOOM_LERP, 0.0, 1.0)
+    )
+    camera.zoom = _base_camera_zoom * _crowd_zoom * (1.0 + _zoom_punch)
+
+## Counts living enemies inside the fight radius and maps them onto the zoom
+## ladder. Only the local player drives the camera; remote peers keep the zoom
+## their own client computed.
+func _crowd_zoom_target() -> float:
+    if not is_local_player:
+        return _crowd_zoom
+    var nearby := 0
+    for enemy in get_tree().get_nodes_in_group("enemies"):
+        if not (enemy is Node2D) or not is_instance_valid(enemy):
+            continue
+        var health_value: Variant = enemy.get("current_health")
+        if health_value != null and int(health_value) <= 0:
+            continue
+        if (enemy as Node2D).global_position.distance_to(global_position) > CROWD_ZOOM_RADIUS:
+            continue
+        nearby += 1
+        if nearby >= CROWD_ZOOM_STEPS.size():
+            break
+    return float(CROWD_ZOOM_STEPS[clampi(nearby, 0, CROWD_ZOOM_STEPS.size() - 1)])
 
 func _process_revive_input() -> void:
     if not InputMap.has_action("revive"):

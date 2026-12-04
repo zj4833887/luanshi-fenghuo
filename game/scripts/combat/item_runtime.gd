@@ -25,6 +25,19 @@ const STACK_KINDS := {
     "R01": "linear", "R02": "linear", "R03": "linear", "R04": "linear", "R05": "linear"
 }
 
+## Cross-element synergies. The five 3-piece sets are vertical (stack one
+## element); these are horizontal, so a run can chase a second build without
+## abandoning the first. Threshold is 2 + 2 so it comes online earlier than a
+## 3-piece set and gives players a reason to mix elements at all.
+const SYNERGY_THRESHOLD := 2
+const SYNERGIES := {
+    "steam": {"elements": ["火", "水"], "name": "蒸云"},
+    "melt": {"elements": ["金", "火"], "name": "熔甲"},
+    "bulwark": {"elements": ["木", "土"], "name": "壁垒"},
+    "frost_armor": {"elements": ["水", "土"], "name": "霜甲"},
+    "shatter": {"elements": ["金", "水"], "name": "碎冰"},
+}
+
 var _counts: Dictionary = {}
 var _cooldowns: Dictionary = {}
 var _counters: Dictionary = {}
@@ -33,6 +46,7 @@ var _burning_until: Dictionary = {}
 var _owner_player: Node
 var _connected: bool = false
 var _active_sets: Dictionary = {}
+var _active_synergies: Dictionary = {}
 var _trigger_accumulator: float = 0.0
 
 func setup(player_node: Node) -> void:
@@ -79,6 +93,7 @@ func clear() -> void:
     _interval_elapsed.clear()
     _burning_until.clear()
     _active_sets.clear()
+    _active_synergies.clear()
 
 func stack_count(item_id: String) -> int:
     return int(_counts.get(item_id, 0))
@@ -124,6 +139,17 @@ func has_element_set(element: String, threshold: int = 3) -> bool:
 func get_active_element_sets() -> Dictionary:
     return _active_sets.duplicate()
 
+func has_synergy(synergy_id: String) -> bool:
+    return bool(_active_synergies.get(synergy_id, false))
+
+## Human-readable list for the HUD, e.g. ["蒸云", "熔甲"].
+func get_active_synergy_names() -> Array[String]:
+    var names: Array[String] = []
+    for synergy_id in SYNERGIES.keys():
+        if bool(_active_synergies.get(synergy_id, false)):
+            names.append(str(SYNERGIES[synergy_id].get("name", synergy_id)))
+    return names
+
 func _refresh_element_sets() -> void:
     var counts := get_element_counts()
     for element in ["金", "木", "水", "火", "土"]:
@@ -133,6 +159,48 @@ func _refresh_element_sets() -> void:
         _active_sets[element] = active
         if active:
             _apply_element_set_bonus(element)
+    _refresh_synergies(counts)
+
+func _refresh_synergies(counts: Dictionary) -> void:
+    for synergy_id in SYNERGIES.keys():
+        var config: Dictionary = SYNERGIES[synergy_id]
+        var elements: Array = config.get("elements", [])
+        if elements.size() < 2:
+            continue
+        var active := true
+        for element in elements:
+            if int(counts.get(str(element), 0)) < SYNERGY_THRESHOLD:
+                active = false
+                break
+        if active == bool(_active_synergies.get(synergy_id, false)):
+            continue
+        _active_synergies[synergy_id] = active
+        if active:
+            _apply_synergy_bonus(synergy_id)
+
+## Synergies are one-time unlocks per run, like the element sets: they reward a
+## deliberate mix instead of a stack race, and never double-apply.
+func _apply_synergy_bonus(synergy_id: String) -> void:
+    if _owner_player == null or not is_instance_valid(_owner_player):
+        return
+    match synergy_id:
+        "steam":
+            # Fire + Water: burning enemies take extra damage and slow on hit.
+            _owner_player.attack_damage = int(_owner_player.attack_damage * 1.08) + 3
+        "melt":
+            # Metal + Fire: crit-adjacent damage against armoured targets.
+            _owner_player.attack_damage = int(_owner_player.attack_damage * 1.06) + 4
+        "bulwark":
+            var bulwark_health := maxi(int(_owner_player.maximum_health * 0.10), 40)
+            _owner_player.maximum_health += bulwark_health
+            _owner_player.current_health += bulwark_health
+            _owner_player.health_changed.emit(
+                _owner_player.current_health, _owner_player.maximum_health
+            )
+        "frost_armor":
+            _owner_player.move_speed += 22.0
+        "shatter":
+            _owner_player.attack_cooldown = maxf(_owner_player.attack_cooldown * 0.94, 0.16)
 
 func _apply_element_set_bonus(element: String) -> void:
     if _owner_player == null or not is_instance_valid(_owner_player):
@@ -194,6 +262,23 @@ func _on_hit(event: Dictionary) -> void:
         _aoe_damage(position, 150.0, spread, target_id)
     if has_element_set("水") and _try_set_proc(attack_id, target_id, proc):
         _slow_target(target, 0.35, 2.5)
+    _apply_synergy_on_hit(target, position, attack_id, target_id, proc)
+
+## Synergy procs are deliberately independent of the 3-piece set procs so a
+## mixed build still fires when neither element reaches three pieces.
+func _apply_synergy_on_hit(
+    target: Node, position: Vector2, attack_id: int, target_id: int, proc: float
+) -> void:
+    if has_synergy("steam") and _try_set_proc(attack_id, target_id, proc):
+        var steam := maxi(int(_owner_player.attack_damage * 0.3), 1)
+        _aoe_damage(position, 130.0, steam, target_id)
+        _slow_target(target, 0.3, 1.6)
+    if has_synergy("melt") and _try_set_proc(attack_id, target_id, proc):
+        var melt := maxi(int(_owner_player.attack_damage * 0.4), 1)
+        _damage_target(target, melt)
+    if has_synergy("shatter") and _is_slowed(target):
+        var shatter := maxi(int(_owner_player.attack_damage * 0.28), 1)
+        _damage_target(target, shatter)
 
 func _on_kill(event: Dictionary) -> void:
     var target_id: int = int(event.get("target_id", 0))
@@ -220,6 +305,8 @@ func _on_hurt(event: Dictionary) -> void:
     if has_element_set("土") and _ready_off_cooldown("set_earth", 12.0):
         var earth_shield := maxi(int(_owner_player.maximum_health * 0.12), 1)
         BattleAuthority.request_shield(_owner_player.network_owner_id, earth_shield)
+    if has_synergy("frost_armor") and _ready_off_cooldown("synergy_frost", 9.0):
+        _slow_area(_owner_player.global_position, 190.0, 0.4, 2.0)
 
 func _on_skill_cast(event: Dictionary) -> void:
     var skill_name := str(event.get("skill", ""))
