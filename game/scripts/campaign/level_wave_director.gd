@@ -39,6 +39,10 @@ var _spawn_interval: float = 0.8
 var _spawn_queue: Array = []
 var _elite_affix: String = ""
 var _elite_pending: bool = false
+## Set by RoomManager when the current room is an elite room, so the wave marks two
+## elites instead of one.
+var _elite_room: bool = false
+var _elite_quota: int = 1
 var _wave_nodes: Array = []
 var _reward_granted: bool = false
 var _next_enemy_id: int = 1
@@ -89,6 +93,14 @@ func set_manual_mode(enabled: bool = true) -> void:
 
 func is_manual_mode() -> bool:
     return _manual_mode
+
+## RoomManager calls this before starting a wave so elite rooms are visibly and
+## mechanically harder than battle rooms, not just differently coloured on the map.
+func set_elite_room(value: bool) -> void:
+    _elite_room = value
+
+func is_elite_room() -> bool:
+    return _elite_room
 
 ## Room mode: the finale room was cleared, so the level is over. Grants the
 ## reward and runs the same finish path as a linear level.
@@ -185,6 +197,9 @@ func _begin_current_wave() -> void:
         elif _wave_index == _waves.size() - 1:
             _elite_affix = LevelWaves.elite_affix_for(level_id, difficulty_tier, cycle_count)
     _elite_pending = _elite_affix != ""
+    # Elite rooms mark two elites per wave instead of one, which is what makes the
+    # elite door on the map a real difficulty step rather than a palette swap.
+    _elite_quota = 2 if (_elite_room and _elite_pending) else 1
     _wave_nodes.clear()
     _spawn_queue.clear()
     for spawn in wave.get("spawns", []):
@@ -232,8 +247,10 @@ func _spawn_enemy(enemy_type: String) -> void:
         enemy.apply_difficulty_tier(difficulty_tier)
     if cycle_count > 0 and enemy.has_method("apply_cycle_scale"):
         enemy.apply_cycle_scale(cycle_count)
-    if _elite_pending:
-        _elite_pending = false
+    if _elite_pending and _elite_quota > 0:
+        _elite_quota -= 1
+        if _elite_quota <= 0:
+            _elite_pending = false
         _apply_affix(enemy, _elite_affix)
     _wave_nodes.append(enemy)
     if enemy.has_signal("died"):

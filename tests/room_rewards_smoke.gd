@@ -7,6 +7,7 @@ extends Node
 const RoomRewards := preload("res://game/scripts/campaign/room_rewards.gd")
 const RoomGraph := preload("res://game/scripts/campaign/room_graph.gd")
 const ItemDatabase := preload("res://game/scripts/item_database.gd")
+const LevelWaveDirector := preload("res://game/scripts/campaign/level_wave_director.gd")
 
 var _checks: Array[String] = []
 var _failed := 0
@@ -93,6 +94,22 @@ func _ready() -> void:
         kinds_seen[str(node.get("kind", ""))] = true
     _check("graph_produces_elite_or_treasure",
         kinds_seen.has(RoomGraph.KIND_ELITE) or kinds_seen.has(RoomGraph.KIND_TREASURE))
+
+    # --- elite rooms are mechanically harder, not just recoloured ---
+    var director := LevelWaveDirector.new()
+    add_child(director)
+    _check("director_defaults_to_non_elite", not bool(director.call("is_elite_room")))
+    director.call("set_elite_room", true)
+    _check("director_accepts_elite_flag", bool(director.call("is_elite_room")))
+    director.call("set_elite_room", false)
+    _check("director_clears_elite_flag", not bool(director.call("is_elite_room")))
+    director.queue_free()
+
+    # --- treasure rooms must not spawn combat at all ---
+    var treasure_node := {"kind": RoomGraph.KIND_TREASURE, "layer": 2, "wave": 2}
+    var elite_node := {"kind": RoomGraph.KIND_ELITE, "layer": 2, "wave": 2}
+    _check("treasure_has_no_combat", not RoomGraph.has_combat(treasure_node))
+    _check("elite_has_combat", RoomGraph.has_combat(elite_node))
 
     _finish()
 

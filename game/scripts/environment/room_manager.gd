@@ -130,9 +130,20 @@ func connect_director(director: Node) -> void:
 ## without combat (treasure) clear immediately so the player can loot and move on.
 func begin_current_room() -> void:
     var node := current_node()
+    _sync_director_room_kind(node)
     if RoomGraph.has_combat(node):
         return
     _mark_cleared()
+
+## Tells the wave director what kind of room it is about to fill, so an elite room
+## spawns two marked elites rather than the ordinary one.
+func _sync_director_room_kind(node: Dictionary) -> void:
+    var director: Node = controller.get("wave_director")
+    if director == null or not is_instance_valid(director):
+        return
+    if not director.has_method("set_elite_room"):
+        return
+    director.call("set_elite_room", str(node.get("kind", "")) == RoomGraph.KIND_ELITE)
 
 func _mark_cleared() -> void:
     if _cleared_rooms.has(current_node_id):
