@@ -152,5 +152,33 @@
       654
     ],
     "name": "lvbu"
+  },
+  {
+    "source": "TapNow_1796312020898_P0_序列_青甲披风·刀盾_1.jpg",
+    "output": "shieldman.png",
+    "frames": 18,
+    "frame_width": 256,
+    "frame_height": 420,
+    "content_box": [
+      4,
+      114,
+      328,
+      611
+    ],
+    "name": "shieldman"
+  },
+  {
+    "source": "TapNow_1796312019810_P0_序列_白衣文士·羽扇_1.jpg",
+    "output": "warlock.png",
+    "frames": 18,
+    "frame_width": 256,
+    "frame_height": 420,
+    "content_box": [
+      4,
+      114,
+      328,
+      611
+    ],
+    "name": "warlock"
   }
 ]
