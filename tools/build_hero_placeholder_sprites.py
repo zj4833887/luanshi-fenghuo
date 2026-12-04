@@ -27,7 +27,7 @@ from PIL import Image, ImageDraw
 
 
 ROOT = Path(__file__).resolve().parents[1]
-OUTPUT = ROOT / "assets" / "actors" / "heroes"
+OUTPUT = ROOT / "assets" / "actors" / "heroes_placeholder"
 
 CELL_W = 256
 CELL_H = 420

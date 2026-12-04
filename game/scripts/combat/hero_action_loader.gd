@@ -4,6 +4,8 @@ extends RefCounted
 ## Layout contract (same style as the boss frame loader):
 ##   res://assets/actors/heroes/<id>/<action>_strip.png         (frames x CELL_W x CELL_H)
 ##   res://assets/actors/heroes/<id>/<id>_<action>_NN.png       (single frames, preferred)
+##   res://assets/actors/heroes_placeholder/<id>/<action>_strip.png
+##                                                              (generated stand-in)
 ##   res://assets/actors/<id>.png                               (legacy 6x3 strip fallback)
 ##
 ## Real artist sheets are dropped in with the exact same names/format and the
@@ -19,6 +21,7 @@ const ACTION_FRAMES := {
 const ACTIONS := ["idle", "walk", "attack", "skill", "hit", "death"]
 
 const HERO_DIR := "res://assets/actors/heroes/"
+const PLACEHOLDER_DIR := "res://assets/actors/heroes_placeholder/"
 const LEGACY_DIR := "res://assets/actors/"
 
 static func hero_ids() -> Array[String]:
@@ -66,6 +69,13 @@ static func load_action(actor_id: String, action: String) -> Dictionary:
         var strip_path_str := strip_path(actor_id, action)
         if ResourceLoader.exists(strip_path_str):
             strip = load(strip_path_str) as Texture2D
+
+    if strip == null and frames.is_empty():
+        # Generated stand-in: only used when no hand-drawn sheet exists, so real
+        # art always wins by filename.
+        var placeholder := PLACEHOLDER_DIR + actor_id + "/" + action + "_strip.png"
+        if ResourceLoader.exists(placeholder):
+            strip = load(placeholder) as Texture2D
 
     if strip == null and frames.is_empty():
         var legacy := LEGACY_DIR + actor_id + ".png"

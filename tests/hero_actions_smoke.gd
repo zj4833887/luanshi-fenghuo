@@ -36,8 +36,12 @@ func _check_strips() -> void:
     for hero in LOADER.hero_ids():
         for action in LOADER.ACTIONS:
             var count: int = LOADER.action_frames(action)
+            # Real art wins; the generated stand-in is the fallback.
             var full_path := ProjectSettings.globalize_path(
                 LOADER.strip_path(hero, action))
+            if not FileAccess.file_exists(full_path):
+                full_path = ProjectSettings.globalize_path(
+                    LOADER.PLACEHOLDER_DIR + hero + "/" + action + "_strip.png")
             var exists := FileAccess.file_exists(full_path)
             _check("%s:%s:exists" % [hero, action], exists)
             if exists:

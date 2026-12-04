@@ -71,26 +71,54 @@ func set_actor_id(value: String) -> void:
     if _load_hero_frames(value):
         return
     var path := STRIP_DIR + value + ".png"
-    if not ResourceLoader.exists(path):
-        return
-    var loaded := load(path) as Texture2D
-    if loaded == null:
-        return
-    _strip = loaded
-    _loaded_id = value
-    texture = _strip
-    hframes = TOTAL_FRAMES
-    vframes = 1
-    _apply_scale()
-    _set_frame(0, State.IDLE)
+    if ResourceLoader.exists(path):
+        var loaded := load(path) as Texture2D
+        if loaded != null:
+            _strip = loaded
+            _loaded_id = value
+            texture = _strip
+            hframes = TOTAL_FRAMES
+            vframes = 1
+            _apply_scale()
+            _set_frame(0, State.IDLE)
+            return
+    _load_placeholder_frames(value)
 
 func has_art() -> bool:
     return not _boss_frames.is_empty() or not _hero_frames.is_empty() or _strip != null
 
+## Placeholder art is only used when no real sheet exists for this actor, so the
+## generated stand-in can never shadow the hand-drawn strips.
+func _load_placeholder_frames(value: String) -> bool:
+    if not value in HERO_IDS:
+        return false
+    var directory: String = "res://assets/actors/heroes_placeholder/" + value + "/"
+    if not ResourceLoader.exists(directory + "idle_strip.png"):
+        return false
+    var loaded_any := false
+    for action_key in HERO_ACTIONS.keys():
+        var action: String = str(action_key)
+        var strip_path: String = directory + action + "_strip.png"
+        if not ResourceLoader.exists(strip_path):
+            continue
+        var strip := load(strip_path) as Texture2D
+        if strip == null:
+            continue
+        _hero_strips[action] = strip
+        loaded_any = true
+    if not loaded_any:
+        return false
+    _loaded_id = value
+    _apply_hero_frame("idle", 0)
+    _apply_scale()
+    return true
+
 func _load_hero_frames(value: String) -> bool:
     if not value in HERO_IDS:
         return false
-    var directory := HERO_FRAME_DIR + value + "/"
+    var directory: String = HERO_FRAME_DIR + value + "/"
+    if not ResourceLoader.exists(directory + "idle_strip.png"):
+        return false
     var loaded_any := false
     for action_key in HERO_ACTIONS.keys():
         var action: String = str(action_key)
