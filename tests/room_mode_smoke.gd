@@ -39,6 +39,20 @@ func _ready() -> void:
     _check("starts_room_zero", int(rooms.get("current_room")) == 0)
     _check("walls_exist", scene.get_node_or_null("RoomWall_left") != null
         and scene.get_node_or_null("RoomWall_right") != null)
+    _check("transition_overlay", scene.get_node_or_null("RoomTransitionLayer/Fade") != null)
+
+    var left_wall: Node = scene.get_node_or_null("RoomWall_left")
+    var palisade: Node = left_wall.get_node_or_null("Palisade") if left_wall != null else null
+    _check("palisade_has_banner", palisade != null
+        and palisade.get_node_or_null("Banner") != null)
+    _check("palisade_has_torch", palisade != null
+        and palisade.get_node_or_null("TorchLight") != null)
+    _check("palisade_at_least_300px", _palisade_height(palisade) >= 300.0)
+
+    var ground: Node = scene.get_node_or_null("Ground")
+    var surface: Node = ground.get_node_or_null("SurfaceHighlight") if ground != null else null
+    _check("floor_surface_highlight", surface is Polygon2D
+        and (surface as Polygon2D).polygon.size() == 4)
 
     var player: Node = scene.get("player")
     _check("player_spawned", player != null)
@@ -61,7 +75,11 @@ func _ready() -> void:
     for index in total - 1:
         director.wave_cleared.emit(index, total)
         _check("transition_started_%d" % index, bool(rooms.get("is_transitioning")))
-        await get_tree().create_timer(1.0).timeout
+        await get_tree().create_timer(0.4).timeout
+        var fade := scene.get_node_or_null("RoomTransitionLayer/Fade") as ColorRect
+        _check("fade_covers_screen_%d" % index,
+            fade != null and fade.visible and fade.color.a > 0.5)
+        await get_tree().create_timer(0.6).timeout
         await get_tree().physics_frame
         expected_room += 1
         _check("room_advanced_%d" % index, int(rooms.get("current_room")) == expected_room)
@@ -71,7 +89,27 @@ func _ready() -> void:
             and player.global_position.x <= new_bounds.y)
 
     _check("last_room_reached", bool(rooms.call("is_last_room")))
+    var fade_end := scene.get_node_or_null("RoomTransitionLayer/Fade") as ColorRect
+    _check("fade_cleared", fade_end != null and not fade_end.visible)
     _finish()
+
+func _palisade_height(palisade: Node) -> float:
+    if palisade == null:
+        return 0.0
+    var tallest := 0.0
+    for child in palisade.get_children():
+        if not (child is Polygon2D):
+            continue
+        var points: PackedVector2Array = (child as Polygon2D).polygon
+        if points.is_empty():
+            continue
+        var min_y := INF
+        var max_y := -INF
+        for point in points:
+            min_y = minf(min_y, point.y)
+            max_y = maxf(max_y, point.y)
+        tallest = maxf(tallest, max_y - min_y)
+    return tallest
 
 func _check(name: String, condition: bool) -> void:
     checks.append("%s:%s" % [name, "PASS" if condition else "FAIL"])
