@@ -1132,6 +1132,14 @@ func _spawn_player_node(peer_id: int, local: bool) -> void:
     _player_nodes[peer_id] = new_player
     if local:
         player = new_player
+        if RunState != null and RunState.active:
+            RunState.apply_to_player(new_player)
+        _bind_inventory_panel(new_player)
+
+func _bind_inventory_panel(player_node: Node) -> void:
+    var panel := get_node_or_null("HUD/InventoryPanel")
+    if panel != null and panel.has_method("set_player"):
+        panel.set_player(player_node)
 
 func _setup_objective() -> void:
     if is_boss_level or is_curse_altar:
@@ -1250,6 +1258,8 @@ func _generate_props() -> void:
                 prop.global_position,
                 blessing_id
             ])
+    if room_manager != null and is_instance_valid(room_manager):
+        room_manager.call("_place_world_props")
 
 @rpc("authority", "call_remote", "reliable")
 func _spawn_prop_remote(prop_type: String, prop_id: int, prop_position: Vector2, blessing_id: String) -> void:
@@ -1658,6 +1668,8 @@ func _on_boss_defeated() -> void:
         return
     _finished = true
     if Progression != null and (not NetworkManager.is_network_active() or multiplayer.is_server()):
+        if RunState != null:
+            RunState.bank_from_player(player)
         Progression.unlock_next_difficulty()
         var next_chapter := Progression.get_next_chapter_id(chapter_id)
         if next_chapter != "":
@@ -1686,6 +1698,8 @@ func _on_player_died() -> void:
     if _finished:
         return
     _finished = true
+    if RunState != null:
+        RunState.end_run()
     result_screen.show_result(false, _get_hud().get_result_summary())
     if NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(self, "_client_show_result", [false, _get_hud().get_result_summary()])
@@ -1694,6 +1708,8 @@ func _on_objective_completed() -> void:
     if _finished:
         return
     _finished = true
+    if RunState != null:
+        RunState.bank_from_player(player)
     if Progression != null and (not NetworkManager.is_network_active() or multiplayer.is_server()):
         Progression.advance_chapter_layer(chapter_id, map_layer)
         Progression.save_progress()

@@ -48,12 +48,40 @@ var _buy_buttons: Array[Button] = []
 var _price_labels: Array[Label] = []
 var _gold_label: Label
 var _status_label: Label
+var _close_button: Button
 
 func _ready() -> void:
     UIFactory.apply_theme(self)
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    process_mode = Node.PROCESS_MODE_ALWAYS
     _build_ui()
     refresh()
+
+func _unhandled_input(event: InputEvent) -> void:
+    if not visible:
+        return
+    if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
+        close()
+        get_viewport().set_input_as_handled()
+
+func open(player_node: Node = null) -> void:
+    if player_node != null:
+        set_player(player_node)
+    visible = true
+    if _close_button != null:
+        _close_button.grab_focus()
+
+func close() -> void:
+    visible = false
+    AudioDirector.play("ui_close", -6.0)
+    if get_tree().paused and not _any_other_pause_owner():
+        get_tree().paused = false
+
+func _any_other_pause_owner() -> bool:
+    var pause_menu := get_tree().current_scene.get_node_or_null("PauseMenu")
+    if pause_menu != null and pause_menu.visible:
+        return true
+    return false
 
 func set_player(value: Node) -> void:
     player = value
@@ -146,6 +174,7 @@ func _build_ui() -> void:
     center.add_child(frame)
 
     var margin := MarginContainer.new()
+    margin.name = "Margin"
     margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     margin.add_theme_constant_override("margin_left", 36)
     margin.add_theme_constant_override("margin_right", 36)
@@ -207,6 +236,15 @@ func _build_ui() -> void:
     _status_label.add_theme_font_size_override("font_size", 15)
     _status_label.add_theme_color_override("font_color", Color(0.66, 0.62, 0.52))
     column.add_child(_status_label)
+
+    _close_button = Button.new()
+    _close_button.name = "CloseButton"
+    _close_button.text = "离 开"
+    _close_button.custom_minimum_size = Vector2(240, 54)
+    _close_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    _style_button(_close_button)
+    _close_button.pressed.connect(close)
+    column.add_child(_close_button)
 
 func _coin_block() -> Control:
     var holder := HBoxContainer.new()

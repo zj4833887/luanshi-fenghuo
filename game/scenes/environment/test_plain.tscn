@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://game/scripts/environment/test_scene_controller.gd" id="9_controller"]
 [ext_resource type="PackedScene" path="res://game/scenes/ui/pause_menu.tscn" id="10_pause"]
@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://game/scenes/enemies/archer.tscn" id="6_archer"]
 [ext_resource type="PackedScene" path="res://game/scenes/objects/chest.tscn" id="7_chest"]
 [ext_resource type="Script" path="res://game/scripts/item_database.gd" id="8_itemdb"]
+[ext_resource type="PackedScene" path="res://game/scenes/ui/inventory_panel.tscn" id="11_inventory"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_ground"]
 size = Vector2(4800, 60)
@@ -60,6 +61,7 @@ script = ExtResource("3_hud")
 
 [node name="PauseMenu" parent="." instance=ExtResource("10_pause")]
 
+[node name="InventoryPanel" parent="HUD" instance=ExtResource("11_inventory")]
 [node name="MarginContainer" type="MarginContainer" parent="HUD"]
 offset_right = 1920.0
 offset_bottom = 1080.0

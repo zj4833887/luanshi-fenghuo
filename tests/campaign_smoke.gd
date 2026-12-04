@@ -64,8 +64,13 @@ func _run_level(chapter_id: String, layer_index: int, level: Dictionary) -> void
             var boss: Node = scene.get("_boss_node")
             _check("%s_boss_spawned" % label, boss != null and is_instance_valid(boss))
             if boss != null:
-                var expected := BossDatabase.get_boss_for_chapter(chapter_id)
-                _check("%s_boss_id" % label, str(boss.get("boss_id")) == expected)
+                var expected_ids := BossDatabase.get_bosses_for_chapter(chapter_id)
+                var spawned_ids: Array[String] = []
+                var nodes: Array = scene.get("_boss_nodes")
+                for node in nodes:
+                    if is_instance_valid(node):
+                        spawned_ids.append(str(node.get("boss_id")))
+                _check("%s_boss_id" % label, spawned_ids == expected_ids)
                 _check("%s_boss_name" % label, str(boss.get("boss_name")) != "")
                 _check("%s_boss_health" % label, int(boss.get("maximum_health")) > 0)
         "event", "rest":

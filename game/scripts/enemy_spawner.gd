@@ -151,6 +151,37 @@ func _pick_spawn_position() -> Vector2:
     var y_offset := randf_range(-140.0, 40.0)
     return anchor + Vector2(direction * distance, y_offset)
 
+## Summoner-affix minions are created by the enemy itself, but the spawner owns
+## the replicated naming/broadcast path so clients see the same minion.
+func spawn_affix_minion(origin: Vector2, max_health: int, damage: int) -> void:
+    if not BattleAuthority.is_authority:
+        return
+    var scene := _get_enemy_scene(0)
+    if scene == null:
+        return
+    var minion := scene.instantiate()
+    minion.name = "Enemy_%d" % _next_enemy_id
+    _next_enemy_id += 1
+    minion.maximum_health = max_health
+    minion.current_health = max_health
+    minion.attack_damage = damage
+    minion.coin_count = 0
+    add_child(minion)
+    minion.global_position = origin + Vector2(randf_range(-70.0, 70.0), 0.0)
+    if NetworkManager.is_network_active() and multiplayer.is_server():
+        NetworkManager.broadcast_to_ready(self, "_spawn_enemy_remote", [
+            0,
+            minion.name,
+            minion.global_position,
+            max_health,
+            max_health,
+            damage,
+            0,
+            difficulty_tier,
+            "",
+            ""
+        ])
+
 @rpc("authority", "call_remote", "reliable")
 func _spawn_enemy_remote(
     scene_id: int,

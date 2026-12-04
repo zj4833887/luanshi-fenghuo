@@ -44,6 +44,7 @@ func setup(controller_value: Node, rooms: int) -> void:
     _ensure_floor_shape()
     _build_room_walls(0)
     _apply_camera_limits()
+    _place_world_props()
     room_started.emit(current_room, total_rooms)
     _announce_room_start()
 
@@ -448,6 +449,32 @@ func _shift_props() -> void:
     var altar: Node2D = controller.get("_curse_altar")
     if altar != null:
         altar.global_position = Vector2(bounds.x + ROOM_WIDTH * 0.8, 620.0)
+    _place_world_props()
+
+## PropDirector scatters props across the whole 3200px level, but a room is only
+## 1400px wide, so anything past the first screen used to sit behind a wall and
+## could never be touched. Re-pack the surviving props inside the live arena.
+func _place_world_props() -> void:
+    var bounds := current_bounds()
+    var props: Array = []
+    for node in get_tree().get_nodes_in_group("world_props"):
+        if is_instance_valid(node) and node is Node2D:
+            props.append(node)
+    if props.is_empty():
+        return
+    props.sort_custom(func(a: Node2D, b: Node2D) -> bool:
+        return a.global_position.x < b.global_position.x
+    )
+    var slot_width := ROOM_WIDTH * 0.58 / float(maxi(props.size(), 1))
+    for index in props.size():
+        var prop: Node2D = props[index]
+        var prop_y := 640.0
+        if prop.global_position.y < 600.0 or prop.global_position.y > 680.0:
+            prop_y = 640.0
+        prop.global_position = Vector2(
+            bounds.x + ROOM_WIDTH * 0.2 + slot_width * (float(index) + 0.5),
+            prop_y
+        )
 
 func _apply_camera_limits() -> void:
     var bounds := current_bounds()

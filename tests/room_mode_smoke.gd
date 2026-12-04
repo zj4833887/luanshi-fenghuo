@@ -67,6 +67,7 @@ func _ready() -> void:
     var bounds: Vector2 = rooms.call("current_bounds")
     var clamped: Vector2 = rooms.call("clamp_position", Vector2(bounds.y + 900.0, 500.0))
     _check("spawn_clamped_inside_room", clamped.x < bounds.y)
+    _check_props_reachable(bounds)
 
     # Simulate clearing every wave: each clear should advance exactly one room.
     var director: Node = scene.get("wave_director")
@@ -91,7 +92,22 @@ func _ready() -> void:
     _check("last_room_reached", bool(rooms.call("is_last_room")))
     var fade_end := scene.get_node_or_null("RoomTransitionLayer/Fade") as ColorRect
     _check("fade_cleared", fade_end != null and not fade_end.visible)
+    var last_bounds: Vector2 = rooms.call("current_bounds")
+    _check_props_reachable(last_bounds)
     _finish()
+
+func _check_props_reachable(bounds: Vector2) -> void:
+    var total_props := 0
+    var reachable := 0
+    for node in get_tree().get_nodes_in_group("world_props"):
+        if not is_instance_valid(node) or not node is Node2D:
+            continue
+        total_props += 1
+        var pos: Vector2 = (node as Node2D).global_position
+        if pos.x > bounds.x + 40.0 and pos.x < bounds.y - 40.0:
+            reachable += 1
+    _check("props_present", total_props > 0)
+    _check("props_inside_room", total_props == reachable)
 
 func _palisade_height(palisade: Node) -> float:
     if palisade == null:

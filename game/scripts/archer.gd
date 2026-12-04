@@ -82,15 +82,28 @@ func _attack() -> void:
     var arrow := ARROW_SCENE.instantiate()
     var direction := (target.global_position - global_position).normalized()
     arrow.direction = direction
+    var burning := str(get_meta("affix_id", "")) == "fire_arrows"
+    if burning:
+        arrow.burn_damage = maxi(attack_damage / 4, 2)
+        arrow.burn_duration = 3.0
     get_parent().add_child(arrow)
     arrow.global_position = global_position + Vector2(direction.x * 24.0, -8.0)
     if NetworkManager.is_network_active() and multiplayer.is_server():
-        NetworkManager.broadcast_to_ready(self, "_spawn_arrow_remote", [arrow.global_position, direction])
+        NetworkManager.broadcast_to_ready(self, "_spawn_arrow_remote", [
+            arrow.global_position, direction, arrow.burn_damage, arrow.burn_duration
+        ])
 
 @rpc("authority", "call_remote", "reliable")
-func _spawn_arrow_remote(spawn_position: Vector2, direction_value: Vector2) -> void:
+func _spawn_arrow_remote(
+    spawn_position: Vector2,
+    direction_value: Vector2,
+    burn_damage_value: int = 0,
+    burn_duration_value: float = 0.0
+) -> void:
     var arrow := ARROW_SCENE.instantiate()
     arrow.direction = direction_value
     arrow.is_visual_only = true
+    arrow.burn_damage = burn_damage_value
+    arrow.burn_duration = burn_duration_value
     get_parent().add_child(arrow)
     arrow.global_position = spawn_position

@@ -23,5 +23,19 @@ horizontal_alignment = 1
 [node name="ResumeButton" type="Button" parent="CenterContainer/PauseBox"]
 text = "继续游戏"
 
+[node name="InventoryButton" type="Button" parent="CenterContainer/PauseBox"]
+text = "行 囊"
+
+[node name="SettingsButton" type="Button" parent="CenterContainer/PauseBox"]
+text = "设 置"
+
+[node name="AbandonButton" type="Button" parent="CenterContainer/PauseBox"]
+text = "放弃本局"
+
+[node name="StatusLabel" type="Label" parent="CenterContainer/PauseBox"]
+theme_override_colors/font_color = Color(0.72, 0.68, 0.56, 1)
+theme_override_font_sizes/font_size = 16
+horizontal_alignment = 1
+
 [node name="MenuButton" type="Button" parent="CenterContainer/PauseBox"]
 text = "返回主菜单"

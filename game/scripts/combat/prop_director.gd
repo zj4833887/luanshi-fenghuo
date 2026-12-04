@@ -6,6 +6,7 @@ const BLOOD_ALTAR_COST := 9.0
 const WAR_DRUM_COST := 11.0
 const FURNACE_COST := 12.0
 const GAMBLING_COST := 7.0
+const SHOP_COST := 10.0
 
 const PROP_SCENES := {
     "chest": "res://game/scenes/objects/chest.tscn",
@@ -13,7 +14,8 @@ const PROP_SCENES := {
     "blood_altar": "res://game/scenes/objects/blood_altar.tscn",
     "war_drum": "res://game/scenes/objects/war_drum.tscn",
     "furnace": "res://game/scenes/objects/furnace.tscn",
-    "gambling": "res://game/scenes/objects/gambling_den.tscn"
+    "gambling": "res://game/scenes/objects/gambling_den.tscn",
+    "shop": "res://game/scenes/objects/shop.tscn"
 }
 
 static func generate_layout(total_budget: float, seed_value: int) -> Array:
@@ -27,7 +29,8 @@ static func generate_layout(total_budget: float, seed_value: int) -> Array:
         {"type": "blood_altar", "cost": BLOOD_ALTAR_COST, "weight": 14.0},
         {"type": "war_drum", "cost": WAR_DRUM_COST, "weight": 12.0},
         {"type": "furnace", "cost": FURNACE_COST, "weight": 8.0},
-        {"type": "gambling", "cost": GAMBLING_COST, "weight": 10.0}
+        {"type": "gambling", "cost": GAMBLING_COST, "weight": 10.0},
+        {"type": "shop", "cost": SHOP_COST, "weight": 14.0}
     ]
     var attempts := 0
     while remaining >= SHRINE_COST and layout.size() < 6 and attempts < 20:

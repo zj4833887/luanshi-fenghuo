@@ -23,6 +23,7 @@ var _stun_timer: float = 0.0
 var _base_modulate: Color = Color(1, 1, 1, 1)
 var depth_offset: float = 0.0
 var _base_sprite_offset: Vector2 = Vector2.ZERO
+var _summon_timer: float = 6.0
 
 const DEATH_EFFECT_SCENE := preload("res://game/scenes/vfx/death_effect.tscn")
 const COIN_SCENE := preload("res://game/scenes/objects/coin.tscn")
@@ -73,6 +74,7 @@ func _physics_process(delta: float) -> void:
             velocity.y += gravity * delta
         move_and_slide()
         return
+    _tick_summoner(delta)
 
     if target == null or not is_instance_valid(target):
         target = _find_nearest_player()
@@ -255,6 +257,23 @@ func _attack() -> void:
         var target_depth := float(target.get("depth_offset"))
         if absf(target_depth - depth_offset) <= depth_attack_tolerance:
             target.take_damage(attack_damage, global_position)
+
+func _tick_summoner(delta: float) -> void:
+    if str(get_meta("affix_id", "")) != "summoner":
+        return
+    _summon_timer -= delta
+    if _summon_timer > 0.0:
+        return
+    _summon_timer = 7.5
+    if get_tree().get_nodes_in_group("enemies").size() >= 28:
+        return
+    var host := get_parent()
+    if host != null and host.has_method("spawn_affix_minion"):
+        host.spawn_affix_minion(
+            global_position,
+            maxi(int(maximum_health * 0.28), 40),
+            maxi(int(attack_damage * 0.5), 6)
+        )
 
 func _find_nearest_player() -> Node2D:
     var nearest: Node2D = null

@@ -63,6 +63,13 @@ func _ready() -> void:
         NetworkManager.reconnect_succeeded.connect(_on_reconnect_succeeded)
     if GameState.run_seed == 0:
         GameState.begin_run()
+    if RunState != null and not RunState.active:
+        RunState.begin_run()
+    if RunState != null:
+        var subtitle := root_subtitle_with_run()
+        var subtitle_label := get_node_or_null("Subtitle") as Label
+        if subtitle_label != null:
+            subtitle_label.text = subtitle
     if current_layer == 0:
         current_layer = Progression.get_chapter_layer(chapter_id)
     if current_layer >= LevelDatabase.get_chapter(chapter_id).get("layers", []).size():
@@ -73,6 +80,11 @@ func _ready() -> void:
     _broadcast_altar_state_to_clients.call_deferred()
     if NetworkManager.is_network_active() and not NetworkManager.is_host:
         _request_altar_state.call_deferred()
+
+func root_subtitle_with_run() -> String:
+    if RunState == null or not RunState.active:
+        return "CAMPAIGN MAP / 选择下一战"
+    return "CAMPAIGN MAP / 选择下一战 ｜ %s" % RunState.summary()
 
 func set_chapter(value: String) -> void:
     chapter_id = value

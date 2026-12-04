@@ -98,13 +98,35 @@ func set_item_ids(ids: Array) -> void:
 func open() -> void:
     visible = true
     mouse_filter = Control.MOUSE_FILTER_STOP
+    if not get_tree().paused:
+        get_tree().paused = true
     inventory_toggled.emit(true)
 
 func close() -> void:
     visible = false
     mouse_filter = Control.MOUSE_FILTER_IGNORE
     _hide_tooltip()
+    if get_tree().paused and not _other_modal_open():
+        get_tree().paused = false
     inventory_toggled.emit(false)
+
+## The pause menu and shop own the pause state themselves; only release it when
+## nothing else is on screen asking for a frozen world.
+func _other_modal_open() -> bool:
+    var host := get_parent()
+    if host == null:
+        return false
+    var pause_menu := host.get_node_or_null("PauseMenu") as CanvasItem
+    if pause_menu != null and pause_menu.visible:
+        return true
+    for child in host.get_children():
+        if child == self:
+            continue
+        if child is CanvasItem and (child as CanvasItem).visible:
+            var script_path := str(child.get_script().resource_path) if child.get_script() != null else ""
+            if script_path.ends_with("shop_panel.gd") or script_path.ends_with("settings_panel.gd"):
+                return true
+    return false
 
 func toggle() -> void:
     if visible:
