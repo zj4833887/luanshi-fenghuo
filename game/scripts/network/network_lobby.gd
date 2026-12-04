@@ -48,18 +48,38 @@ func _spawn_player(peer_id: int) -> void:
             return
     if spawn_points.is_empty():
         return
-    var spawn_index := peer_id % spawn_points.size()
+    var spawn_index := _spawn_index_for(peer_id)
     var spawn_point := spawn_points[spawn_index]
     var player := NETWORK_PLAYER_SCENE.instantiate()
     add_child(player)
     player.global_position = spawn_point.global_position
+    player.set_meta("lobby_spawn_index", spawn_index)
     player.setup(peer_id, peer_id == multiplayer.get_unique_id())
     _refresh_players()
+
+func _spawn_index_for(peer_id: int) -> int:
+    var used: Dictionary = {}
+    for existing in get_tree().get_nodes_in_group("players"):
+        var owner_id := int(existing.get("network_owner_id"))
+        if owner_id == peer_id:
+            continue
+        if existing.has_meta("lobby_spawn_index"):
+            used[int(existing.get_meta("lobby_spawn_index"))] = true
+    var preferred := NetworkManager.get_player_seat(peer_id)
+    if preferred < 0:
+        preferred = 0
+    preferred %= spawn_points.size()
+    for offset in spawn_points.size():
+        var candidate := (preferred + offset) % spawn_points.size()
+        if not used.has(candidate):
+            return candidate
+    return preferred
 
 func _refresh_players() -> void:
     var names := []
     for peer_id in NetworkManager.connected_players:
-        names.append("玩家 %d" % peer_id)
+        var seat := NetworkManager.get_player_seat(peer_id)
+        names.append("玩家%d(座位%d)" % [peer_id, seat + 1])
     players_label.text = "在线玩家 (%d/%d): %s" % [
         NetworkManager.connected_players.size(), NetworkManager.MAX_PLAYERS, ", ".join(names)
     ]

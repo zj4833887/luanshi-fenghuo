@@ -22,6 +22,13 @@ var is_authority: bool:
 func can_request() -> bool:
     return is_authority or NetworkManager.is_network_active()
 
+func _is_authorized_owner(owner_id: int) -> bool:
+    if not NetworkManager.is_network_active():
+        return true
+    if not multiplayer.is_server():
+        return false
+    return owner_id > 0 and owner_id == multiplayer.get_remote_sender_id()
+
 func begin_attack() -> int:
     if is_authority:
         return CombatEventBus.begin_attack()
@@ -123,6 +130,8 @@ func _server_enemy_damage(
 ) -> void:
     if multiplayer.get_unique_id() != 1:
         return
+    if owner_id <= 0:
+        owner_id = multiplayer.get_remote_sender_id()
     _apply_enemy_damage(enemy_path, amount, source_position, owner_id)
 
 func _apply_enemy_damage(
@@ -164,6 +173,8 @@ func _server_hit_event(
     is_crit: bool
 ) -> void:
     if multiplayer.get_unique_id() != 1:
+        return
+    if not _is_authorized_owner(owner_id):
         return
     _emit_hit_event_for(owner_id, enemy_path, amount, attack_kind, attack_id, proc, is_crit)
 
@@ -224,6 +235,8 @@ func request_coin_collect(coin_id: int, owner_id: int, value: int) -> void:
 func _server_coin_collect(coin_id: int, owner_id: int, value: int) -> void:
     if multiplayer.get_unique_id() != 1:
         return
+    if not _is_authorized_owner(owner_id):
+        return
     _apply_coin_collect(coin_id, owner_id, value)
 
 func _apply_coin_collect(coin_id: int, owner_id: int, value: int) -> void:
@@ -235,7 +248,10 @@ func _apply_coin_collect(coin_id: int, owner_id: int, value: int) -> void:
     var target := find_player_by_owner(owner_id)
     if target == null:
         return
-    _apply_gold(owner_id, value)
+    var collected_value := value
+    if "value" in coin:
+        collected_value = int(coin.get("value"))
+    _apply_gold(owner_id, collected_value)
     if NetworkManager.is_network_active():
         NetworkManager.broadcast_to_ready(self, "_client_coin_collected", [coin_id])
     coin.call_deferred("queue_free")
@@ -255,6 +271,8 @@ func request_player_damage(owner_id: int, amount: int, source_position: Vector2)
 @rpc("any_peer", "call_remote", "reliable")
 func _server_player_damage(owner_id: int, amount: int, source_position: Vector2) -> void:
     if multiplayer.get_unique_id() != 1:
+        return
+    if not _is_authorized_owner(owner_id):
         return
     _apply_player_damage(owner_id, amount, source_position)
 
@@ -443,6 +461,8 @@ func request_gold(owner_id: int, amount: int) -> void:
 func _server_gold(owner_id: int, amount: int) -> void:
     if multiplayer.get_unique_id() != 1:
         return
+    if not _is_authorized_owner(owner_id):
+        return
     _apply_gold(owner_id, amount)
 
 func _apply_gold(owner_id: int, amount: int) -> void:
@@ -468,6 +488,8 @@ func request_heal(owner_id: int, amount: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _server_heal(owner_id: int, amount: int) -> void:
     if multiplayer.get_unique_id() != 1:
+        return
+    if not _is_authorized_owner(owner_id):
         return
     _apply_heal(owner_id, amount)
 
@@ -496,6 +518,8 @@ func request_shield(owner_id: int, amount: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _server_shield(owner_id: int, amount: int) -> void:
     if multiplayer.get_unique_id() != 1:
+        return
+    if not _is_authorized_owner(owner_id):
         return
     _apply_shield(owner_id, amount)
 
@@ -575,13 +599,18 @@ func request_item_pickup(pickup_id: int, owner_id: int, item: Dictionary) -> voi
 func _server_item_pickup(pickup_id: int, owner_id: int, item: Dictionary) -> void:
     if multiplayer.get_unique_id() != 1:
         return
+    if not _is_authorized_owner(owner_id):
+        return
     _apply_item_pickup(pickup_id, owner_id, item)
 
 func _apply_item_pickup(pickup_id: int, owner_id: int, item: Dictionary) -> void:
     var pickup := find_pickup_by_id(pickup_id)
     if pickup == null:
         return
-    _apply_item(owner_id, item)
+    var collected_item := item
+    if "item" in pickup:
+        collected_item = pickup.get("item")
+    _apply_item(owner_id, collected_item)
     if NetworkManager.is_network_active():
         NetworkManager.broadcast_to_ready(self, "_client_item_pickup", [pickup_id])
     pickup.call_deferred("queue_free")
@@ -595,6 +624,8 @@ func _client_item_pickup(pickup_id: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _server_item(owner_id: int, item: Dictionary) -> void:
     if multiplayer.get_unique_id() != 1:
+        return
+    if not _is_authorized_owner(owner_id):
         return
     _apply_item(owner_id, item)
 

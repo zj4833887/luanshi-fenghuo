@@ -20,6 +20,8 @@ signal host_left
 signal battle_ready_requested
 signal battle_ready_timeout(peer_ids: Array)
 signal session_reconnected(old_peer_id: int, new_peer_id: int)
+signal room_full
+signal peer_rejected(peer_id: int, reason: String)
 
 const DEFAULT_PORT := 24565
 const MAX_PLAYERS := 4
@@ -45,6 +47,8 @@ var _host_left_intentionally: bool = false
 var _battle_ready_started_msec: int = 0
 var _battle_ready_timeout_warned: bool = false
 var _last_peer_for_session: Dictionary = {}
+var _overflow_peers: Dictionary = {}
+var local_room_rejected: bool = false
 
 func _trace(message: String) -> void:
     if OS.get_environment("KAPIAO_NET_TRACE") == "1":
@@ -58,6 +62,8 @@ func is_network_active() -> bool:
 
 func host_game(port: int = DEFAULT_PORT) -> Error:
     _host_left_intentionally = false
+    local_room_rejected = false
+    _overflow_peers.clear()
     var peer := ENetMultiplayerPeer.new()
     var error := peer.create_server(port, MAX_PLAYERS)
     if error != OK:
@@ -77,6 +83,8 @@ func host_game(port: int = DEFAULT_PORT) -> Error:
 
 func join_game(address: String = "127.0.0.1", port: int = DEFAULT_PORT) -> Error:
     _host_left_intentionally = false
+    local_room_rejected = false
+    _overflow_peers.clear()
     last_server_address = address
     last_server_port = port
     _cancel_reconnect()
@@ -111,6 +119,7 @@ func leave_game() -> void:
     connected_players.clear()
     battle_ready_peers.clear()
     peer_sessions.clear()
+    _overflow_peers.clear()
     BattleAuthority.setup_auto()
 
 @rpc("authority", "call_remote", "reliable")
@@ -123,6 +132,7 @@ func _notify_host_leaving() -> void:
     connected_players.clear()
     battle_ready_peers.clear()
     peer_sessions.clear()
+    _overflow_peers.clear()
     BattleAuthority.setup_auto()
     host_left.emit()
 
@@ -224,26 +234,62 @@ func _reset_battle_ready() -> void:
     battle_ready_timed_out = false
 
 func _register_player(peer_id: int) -> void:
-    if not connected_players.has(peer_id):
-        connected_players.append(peer_id)
+    if connected_players.has(peer_id):
+        return
+    if connected_players.size() >= MAX_PLAYERS:
+        _trace("register_rejected_full peer=%d" % peer_id)
+        return
+    connected_players.append(peer_id)
     player_registered.emit(peer_id)
 
 func _on_peer_connected(peer_id: int) -> void:
     _trace("peer_connected peer=%d" % peer_id)
     battle_ready_peers.erase(peer_id)
+    if connected_players.size() >= MAX_PLAYERS:
+        _wait_for_reconnect_or_reject(peer_id)
+        return
     _register_player(peer_id)
     _broadcast_player_list()
 
 func _on_peer_disconnected(peer_id: int) -> void:
     _trace("peer_disconnected peer=%d" % peer_id)
+    _overflow_peers.erase(peer_id)
+    var was_registered := connected_players.has(peer_id)
     var session_id := str(peer_sessions.get(peer_id, ""))
     if session_id != "":
         _last_peer_for_session[session_id] = peer_id
     peer_sessions.erase(peer_id)
     battle_ready_peers.erase(peer_id)
+    if not was_registered:
+        return
     connected_players.erase(peer_id)
     player_removed.emit(peer_id)
     _broadcast_player_list()
+
+func _wait_for_reconnect_or_reject(peer_id: int) -> void:
+    _overflow_peers[peer_id] = true
+    await get_tree().create_timer(1.25).timeout
+    if not _overflow_peers.has(peer_id):
+        return
+    _overflow_peers.erase(peer_id)
+    _reject_peer(peer_id)
+
+func _reject_peer(peer_id: int, reason: String = "room_full") -> void:
+    _trace("reject_peer peer=%d reason=%s" % [peer_id, reason])
+    peer_rejected.emit(peer_id, reason)
+    _reject_room_full.rpc_id(peer_id, reason)
+    await get_tree().create_timer(0.3).timeout
+    if not is_network_active() or not multiplayer.is_server():
+        return
+    if multiplayer.get_peers().has(peer_id):
+        multiplayer.multiplayer_peer.disconnect_peer(peer_id)
+
+@rpc("authority", "call_remote", "reliable")
+func _reject_room_full(reason: String) -> void:
+    _trace("room_rejected reason=%s" % reason)
+    local_room_rejected = true
+    auto_reconnect_enabled = false
+    room_full.emit()
 
 func _on_connected_to_server() -> void:
     _trace("connected_to_server reconnecting=%s" % str(is_reconnecting))
@@ -256,6 +302,14 @@ func _on_connected_to_server() -> void:
     connected.emit()
     if _is_peer_connected():
         _request_player_list.rpc_id(1)
+
+func get_player_seat(peer_id: int) -> int:
+    var ordered := connected_players.duplicate()
+    ordered.sort()
+    return ordered.find(peer_id)
+
+func get_seat_count() -> int:
+    return connected_players.size()
 
 func _send_session_registration() -> void:
     _register_session.rpc_id(1, local_session_id)
@@ -297,6 +351,12 @@ func _on_server_disconnected() -> void:
         _was_peer_closed_locally = false
         _trace("server_disconnected local close ignored")
         return
+    if local_room_rejected:
+        _trace("server_disconnected after room_rejected")
+        connected_players.clear()
+        battle_ready_peers.clear()
+        _close_peer_only()
+        return
     if is_reconnecting:
         return
     connected_players.clear()
@@ -314,6 +374,7 @@ func _close_peer_only() -> void:
     multiplayer.multiplayer_peer = null
     connected_players.clear()
     battle_ready_peers.clear()
+    _overflow_peers.clear()
 
 func _cancel_reconnect() -> void:
     _reconnect_token += 1
@@ -536,7 +597,25 @@ func _register_session(session_id: String) -> void:
     if not multiplayer.is_server() or session_id == "":
         return
     var peer_id := multiplayer.get_remote_sender_id()
+    var session_peer := _find_connected_peer_for_session(session_id)
     var previous_peer := int(_last_peer_for_session.get(session_id, 0))
+    if previous_peer <= 0:
+        previous_peer = session_peer
+    if _overflow_peers.has(peer_id):
+        if previous_peer <= 0 or previous_peer == peer_id:
+            return
+        _overflow_peers.erase(peer_id)
+        if connected_players.has(previous_peer):
+            connected_players.erase(previous_peer)
+            peer_sessions.erase(previous_peer)
+            player_removed.emit(previous_peer)
+        peer_sessions[peer_id] = session_id
+        _last_peer_for_session[session_id] = peer_id
+        _register_player(peer_id)
+        _broadcast_player_list()
+        _trace("session_reconnected old=%d new=%d" % [previous_peer, peer_id])
+        session_reconnected.emit(previous_peer, peer_id)
+        return
     if previous_peer == peer_id:
         peer_sessions[peer_id] = session_id
         return
@@ -548,6 +627,12 @@ func _register_session(session_id: String) -> void:
 
 func get_session_for_peer(peer_id: int) -> String:
     return str(peer_sessions.get(peer_id, ""))
+
+func _find_connected_peer_for_session(session_id: String) -> int:
+    for peer_id in connected_players:
+        if str(peer_sessions.get(peer_id, "")) == session_id:
+            return int(peer_id)
+    return 0
 
 func has_pending_session(session_id: String) -> bool:
     return session_id != "" and int(_last_peer_for_session.get(session_id, 0)) > 0

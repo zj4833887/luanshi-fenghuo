@@ -30,6 +30,7 @@ func _ready() -> void:
 	NetworkManager.reconnecting.connect(_on_reconnecting)
 	NetworkManager.reconnect_succeeded.connect(_on_reconnect_succeeded)
 	NetworkManager.reconnect_failed.connect(_on_reconnect_failed)
+	NetworkManager.room_full.connect(_on_room_full)
 	AudioDirector.play_music("menu")
 	_refresh_continue_button()
 	if continue_button.visible:
@@ -97,6 +98,9 @@ func _on_connection_failed() -> void:
 	if NetworkManager.is_reconnecting:
 		return
 	status_label.text = "连接失败或已断开"
+
+func _on_room_full() -> void:
+	status_label.text = "房间已满（最多 4 人），请让房主确认在线人数"
 
 func _on_disconnected_from_host() -> void:
 	if get_tree().current_scene == null:
