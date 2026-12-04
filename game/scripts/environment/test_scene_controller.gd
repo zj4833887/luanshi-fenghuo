@@ -1517,8 +1517,13 @@ func _setup_depth_floor() -> void:
     depth_floor = DepthFloorScript.new() as Node2D
     depth_floor.name = "DepthFloor"
     ground.add_child(depth_floor)
-    depth_floor.set("depth_top", -150.0)
-    depth_floor.set("depth_bottom", 150.0)
+    # 必须和 player.gd 的 depth_limit 一致，否则地面画得比能走的地方窄，
+    # 玩家走出地面边缘会看起来悬空。
+    var player_band := 230.0
+    if player != null and is_instance_valid(player):
+        player_band = float(player.get("depth_limit"))
+    depth_floor.set("depth_top", -player_band)
+    depth_floor.set("depth_bottom", player_band)
     depth_floor.set("y_scale", 0.82)
     var legacy_visual := ground.get_node_or_null("Visual") as CanvasItem
     if legacy_visual != null:

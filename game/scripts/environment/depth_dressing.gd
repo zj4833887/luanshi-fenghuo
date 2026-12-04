@@ -12,7 +12,9 @@ extends Node2D
 ## 同一房间用同一 seed 生成，换房时整体重建，因此不会残留上一间房的摆设。
 
 const DEPTH_Y_SCALE := 0.82
-const MAX_DEPTH := 150.0
+## 必须和 player.gd 的 depth_limit 一致：道具要摆在玩家真的能走到的纵深上，
+## 否则近景摆设永远挡不到人，纵深就读不出来。
+const MAX_DEPTH := 230.0
 ## 远景空气透视：越靠后的摆设越接近砂雾色、对比越低；近景反而更沉一点。
 const HAZE := Color(0.80, 0.74, 0.64)
 const FAR_TINT_MAX := 0.46

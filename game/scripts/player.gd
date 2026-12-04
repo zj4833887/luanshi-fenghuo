@@ -107,7 +107,10 @@ signal roll_finished
 ## Depth band half-height. 150 keeps the whole strip on screen above the HUD
 ## card once the camera bias and zoom are applied; the old 190 let the front
 ## lane walk down behind the HUD.
-@export var depth_limit: float = 150.0
+## Walkable depth half-band. 150 put only ~246px of vertical travel on a 1080p
+## screen, which still read as a single line; 230 gives ~377px so the hero can
+## visibly stand in front of or behind a tent.
+@export var depth_limit: float = 230.0
 @export var depth_dodge_threshold: float = 40.0
 
 var current_health: int
