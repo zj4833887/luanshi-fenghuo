@@ -165,6 +165,26 @@ func _ready() -> void:
         var run_stats: Dictionary = overlay.call("get_run_stats")
         _check("clarity_damage_tracked", int(run_stats.get("damage_taken", 0)) > 0)
 
+        # 组合技徽章：混搭两种元素各 2 件即点亮，不应凭空出现。
+        var runtime: Node = player.get("_item_runtime")
+        _check("clarity_synergy_row_exists", overlay.get_node_or_null("SynergyRow") != null)
+        _check("clarity_synergy_starts_empty",
+            (overlay.call("get_clarity_state").get("synergy_names", []) as Array).is_empty())
+        if runtime != null:
+            runtime.call("clear")
+            for _i in 2:
+                runtime.call("add_item", {"id": "F01", "element": "火"})
+                runtime.call("add_item", {"id": "H01", "element": "水"})
+            await get_tree().process_frame
+            await get_tree().process_frame
+            var synergy_names: Array = overlay.call("get_clarity_state").get("synergy_names", [])
+            _check("clarity_synergy_chip_shown", synergy_names.has("蒸云"))
+            runtime.call("clear")
+            await get_tree().process_frame
+            await get_tree().process_frame
+            _check("clarity_synergy_chip_cleared",
+                (overlay.call("get_clarity_state").get("synergy_names", []) as Array).is_empty())
+
     _check("hud_solo_player", get_tree().get_nodes_in_group("players").size() == 1)
     player.set("current_health", 0)
     player.call("begin_downed_authority", 3.0)

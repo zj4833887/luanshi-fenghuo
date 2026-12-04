@@ -34,6 +34,19 @@ var wave_banner: Label = null
 var wave_banner_tween: Tween = null
 var wave_director: Node = null
 
+## Cross-element synergy chips. Purely informational: it reads the player's
+## ItemRuntime and never changes item counts or combat maths.
+const SYNERGY_COLORS := {
+    "蒸云": Color(0.55, 0.86, 0.92),
+    "熔甲": Color(1.0, 0.62, 0.32),
+    "壁垒": Color(0.62, 0.86, 0.52),
+    "霜甲": Color(0.70, 0.90, 1.0),
+    "碎冰": Color(0.78, 0.84, 1.0),
+}
+var synergy_row: HBoxContainer = null
+var _synergy_chips: Dictionary = {}
+var _synergy_signature: String = ""
+
 var _last_health: int = -1
 var _vignette_alpha: float = 0.0
 var _started_msec: int = 0
@@ -63,8 +76,78 @@ func _ready() -> void:
     _build_damage_arcs()
     _build_combo_counter()
     _build_wave_banner()
+    _build_synergy_row()
     _ensure_player()
     _ensure_skill_slots.call_deferred()
+
+## Five horizontal set bonuses, shown as small chips under the objective header
+## so the player can see what a mixed build actually unlocked.
+func _build_synergy_row() -> void:
+    synergy_row = HBoxContainer.new()
+    synergy_row.name = "SynergyRow"
+    synergy_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    synergy_row.alignment = BoxContainer.ALIGNMENT_CENTER
+    synergy_row.add_theme_constant_override("separation", 10)
+    synergy_row.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+    synergy_row.offset_left = -380.0
+    synergy_row.offset_right = 380.0
+    synergy_row.offset_top = 214.0
+    synergy_row.offset_bottom = 252.0
+    add_child(synergy_row)
+
+func _refresh_synergies() -> void:
+    if synergy_row == null:
+        return
+    var runtime: Node = player.get("_item_runtime") if player != null else null
+    if runtime == null or not is_instance_valid(runtime) or not runtime.has_method("get_active_synergy_names"):
+        _set_synergy_chips([])
+        return
+    var names: Array = runtime.call("get_active_synergy_names")
+    var signature := ",".join(names)
+    if signature == _synergy_signature:
+        return
+    _synergy_signature = signature
+    _set_synergy_chips(names)
+
+func _set_synergy_chips(names: Array) -> void:
+    for chip in _synergy_chips.values():
+        if is_instance_valid(chip):
+            chip.queue_free()
+    _synergy_chips.clear()
+    for name_value in names:
+        var chip_name := str(name_value)
+        var chip := _make_synergy_chip(chip_name)
+        synergy_row.add_child(chip)
+        _synergy_chips[chip_name] = chip
+        chip.modulate.a = 0.0
+        var tween := chip.create_tween()
+        tween.tween_property(chip, "modulate:a", 1.0, 0.22)
+        tween.tween_property(chip, "scale", Vector2(1.06, 1.06), 0.10)
+        tween.tween_property(chip, "scale", Vector2.ONE, 0.14)
+
+func _make_synergy_chip(chip_name: String) -> PanelContainer:
+    var accent: Color = SYNERGY_COLORS.get(chip_name, Color(0.84, 0.66, 0.28))
+    var chip := PanelContainer.new()
+    chip.name = "Synergy_%s" % chip_name
+    chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    var style := StyleBoxFlat.new()
+    style.bg_color = Color(0.03, 0.04, 0.05, 0.82)
+    style.border_color = accent
+    style.set_border_width_all(2)
+    style.set_corner_radius_all(4)
+    style.content_margin_left = 12.0
+    style.content_margin_right = 12.0
+    style.content_margin_top = 3.0
+    style.content_margin_bottom = 3.0
+    chip.add_theme_stylebox_override("panel", style)
+    var label := Label.new()
+    label.text = "组合 · %s" % chip_name
+    label.add_theme_font_size_override("font_size", 17)
+    label.add_theme_color_override("font_color", accent)
+    label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.9))
+    label.add_theme_constant_override("outline_size", 3)
+    chip.add_child(label)
+    return chip
 
 func _build_vignette() -> void:
     var gradient := Gradient.new()
@@ -283,6 +366,7 @@ func _process(delta: float) -> void:
         return
     _refresh_health(delta)
     _refresh_cooldowns()
+    _refresh_synergies()
 
 func _refresh_health(delta: float) -> void:
     if vignette == null:
@@ -467,6 +551,7 @@ func get_clarity_state() -> Dictionary:
         "cooldown_cover_visible": cover_flags,
         "cooldown_seconds_text": second_texts,
         "last_damage_side": last_damage_side,
+        "synergy_names": _synergy_chips.keys(),
         "left_arc_strength": left_strength,
         "right_arc_strength": right_strength,
         "combo_streak": combo_streak,
