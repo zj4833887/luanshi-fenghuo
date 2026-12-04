@@ -45,7 +45,7 @@ func _ready() -> void:
         return
 
     _check("depth_floor_under_ground", floor_node.get_parent() == ground)
-    _check("depth_floor_behind_actors", floor_node.z_index <= -2)
+    _check("depth_floor_behind_actors", floor_node.z_index <= -1000)
 
     var shape_node := ground.get_node_or_null("CollisionShape2D") as CollisionShape2D
     _check("ground_shape_present", shape_node != null and shape_node.shape is RectangleShape2D)

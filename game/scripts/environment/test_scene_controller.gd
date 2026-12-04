@@ -1610,12 +1610,35 @@ func _setup_depth_floor() -> void:
     depth_floor.set("depth_top", -player_band)
     depth_floor.set("depth_bottom", player_band)
     depth_floor.set("y_scale", 0.82)
+    _apply_depth_floor_theme()
     var legacy_visual := ground.get_node_or_null("Visual") as CanvasItem
     if legacy_visual != null:
         # The painted depth band replaces the flat strip; keeping both would
         # draw a grey bar straight through the new floor.
         legacy_visual.visible = false
     _refresh_depth_floor()
+
+## The painted plates only cover a thin strip of dirt near the horizon, so the
+## lane floor needs its own chapter-coloured grain. Same tile as the ground band
+## keeps the two from looking like different materials.
+func _apply_depth_floor_theme() -> void:
+    if depth_floor == null or not is_instance_valid(depth_floor):
+        return
+    var theme: Dictionary = CHAPTER_THEMES.get(chapter_id, CHAPTER_THEMES["chapter1"])
+    var dirt: Color = theme["ground"]
+    # CHAPTER_THEMES ground values are tuned for a lit slab; the depth plane is
+    # a shadowed plane, so lift the luminance a touch instead of going muddy.
+    depth_floor.call("set_ground_tint", Color(
+        minf(dirt.r * 2.2 + 0.16, 0.62),
+        minf(dirt.g * 2.0 + 0.12, 0.52),
+        minf(dirt.b * 1.9 + 0.08, 0.42),
+        1.0
+    ))
+    var tile_key := _resolve_parallax_key()
+    if tile_key == "":
+        return
+    var tile_path := "res://assets/backgrounds/layers/%s_tile.png" % tile_key
+    depth_floor.call("set_floor_texture", tile_path)
 
 ## Ground is resized and moved by RoomManager on every room swap, so the floor
 ## band has to re-anchor to the new collision top and width.

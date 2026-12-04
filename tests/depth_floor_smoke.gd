@@ -19,7 +19,9 @@ func _ready() -> void:
     await get_tree().process_frame
 
     _check("node_is_node2d", floor_node is Node2D)
-    _check("z_index", floor_node.z_index == -2, "z_index=%d" % floor_node.z_index)
+    # Actors sit at z = int(depth_offset) which goes as low as -230, so the
+    # floor must be far below that band instead of a small negative offset.
+    _check("z_index", floor_node.z_index <= -1000, "z_index=%d" % floor_node.z_index)
 
     _check("floor_base_exists", floor_node.get_node_or_null("FloorBase") != null)
     _check("floor_back_edge_exists", floor_node.get_node_or_null("FloorBackEdge") != null)

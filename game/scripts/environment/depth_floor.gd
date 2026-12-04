@@ -11,6 +11,11 @@ extends Node2D
 @export var depth_top: float = -150.0
 @export var depth_bottom: float = 150.0
 @export var y_scale: float = 0.82
+## Chapter dirt colour, set by the battle controller from CHAPTER_THEMES.
+@export var ground_tint: Color = Color(0.42, 0.30, 0.20, 1.0)
+## Seamless dirt strip used to give the plane real grain. Empty keeps the old
+## flat wash so the node still works standalone in tests.
+@export var floor_texture_path: String = ""
 
 const RUT_COUNT := 6
 const BASE_COLOR := Color(0.24, 0.16, 0.11, 0.34)
@@ -21,9 +26,14 @@ const FLOOR_TINT := Color(0.40, 0.27, 0.18)
 const GRADIENT_ALPHA := 0.46
 const GRADIENT_SIZE := Vector2i(8, 256)
 const HAZE_COLOR := Color(0.78, 0.72, 0.62)
+const DEPTH_PLANE_SHADER := preload("res://game/scripts/vfx/depth_plane.gdshader")
+## Actors and props use `z_index = int(depth_offset)`, so a hero in the back lane
+## sits at z = -230. The floor therefore has to live far below that band or it
+## paints straight over the very characters that are standing on it.
+const FLOOR_Z := -4000
 
 func _ready() -> void:
-    z_index = -2
+    z_index = FLOOR_Z
     rebuild()
 
 ## 设置地面在深度轴上的前后边界，并立即重绘。
@@ -32,13 +42,22 @@ func set_band(top: float, bottom: float) -> void:
     depth_bottom = bottom
     rebuild()
 
+## 换章节时把泥土色一起换掉，否则第 5 章的紫灰地面会配上一块暖棕地板。
+func set_ground_tint(color: Color) -> void:
+    ground_tint = color
+    rebuild()
+
+func set_floor_texture(path: String) -> void:
+    floor_texture_path = path
+    rebuild()
+
 ## 深度值到本地 y 坐标的映射，和 player.gd 的 DEPTH_Y_SCALE 保持一致。
 func depth_to_local_y(depth: float) -> float:
     return depth * y_scale
 
 ## 重建/刷新所有绘制节点。重复调用只更新已有节点，不会重复创建。
 func rebuild() -> void:
-    z_index = -2
+    z_index = FLOOR_Z
 
     var left := -maxf(width, 1.0) * 0.5
     var right := maxf(width, 1.0) * 0.5
@@ -71,6 +90,7 @@ func rebuild() -> void:
     base.color = Color.WHITE
 
     _update_gradient(left, right, top_y, bottom_y)
+    _update_depth_plane(left, right, top_y, bottom_y)
 
     for index in RUT_COUNT:
         var rut := _ensure_line("FloorRut_%d" % index)
@@ -93,6 +113,42 @@ func rebuild() -> void:
     # 但实现已从硬边色块换成羽化渐变，两端透明收尾。
     _update_edge_fade("FloorBackEdge", left, right, top_y, edge_height, true)
     _update_edge_fade("FloorFrontEdge", left, right, bottom_y - edge_height, edge_height, false)
+
+## 整条纵深带的地板。原画只在地平线附近画了薄薄一条土，玩家往后排走就会
+## 站到雾里；这块平面把可走范围全部铺成带颗粒的泥土。上下两端都羽化到
+## 全透明，所以不会出现「贴上去的矩形」那种硬边。
+##
+## z_index 用 1：父节点是 FLOOR_Z(-4000)，所以它仍然画在所有角色（最低
+## z=-230）后面；但同时高于 FloorBase 等其它地面节点，不会被它们盖住。
+func _update_depth_plane(left: float, right: float, top_y: float, bottom_y: float) -> void:
+    var plane := _ensure_plane("FloorPlane")
+    var band_height := maxf(bottom_y - top_y, 1.0)
+    plane.position = Vector2(left, top_y)
+    plane.size = Vector2(maxf(right - left, 1.0), band_height)
+    plane.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    plane.stretch_mode = TextureRect.STRETCH_SCALE
+    plane.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+
+    var material := plane.material as ShaderMaterial
+    if material == null:
+        material = ShaderMaterial.new()
+        material.shader = DEPTH_PLANE_SHADER
+        plane.material = material
+    material.set_shader_parameter("dirt_tint", ground_tint)
+    material.set_shader_parameter("haze_color", HAZE_COLOR)
+    material.set_shader_parameter("band_tiles_x", 2.0)
+    material.set_shader_parameter("band_tiles_y", maxf(band_height / 300.0, 1.5))
+    material.set_shader_parameter("peak_alpha", 0.85)
+    material.set_shader_parameter("haze_strength", 0.45)
+
+    var texture: Texture2D = null
+    if floor_texture_path != "" and ResourceLoader.exists(floor_texture_path):
+        texture = load(floor_texture_path) as Texture2D
+    plane.texture = texture
+    plane.visible = texture != null
+    if texture != null:
+        material.set_shader_parameter("floor_tex", texture)
+
 
 func _update_gradient(left: float, right: float, top_y: float, bottom_y: float) -> void:
     var gradient_sprite := _ensure_sprite("FloorGradient")
@@ -202,3 +258,13 @@ func _ensure_sprite(node_name: String) -> Sprite2D:
         node.name = node_name
         add_child(node)
     return node
+
+func _ensure_plane(node_name: String) -> TextureRect:
+    var node := get_node_or_null(node_name) as TextureRect
+    if node == null:
+        node = TextureRect.new()
+        node.name = node_name
+        node.z_index = 1
+        add_child(node)
+    return node
+
