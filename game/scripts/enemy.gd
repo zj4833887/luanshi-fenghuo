@@ -24,6 +24,12 @@ const DEPTH_Y_SCALE := 0.9
 ## depth apart instead of stacking on the player's exact line.
 const DEPTH_SEPARATION_X := 52.0
 const DEPTH_SEPARATION_GAP := 38.0
+## Enemies stop short of the target instead of walking into its body, and keep
+## this much space from each other on the X axis, so a wave surrounds the hero
+## instead of merging into one sprite pile.
+const STANDOFF_RATIO := 0.78
+const X_SEPARATION_GAP := 44.0
+const X_SEPARATION_RANGE := 70.0
 const CHAPTER_SCALING_START := 3
 
 const LevelWaves := preload("res://game/scripts/campaign/level_waves.gd")
@@ -46,6 +52,7 @@ var _summon_timer: float = 6.0
 var facing: int = 1
 var _pending_difficulty_tier: int = 0
 var _pending_cycle: int = 0
+var _depth_shadow: Polygon2D = null
 
 const DEATH_EFFECT_SCENE := preload("res://game/scenes/vfx/death_effect.tscn")
 const COIN_SCENE := preload("res://game/scenes/objects/coin.tscn")
@@ -71,6 +78,7 @@ const AFFIX_TINT_BLEND := 0.45
 
 func _ready() -> void:
     _apply_enemy_art()
+    _build_depth_shadow()
     if sprite != null:
         _base_sprite_offset = sprite.position
     if sprite != null:
@@ -93,6 +101,23 @@ func _ready() -> void:
     if Progression != null:
         Progression.discover_enemy(str(get_meta("enemy_id", scene_file_path.get_file().get_basename())))
     refresh_affix_visual()
+
+## Every actor needs a contact shadow, otherwise the sprite floats above the
+## painted ground and the whole scene reads as pasted-together layers.
+func _build_depth_shadow() -> void:
+    if _depth_shadow != null:
+        return
+    _depth_shadow = Polygon2D.new()
+    _depth_shadow.name = "DepthShadow"
+    _depth_shadow.color = Color(0.04, 0.03, 0.025, 0.34)
+    var points := PackedVector2Array()
+    for step in 16:
+        var angle := TAU * float(step) / 16.0
+        points.append(Vector2(cos(angle) * 26.0, sin(angle) * 7.5))
+    _depth_shadow.polygon = points
+    _depth_shadow.position = Vector2(0.0, 40.0)
+    _depth_shadow.z_index = -2
+    add_child(_depth_shadow)
 
 func _apply_enemy_art() -> void:
     if sprite == null or not sprite.has_method("set_actor_id"):
@@ -161,7 +186,15 @@ func _physics_process(delta: float) -> void:
         return
 
     var direction_x := target.global_position.x - global_position.x
-    velocity.x = signf(direction_x) * move_speed
+    var standoff := maxf(attack_range * STANDOFF_RATIO, 24.0)
+    var desired_x := target.global_position.x - signf(direction_x) * standoff
+    desired_x = _x_with_separation(desired_x)
+    var x_gap := desired_x - global_position.x
+    if absf(x_gap) > 6.0:
+        velocity.x = signf(x_gap) * move_speed
+    else:
+        # Already at the ring: hold the line instead of shoving into the hero.
+        velocity.x = move_toward(velocity.x, 0.0, 1600.0 * delta)
     _update_depth_toward(target, delta)
     if not is_on_floor():
         velocity.y += gravity * delta
@@ -179,12 +212,34 @@ func _physics_process(delta: float) -> void:
         else:
             sprite.flip_h = direction_x < 0
     if sprite.has_method("play_walk"):
-        if absf(direction_x) > attack_range:
+        if absf(x_gap) > 10.0:
             sprite.play_walk()
         else:
             sprite.play_idle()
     move_and_slide()
     _sync_network_position()
+
+## Pushes the intended standing spot sideways when a sibling already occupies
+## it, so four enemies fan out around the player instead of sharing one pixel.
+func _x_with_separation(desired_x: float) -> float:
+    var my_x := global_position.x
+    var result := desired_x
+    for other in get_tree().get_nodes_in_group("enemies"):
+        if other == self or not is_instance_valid(other):
+            continue
+        if other.get("depth_offset") == null:
+            continue
+        var other_depth := float(other.get("depth_offset"))
+        if absf(other_depth - depth_offset) > DEPTH_SEPARATION_GAP * 1.5:
+            continue
+        var other_x := float(other.global_position.x)
+        if absf(other_x - result) > X_SEPARATION_GAP:
+            continue
+        if absf(other_x - my_x) > X_SEPARATION_RANGE:
+            continue
+        var push := X_SEPARATION_GAP if result >= other_x else -X_SEPARATION_GAP
+        result = other_x + push
+    return result
 
 ## Shared depth steering: converge on the target lane, stay a little apart from
 ## neighbours sharing the same X, then write the visual offset once.
