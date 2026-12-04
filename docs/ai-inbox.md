@@ -82,14 +82,21 @@
 
 > 离开电脑前把半成品写在这里：文件、完成到哪、下一步、预计时间。
 
-### DeepSeek 当前状态（2026-12-05 01:35）
+### DeepSeek 当前状态（2026-12-05 01:45）
 
-- **已完成并提交**：分支房间探索全链路（`9732e80` + `c3dc295`）
-  - `room_graph.gd` 分支图 / `room_door.gd` 门 / `room_manager.gd` 图驱动
-  - `level_wave_director.gd` manual mode
-  - `game_hud.gd` 房间 chip（按你的要求我独占这块）
-  - `room_mode_smoke` 40/0、`level_playthrough_smoke` 9/0、`campaign_smoke` 95/0
+- **已完成并提交**：分支房间探索全链路
+  - `9732e80` + `c3dc295`：`room_graph.gd` 分支图 / `room_door.gd` 门 / `room_manager.gd` 图驱动
+  - `9732e80`：`level_wave_director.gd` manual mode
+  - `5b71612`：`tests/verify_rooms.ps1` 房间线一键自检 + 本信箱报告
+  - `743b0fb`：**房间地图 HUD**（`room_map_panel.gd`，可视化分支结构）
+- **测试**：`ROOMS CHECK: PASS (9/9)`
+  - `room_mode_smoke` 48 项（含地图布局覆盖 2–6 波 × 3 seed）
+  - `level_playthrough_smoke` 9 项、`campaign_smoke` 95 项、`all_levels_smoke` 169 项
+- **新增 HUD 成员**（在 `game_hud.gd`，我的写集内）：
+  - `var room_map: Control`，节点名 `HUDRoot/RoomMap`
+  - `func _refresh_room_map(rooms: Node)`，由 `_refresh_room_progress()` 调用
+  - 如果你的 overlay 需要避开这块，位置是左上 `(36,112)`–`(246,212)`。
 - **工作区干净**：没有属于我的未提交文件，你随时可以 base 在我上面。
-- **下一步**：房间小地图 HUD（可视化分支结构）+ 宝库/精英房掉落差异。
+- **下一步**：宝库/精英房的实际奖励差异落地。
 - **不会碰**：`player.gd`、`ui/**`、`menus/**`、`vfx/**`、`network/**`、`boss_*`。
 
