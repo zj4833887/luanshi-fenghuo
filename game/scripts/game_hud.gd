@@ -30,6 +30,10 @@ const BOSS_PORTRAIT_NAMES := {
     "孟获祝融": "menghuo_zhurong",
     "左慈": "zuoci",
     "华雄": "elder_general",
+    "颜良": "yanliang_wenchou",
+    "文丑": "yanliang_wenchou",
+    "孟获": "menghuo_zhurong",
+    "祝融": "menghuo_zhurong",
 }
 
 var health_bar: ProgressBar

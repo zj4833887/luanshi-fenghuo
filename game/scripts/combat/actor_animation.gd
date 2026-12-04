@@ -51,8 +51,11 @@ var _state_time_left: float = 0.0
 
 func _ready() -> void:
     centered = true
-    hframes = TOTAL_FRAMES
-    vframes = 1
+    # Boss frames are single 768x768 images, so the 18-column strip grid must
+    # not be applied on top of them or the sprite is sliced into slivers.
+    if _boss_frames.is_empty():
+        hframes = TOTAL_FRAMES
+        vframes = 1
     texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
     if actor_id != "":
         set_actor_id(actor_id)
@@ -60,6 +63,9 @@ func _ready() -> void:
 func set_actor_id(value: String) -> void:
     actor_id = value
     if value == _loaded_id:
+        if not _boss_frames.is_empty():
+            hframes = 1
+            vframes = 1
         return
     _strip = null
     _boss_frames.clear()

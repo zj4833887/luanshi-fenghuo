@@ -77,7 +77,7 @@ const BOSSES := {
         "ability_power": 260
     },
     "menghuo": {
-        "name": "孟获祝融",
+        "name": "孟获",
         "title": "南蛮王",
         "health": 1300,
         "damage": 28,
@@ -105,6 +105,53 @@ const BOSSES := {
         "ability": "volley",
         "ability_interval": 4.0,
         "ability_power": 5
+    },
+    # Split halves of the duo encounters. Each pair spawns together so the
+    # fight matches the "河北双雄" / "南蛮夫妇" brief instead of one stand-in.
+    "yanliang": {
+        "name": "颜良",
+        "title": "河北上将",
+        "health": 760,
+        "damage": 24,
+        "speed": 150.0,
+        "interval": 1.15,
+        "range": 96.0,
+        "coins": 9,
+        "body_size": Vector2(68, 112),
+        "color": Color(0.24, 0.34, 0.42),
+        "ability": "charge",
+        "ability_interval": 6.0,
+        "ability_power": 220
+    },
+    "wenchou": {
+        "name": "文丑",
+        "title": "河北骁将",
+        "health": 760,
+        "damage": 24,
+        "speed": 150.0,
+        "interval": 1.15,
+        "range": 96.0,
+        "coins": 9,
+        "body_size": Vector2(68, 112),
+        "color": Color(0.3, 0.28, 0.4),
+        "ability": "volley",
+        "ability_interval": 5.0,
+        "ability_power": 3
+    },
+    "zhurong": {
+        "name": "祝融",
+        "title": "南蛮王妃",
+        "health": 700,
+        "damage": 24,
+        "speed": 165.0,
+        "interval": 1.3,
+        "range": 110.0,
+        "coins": 9,
+        "body_size": Vector2(60, 108),
+        "color": Color(0.46, 0.24, 0.2),
+        "ability": "volley",
+        "ability_interval": 4.5,
+        "ability_power": 3
     }
 }
 
@@ -118,8 +165,23 @@ const CHAPTER_BOSS := {
     "hidden_beimang": "zuoci"
 }
 
+## Chapters whose encounter is a pair of named bosses instead of one.
+const CHAPTER_BOSS_PAIR := {
+    "chapter3": ["yanliang", "wenchou"],
+    "hidden_nazhong": ["menghuo", "zhurong"]
+}
+
 static func get_boss(boss_id: String) -> Dictionary:
     return BOSSES.get(boss_id, {})
 
 static func get_boss_for_chapter(chapter_id: String) -> String:
     return str(CHAPTER_BOSS.get(chapter_id, "zhangjiao"))
+
+static func get_bosses_for_chapter(chapter_id: String) -> Array[String]:
+    if CHAPTER_BOSS_PAIR.has(chapter_id):
+        var pair: Array = CHAPTER_BOSS_PAIR[chapter_id]
+        var result: Array[String] = []
+        for boss_id in pair:
+            result.append(str(boss_id))
+        return result
+    return [get_boss_for_chapter(chapter_id)]

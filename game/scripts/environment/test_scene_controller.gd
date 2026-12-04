@@ -74,6 +74,7 @@ var _finished: bool = false
 var player: CharacterBody2D
 var _player_nodes: Dictionary = {}
 var _boss_node: Node
+var _boss_nodes: Array[Node] = []
 var _general_node: Node
 var _client_synced: bool = false
 var _curse_altar: Node
@@ -741,14 +742,17 @@ func _sync_full_state_to_peer(peer_id: int) -> void:
         return
     for existing_peer in NetworkManager.connected_players:
         _spawn_player_remote.rpc_id(peer_id, existing_peer)
-    if _boss_node != null and is_instance_valid(_boss_node):
+    for boss_entry in _boss_nodes:
+        if boss_entry == null or not is_instance_valid(boss_entry):
+            continue
         _spawn_boss_remote.rpc_id(
             peer_id,
-            _boss_node.global_position,
-            _boss_node.maximum_health,
-            _boss_node.current_health,
-            _boss_node.attack_damage,
-            cycle_count
+            boss_entry.global_position,
+            boss_entry.maximum_health,
+            boss_entry.current_health,
+            boss_entry.attack_damage,
+            cycle_count,
+            str(boss_entry.boss_id)
         )
     if _general_node != null and is_instance_valid(_general_node):
         _spawn_general_remote.rpc_id(
@@ -997,6 +1001,7 @@ func _reset_client_battle_snapshot() -> void:
     player = null
     _awaiting_resync_after_reconnect = true
     _boss_node = null
+    _boss_nodes.clear()
     _general_node = null
     _point_general_platform = null
     if objective_manager != null and is_instance_valid(objective_manager):
@@ -1394,27 +1399,48 @@ func _client_curse_result(item_name: String, reward_position: Vector2) -> void:
 func _spawn_boss() -> void:
     if _boss_node != null and is_instance_valid(_boss_node):
         return
-    var boss := BOSS_SCENE.instantiate()
-    var boss_id := BossDatabase.get_boss_for_chapter(chapter_id)
-    if boss.has_method("configure"):
-        boss.configure(boss_id)
-    add_child(boss)
-    boss.global_position = Vector2(1440, 520)
-    if boss.has_method("apply_cycle_scale"):
-        boss.apply_cycle_scale(cycle_count)
-    boss.boss_defeated.connect(_on_boss_defeated)
-    _boss_node = boss
-    _get_hud().show_boss_bar(boss)
+    var boss_ids := BossDatabase.get_bosses_for_chapter(chapter_id)
+    _boss_nodes.clear()
+    var spawn_origin := Vector2(1440, 520)
+    for index in boss_ids.size():
+        var boss := BOSS_SCENE.instantiate()
+        var boss_id: String = boss_ids[index]
+        if boss.has_method("configure"):
+            boss.configure(boss_id)
+        add_child(boss)
+        boss.global_position = spawn_origin + Vector2(index * 170.0, 0.0)
+        if boss.has_method("apply_cycle_scale"):
+            boss.apply_cycle_scale(cycle_count)
+        boss.boss_defeated.connect(_on_boss_defeated)
+        _boss_nodes.append(boss)
+        if NetworkManager.is_network_active() and multiplayer.is_server():
+            NetworkManager.broadcast_to_ready(self, "_spawn_boss_remote", [
+                boss.global_position,
+                boss.maximum_health,
+                boss.current_health,
+                boss.attack_damage,
+                cycle_count,
+                boss_id
+            ])
+    if _boss_nodes.is_empty():
+        return
+    _boss_node = _boss_nodes[0]
+    _light_boss_arena()
+    _get_hud().show_boss_bar(_boss_node)
     AudioDirector.play("boss_roar", -5.0)
-    if NetworkManager.is_network_active() and multiplayer.is_server():
-        NetworkManager.broadcast_to_ready(self, "_spawn_boss_remote", [
-            boss.global_position,
-            boss.maximum_health,
-            boss.current_health,
-            boss.attack_damage,
-            cycle_count,
-            boss_id
-        ])
+
+## Night maps (官渡) use a vision mask that would swallow the boss arena.
+## Boss fights are lit by braziers, so widen the mask to cover the whole field.
+func _light_boss_arena() -> void:
+    if chapter_mechanics == null:
+        return
+    if not chapter_mechanics.has_mechanic("night"):
+        return
+    var night: Node = chapter_mechanics.get_mechanic("night")
+    if night == null:
+        return
+    night.set("vision_radius", 1400.0)
+    night.set("enemy_fade_radius", 400.0)
 
 func _setup_point_general_platform() -> void:
     if _point_general_platform != null and is_instance_valid(_point_general_platform):
@@ -1455,7 +1481,12 @@ func _spawn_boss_remote(
     cycle: int = 0,
     boss_id: String = "zhangjiao"
 ) -> void:
-    if _boss_node != null and is_instance_valid(_boss_node):
+    var duplicate := false
+    for existing in _boss_nodes:
+        if is_instance_valid(existing) and str(existing.boss_id) == boss_id:
+            duplicate = true
+            break
+    if duplicate:
         return
     var boss := BOSS_SCENE.instantiate()
     if boss.has_method("configure"):
@@ -1466,8 +1497,10 @@ func _spawn_boss_remote(
     boss.current_health = current_health_value
     boss.attack_damage = damage
     boss.boss_defeated.connect(_on_boss_defeated)
-    _boss_node = boss
-    _get_hud().show_boss_bar(boss)
+    _boss_nodes.append(boss)
+    if _boss_node == null or not is_instance_valid(_boss_node):
+        _boss_node = boss
+        _get_hud().show_boss_bar(boss)
 
 func _spawn_general() -> void:
     _general_alive = true
@@ -1583,6 +1616,16 @@ func _on_general_defeated() -> void:
         _on_objective_completed()
 
 func _on_boss_defeated() -> void:
+    var survivor: Node = null
+    for boss_entry in _boss_nodes:
+        if is_instance_valid(boss_entry) and boss_entry.current_health > 0:
+            survivor = boss_entry
+            break
+    if survivor != null:
+        if _boss_node != survivor:
+            _boss_node = survivor
+            _get_hud().show_boss_bar(survivor)
+        return
     if _finished:
         return
     _finished = true
