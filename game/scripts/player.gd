@@ -107,10 +107,16 @@ signal roll_finished
 ## Depth band half-height. 150 keeps the whole strip on screen above the HUD
 ## card once the camera bias and zoom are applied; the old 190 let the front
 ## lane walk down behind the HUD.
-## Walkable depth half-band. 150 put only ~246px of vertical travel on a 1080p
-## screen, which still read as a single line; 230 gives ~377px so the hero can
-## visibly stand in front of or behind a tent.
+## Walkable depth half-band, measured toward the back of the room. 150 put only
+## ~246px of vertical travel on a 1080p screen, which still read as a single
+## line; 230 gives ~377px so the hero can visibly stand behind a tent.
 @export var depth_limit: float = 230.0
+## The front half is shorter on purpose. Walking toward the camera is what the
+## player does to read as "in front of the fight", but past ~120 the hero drops
+## behind the bottom-left HUD card and the skill dock, which is exactly the
+## "I moved down and disappeared" report. Clamping the front lane keeps the
+## silhouette above the HUD while still giving a full body-length of travel.
+@export var depth_front_limit: float = 120.0
 @export var depth_dodge_threshold: float = 40.0
 
 var current_health: int
@@ -501,7 +507,7 @@ func _update_depth(axis: float, delta: float) -> void:
     # input snaps back to one line and depth dodging is impossible.
     if absf(axis) >= 0.15:
         _depth_target = clampf(
-            _depth_target + axis * depth_speed * delta, -depth_limit, depth_limit
+            _depth_target + axis * depth_speed * delta, -depth_limit, depth_front_limit
         )
     depth_offset = move_toward(depth_offset, _depth_target, depth_speed * 2.0 * delta)
 
@@ -943,7 +949,7 @@ func _start_dash() -> void:
     if absf(depth_axis) >= 0.15:
         var depth_roll := dash_speed * dash_duration * 0.45
         _depth_target = clampf(
-            _depth_target + depth_axis * depth_roll, -depth_limit, depth_limit
+            _depth_target + depth_axis * depth_roll, -depth_limit, depth_front_limit
         )
     AudioDirector.play_varied("dash", -2.0)
     if InputSetup.has_method("vibrate"):

@@ -39,6 +39,19 @@ var room_width: float = 1400.0
 var floor_y: float = 670.0
 var room_seed: int = 0
 
+## When the hero walks behind a tent the whole silhouette disappears, which
+## reads as a bug rather than as depth. Props that are in front of the hero and
+## actually cover them fade to this alpha so the player can always track their
+## own body. 0.32 keeps the prop's silhouette and rim light readable.
+const OCCLUDER_ALPHA := 0.32
+const OCCLUDER_FADE_SPEED := 9.0
+## The chest, not the feet: a prop whose bbox only clips the hero's boots is not
+## blocking the read, and fading for it would flicker constantly on the walk line.
+const OCCLUDER_PROBE_HEIGHT := 46.0
+
+var _player_nodes: Array[Node2D] = []
+var _player_scan_timer: float = 0.0
+
 func _ready() -> void:
     z_index = 0
 
@@ -76,6 +89,72 @@ func rebuild(left: float, width: float, floor_line: float, seed_value: int) -> v
             prop.add_to_group("depth_dressing")
             prop.set_meta("depth", depth)
             add_child(prop)
+            # Measure after parenting: PropKit shapes are laid out in the prop's
+            # own local space, which is only meaningful once the transform is set.
+            prop.set_meta("bounds", _measure_bounds(prop))
+            # Remember the atmospheric alpha so the occlusion fade returns to it
+            # rather than to a flat 1.0 (far props sit at 0.94 by design).
+            prop.set_meta("base_alpha", prop.modulate.a)
+
+## Local-space bbox of a procedural prop, built from its polygon/line children.
+## PropKit shapes all hang upward from a foot anchor at y=0, so this is the
+## rectangle that actually has to be tested against the hero.
+func _measure_bounds(prop: Node2D) -> Rect2:
+    var bounds := Rect2()
+    var first := true
+    for child in prop.get_children():
+        var points := PackedVector2Array()
+        if child is Polygon2D:
+            var polygon := child as Polygon2D
+            for point in polygon.polygon:
+                points.append(polygon.position + point)
+        elif child is Line2D:
+            var line := child as Line2D
+            for point in line.points:
+                points.append(line.position + point)
+        for point in points:
+            if first:
+                bounds = Rect2(point, Vector2.ZERO)
+                first = false
+            else:
+                bounds = bounds.expand(point)
+    if first:
+        return Rect2(Vector2(-120.0, -220.0), Vector2(240.0, 240.0))
+    return bounds
+
+func _process(delta: float) -> void:
+    if get_child_count() == 0:
+        return
+    _player_scan_timer -= delta
+    if _player_scan_timer <= 0.0:
+        _player_scan_timer = 0.25
+        _player_nodes.clear()
+        for candidate in get_tree().get_nodes_in_group("players"):
+            if candidate is Node2D and is_instance_valid(candidate) \
+                    and not candidate.is_queued_for_deletion():
+                _player_nodes.append(candidate as Node2D)
+    if _player_nodes.is_empty():
+        return
+    var step := clampf(OCCLUDER_FADE_SPEED * delta, 0.0, 1.0)
+    for child in get_children():
+        var prop := child as Node2D
+        if prop == null or not prop.has_meta("bounds"):
+            continue
+        var occluded := false
+        var prop_z := prop.z_index
+        var rect: Rect2 = prop.get_meta("bounds")
+        for hero in _player_nodes:
+            # Only props drawn *in front* of this hero can hide them.
+            if prop_z <= hero.z_index:
+                continue
+            var probe := hero.global_position + Vector2(0.0, -OCCLUDER_PROBE_HEIGHT)
+            if rect.has_point(prop.to_local(probe)):
+                occluded = true
+                break
+        var target := OCCLUDER_ALPHA if occluded else 1.0
+        var base: float = float(prop.get_meta("base_alpha", 1.0))
+        var current := prop.modulate.a
+        prop.modulate.a = lerpf(current, base * target, step)
 
 ## 不做空气透视时，纯墨色的营帐/木栅会像贴在砂色背景上的剪贴画。
 ## 远端向雾色靠拢并降低不透明度，近端保持高对比并略压暗，纵深才有空气感。
