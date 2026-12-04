@@ -307,9 +307,33 @@ static func get_random_normal_item() -> Dictionary:
         return talismans[randi() % talismans.size()]
     var normal_items := []
     for item in ITEMS:
-        if item["element"] != "诅咒" and not item.get("talisman", false):
+        if item["element"] != "诅咒" and not item.get("talisman", false) and not is_relic(item):
             normal_items.append(item)
     return normal_items[randi() % normal_items.size()]
+
+## Relics (rarity 金) are the run-defining drops, so they are kept out of the
+## ordinary pool and handed out by bosses instead. Bosses draw from this list
+## without replacement so a run cannot waste two bosses on the same relic.
+static func is_relic(item: Dictionary) -> bool:
+    return str(item.get("rarity", "")) == "金"
+
+static func get_relics() -> Array:
+    var relics := []
+    for item in ITEMS:
+        if is_relic(item):
+            relics.append(item)
+    return relics
+
+## Returns an unclaimed relic, or an empty dictionary when the run already owns
+## every relic. `owned_ids` is the list of item ids the players already hold.
+static func get_unclaimed_relic(owned_ids: Array) -> Dictionary:
+    var available := []
+    for item in get_relics():
+        if not owned_ids.has(str(item.get("id", ""))):
+            available.append(item)
+    if available.is_empty():
+        return {}
+    return available[randi() % available.size()]
 
 static func apply_item_effects(player: Node, item: Dictionary) -> void:
     var effect_type: String = item.get("effect_type", "damage")

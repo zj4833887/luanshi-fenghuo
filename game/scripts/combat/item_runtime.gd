@@ -83,6 +83,15 @@ func clear() -> void:
 func stack_count(item_id: String) -> int:
     return int(_counts.get(item_id, 0))
 
+## Every item id this player currently holds at least one of. Used by the boss
+## relic roll so a run never drops a relic the party already owns.
+func get_owned_item_ids() -> Array:
+    var owned := []
+    for item_id in _counts.keys():
+        if int(_counts[item_id]) > 0:
+            owned.append(str(item_id))
+    return owned
+
 func get_stack_value(item_id: String) -> float:
     var item: Dictionary = _find_item(item_id)
     if item.is_empty():

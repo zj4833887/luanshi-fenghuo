@@ -5,6 +5,8 @@ signal boss_defeated
 const BossDatabase := preload("res://game/scripts/campaign/boss_database.gd")
 const ARROW_SCENE := preload("res://game/scenes/enemies/arrow.tscn")
 const ENEMY_SCENE := preload("res://game/scenes/enemies/enemy.tscn")
+const ItemDatabase := preload("res://game/scripts/item_database.gd")
+const ITEM_PICKUP_SCENE := preload("res://game/scenes/objects/item_pickup.tscn")
 
 var boss_id: String = "zhangjiao"
 var boss_name: String = ""
@@ -271,4 +273,30 @@ func receive_authority_damage(amount: int, source_position: Vector2) -> void:
     var was_alive := current_health > 0
     super.receive_authority_damage(amount, source_position)
     if was_alive and current_health <= 0:
+        _spawn_relic_reward()
         boss_defeated.emit()
+
+## Bosses are the only source of relics. Draw one the run does not already own,
+## so the drop is always a real upgrade instead of a duplicate pickup.
+func _spawn_relic_reward() -> void:
+    if not BattleAuthority.is_authority:
+        return
+    var relic := ItemDatabase.get_unclaimed_relic(_owned_item_ids())
+    if relic.is_empty():
+        return
+    var pickup := ITEM_PICKUP_SCENE.instantiate()
+    get_parent().add_child(pickup)
+    pickup.global_position = global_position + Vector2(0.0, -20.0)
+    pickup.set("item", relic)
+
+## Collects every item id currently held by any player so the relic roll can skip
+## duplicates.
+func _owned_item_ids() -> Array:
+    var owned: Array = []
+    for player in get_tree().get_nodes_in_group("players"):
+        var runtime: Node = player.get("item_runtime")
+        if runtime == null:
+            continue
+        if runtime.has_method("get_owned_item_ids"):
+            owned.append_array(runtime.get_owned_item_ids())
+    return owned
