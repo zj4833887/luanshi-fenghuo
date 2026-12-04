@@ -263,14 +263,92 @@ func _bar(parent: Control, pos: Vector2, bar_size: Vector2, fill: Color, edge: C
 func _skill_slot(parent: Control, pos: Vector2, key: String, title: String, ultimate: bool) -> Label:
     var slot_size := Vector2(106, 108) if ultimate else Vector2(94, 108)
     var accent := Color(0.72, 0.22, 0.16, 0.95) if ultimate else GOLD_DARK
-    var slot := _panel(parent, slot_size, accent)
+    var slot := Control.new()
+    slot.name = "SkillSlot_%s" % key
+    slot.size = slot_size
     slot.position = pos
-    _label(slot, key, 12, GOLD if not ultimate else Color(1.0, 0.55, 0.40), Vector2(6, 2), Vector2(30, 20))
-    var title_label := _label(slot, title, 20 if not ultimate else 27,
+    slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    parent.add_child(slot)
+    var frame := TextureRect.new()
+    frame.name = "SlotFrame"
+    frame.position = Vector2.ZERO
+    frame.size = Vector2(slot_size.x, slot_size.x)
+    frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    frame.stretch_mode = TextureRect.STRETCH_SCALE
+    frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    var frame_path := "res://assets/ui/slot/slot_%d.png" % (2 if ultimate else 1)
+    if ResourceLoader.exists(frame_path):
+        frame.texture = load(frame_path)
+        frame.modulate = Color(1.0, 0.82, 0.74, 1.0) if ultimate else Color(1.0, 1.0, 1.0, 1.0)
+    slot.add_child(frame)
+    var icon := TextureRect.new()
+    icon.name = "SkillIcon"
+    var icon_size := slot_size.x * 0.68
+    icon.position = Vector2((slot_size.x - icon_size) * 0.5, (slot_size.x - icon_size) * 0.42)
+    icon.size = Vector2(icon_size, icon_size)
+    icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    icon.texture = load(_default_skill_icon(ultimate))
+    icon.modulate = Color(1.0, 0.86, 0.58, 1.0)
+    slot.add_child(icon)
+    var key_bg := ColorRect.new()
+    key_bg.position = Vector2(2, 2)
+    key_bg.size = Vector2(20, 18)
+    key_bg.color = Color(0.02, 0.02, 0.02, 0.72)
+    key_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    slot.add_child(key_bg)
+    _label(slot, key, 12, GOLD if not ultimate else Color(1.0, 0.55, 0.40), Vector2(2, 2), Vector2(20, 18), HORIZONTAL_ALIGNMENT_CENTER)
+    var caption := ColorRect.new()
+    caption.name = "SkillCaption"
+    caption.position = Vector2(3, slot_size.x - 30)
+    caption.size = Vector2(slot_size.x - 6, 27)
+    caption.color = Color(0.02, 0.02, 0.02, 0.78)
+    caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    slot.add_child(caption)
+    var title_label := _label(slot, title, 13,
         PAPER if not ultimate else Color(1.0, 0.76, 0.60),
-        Vector2(0, 26), Vector2(slot_size.x, 44), HORIZONTAL_ALIGNMENT_CENTER)
+        Vector2(0, slot_size.x - 30), Vector2(slot_size.x, 15), HORIZONTAL_ALIGNMENT_CENTER)
     title_label.name = "SkillTitle"
-    return _label(slot, "就绪", 11, MUTED, Vector2(0, 82), Vector2(slot_size.x - 8, 16), HORIZONTAL_ALIGNMENT_CENTER)
+    var state := _label(slot, "就绪", 10, MUTED,
+        Vector2(0, slot_size.x - 16), Vector2(slot_size.x, 13), HORIZONTAL_ALIGNMENT_CENTER)
+    state.name = "SkillState"
+    return state
+
+func _default_skill_icon(ultimate: bool) -> String:
+    if ultimate:
+        return "res://assets/ui/icon/icon_ring_crest.png"
+    return "res://assets/ui/icon/icon_sword_1.png"
+
+## Maps a skill entry to one of the sliced 24 UI icons so the dock reads as art
+## rather than a row of text boxes.
+const SKILL_ICON_BY_KEY := {
+    "sweep": "icon_sword_2",
+    "charge": "icon_sword_3",
+    "taunt": "icon_helmet_face",
+    "recover": "icon_leaf_stem",
+    "thrust": "icon_arrow_up",
+    "dash": "icon_arrow_up",
+    "counter": "icon_shield_round",
+    "seven_in": "icon_sword_1",
+    "roar": "icon_drum",
+    "stomp": "icon_mountain_snow",
+    "shield": "icon_shield_cross",
+    "arrow_rain": "icon_bow_arrow",
+    "fire_arrow": "icon_bow_arrow",
+    "trap": "icon_funnel",
+    "summon": "icon_scroll",
+    "heal": "icon_leaf_stem",
+    "wind": "icon_waves",
+    "poison": "icon_leaf_stem",
+}
+
+func _icon_for_skill(entry: Dictionary, ultimate: bool) -> String:
+    var key := str(entry.get("key", ""))
+    var icon_name := str(SKILL_ICON_BY_KEY.get(key, ""))
+    if icon_name == "":
+        return _default_skill_icon(ultimate)
+    return "res://assets/ui/icon/%s.png" % icon_name
 
 
 func _rule(parent: Control, pos: Vector2, size_value: Vector2, color: Color) -> void:
@@ -401,6 +479,13 @@ func _process(_delta: float) -> void:
                 var title_label := parent_slot.get_node_or_null("SkillTitle") as Label
                 if title_label != null:
                     title_label.text = str(entry.get("name", ""))
+                var icon := parent_slot.get_node_or_null("SkillIcon") as TextureRect
+                if icon != null:
+                    var icon_path := _icon_for_skill(entry, false)
+                    if ResourceLoader.exists(icon_path):
+                        icon.texture = load(icon_path)
+                    icon.modulate = Color(1.0, 0.86, 0.58, 1.0) if progress >= 0.999 \
+                        else Color(0.40, 0.42, 0.44, 0.9)
     elif player != null and is_instance_valid(player) and player.has_method("get_skill_progress"):
         var skill_progress: float = player.get_skill_progress()
         skill_bar.value = skill_progress * 100.0

@@ -19,6 +19,10 @@ const AFFIX_NAMES := {
     "fire_arrows": "火矢",
 }
 
+const HUD_UPDATE_INTERVAL := 0.2
+const HUD_HINT_DURATION := 0.25
+const BOSS_CLEAR_DELAY := 2.0
+
 var level_id: String = ""
 var difficulty_tier: int = 1
 var cycle_count: int = 0
@@ -40,6 +44,8 @@ var _reward_granted: bool = false
 var _next_enemy_id: int = 1
 var _boss_wave: bool = false
 var _boss_connected: bool = false
+var _hud_timer: float = 0.0
+var _boss_clear_timer: float = 0.0
 
 func setup(
     level_id_value: String,
@@ -64,6 +70,8 @@ func setup(
     _phase = "delay"
     _wave_index = -1
     _delay_timer = 0.0
+    _hud_timer = 0.0
+    _boss_clear_timer = 0.0
     set_physics_process(true)
     return true
 
@@ -79,11 +87,27 @@ func total_waves() -> int:
 func get_phase() -> String:
     return _phase
 
+func get_progress_text() -> String:
+    match _phase:
+        "delay":
+            var seconds := maxi(int(ceil(_delay_timer)), 0)
+            if _wave_index < 0:
+                return "准备迎敌 · %ds" % seconds
+            return "下一波来袭 · %ds" % seconds
+        "spawning", "waiting":
+            return "第 %d/%d 波 · 剩余 %d" % [_wave_index + 1, _waves.size(), _remaining_enemies()]
+        "boss_clear":
+            return "清场中 · Boss 即将登场"
+        "boss":
+            return "Boss 战 · 剩余 %d" % _remaining_enemies()
+    return ""
+
 func _physics_process(delta: float) -> void:
     if _phase == "idle" or _phase == "done":
         return
     if not BattleAuthority.is_authority:
         return
+    _tick_hud(delta)
     match _phase:
         "delay":
             _delay_timer -= delta
@@ -94,6 +118,11 @@ func _physics_process(delta: float) -> void:
         "waiting":
             if _wave_nodes_cleared():
                 _on_wave_cleared()
+        "boss_clear":
+            _boss_clear_timer -= delta
+            if _boss_clear_timer <= 0.0:
+                _phase = "boss"
+                _spawn_boss()
         "boss":
             if _boss_is_gone():
                 _finish()
@@ -105,7 +134,9 @@ func _begin_current_wave() -> void:
         return
     var wave: Dictionary = _waves[_wave_index]
     _boss_wave = bool(wave.get("boss", false))
-    _elite_affix = str(wave.get("elite", ""))
+    _elite_affix = ""
+    if not _boss_wave and _wave_index == _waves.size() - 1:
+        _elite_affix = LevelWaves.elite_affix_for(level_id, difficulty_tier, cycle_count)
     _elite_pending = _elite_affix != ""
     _wave_nodes.clear()
     _spawn_queue.clear()
@@ -119,8 +150,9 @@ func _begin_current_wave() -> void:
     wave_started.emit(_wave_index, _waves.size())
     _announce("第 %d / %d 波" % [_wave_index + 1, _waves.size()])
     if _boss_wave:
-        _phase = "boss"
-        _spawn_boss()
+        _phase = "boss_clear"
+        _boss_clear_timer = BOSS_CLEAR_DELAY
+        _announce("清场 · Boss 即将登场")
         return
     if _spawn_queue.is_empty():
         _phase = "waiting"
@@ -244,6 +276,29 @@ func _announce(text: String) -> void:
     if objective_manager != null and is_instance_valid(objective_manager):
         if objective_manager.has_method("notify_mechanic_progress"):
             objective_manager.call("notify_mechanic_progress", text, 2.2)
+
+func _tick_hud(delta: float) -> void:
+    if objective_manager == null or not is_instance_valid(objective_manager):
+        return
+    if not objective_manager.has_method("notify_mechanic_progress"):
+        return
+    _hud_timer += delta
+    if _hud_timer < HUD_UPDATE_INTERVAL:
+        return
+    _hud_timer = 0.0
+    var text := get_progress_text()
+    if text == "":
+        return
+    objective_manager.call("notify_mechanic_progress", text, HUD_HINT_DURATION)
+
+func _remaining_enemies() -> int:
+    if _phase == "boss" or _phase == "boss_clear":
+        return 0 if _boss_is_gone() else 1
+    var count := _spawn_queue.size()
+    for node in _wave_nodes:
+        if node != null and is_instance_valid(node) and not node.is_queued_for_deletion():
+            count += 1
+    return count
 
 func _pick_spawn_position() -> Vector2:
     var players := get_tree().get_nodes_in_group("players")

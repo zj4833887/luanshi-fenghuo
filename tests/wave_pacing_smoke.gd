@@ -1,0 +1,104 @@
+extends Node
+
+## Guards wave pacing and clear rewards for all 25 stages: every combat stage
+## has a readable wave curve, chapter enemy totals climb, boss stages end on a
+## boss wave, elite rolls are deterministic, and every clear pays out.
+
+const LevelDatabase := preload("res://game/scripts/campaign/level_database.gd")
+const LevelWaves := preload("res://game/scripts/campaign/level_waves.gd")
+const LevelRewards := preload("res://game/scripts/campaign/level_rewards.gd")
+const LevelWaveDirector := preload("res://game/scripts/campaign/level_wave_director.gd")
+
+const CHAPTER_ORDER: Array[String] = [
+    "chapter1", "chapter2", "chapter3", "chapter4", "chapter5",
+    "hidden_nazhong", "hidden_beimang",
+]
+
+var _total := 0
+var _failed := 0
+
+func _ready() -> void:
+    await get_tree().process_frame
+    _run()
+    print("RESULT total=%d failed=%d" % [_total, _failed])
+    get_tree().quit(1 if _failed > 0 else 0)
+
+func _run() -> void:
+    var level_ids: Array[String] = []
+    var chapter_totals := {}
+    for chapter_id in CHAPTER_ORDER:
+        var chapter: Dictionary = LevelDatabase.get_chapter(chapter_id)
+        var chapter_total := 0
+        for layer in chapter.get("layers", []):
+            for level in layer:
+                var level_id := str(level.get("id", ""))
+                var level_type := str(level.get("type", "battle"))
+                level_ids.append(level_id)
+                chapter_total += LevelWaves.total_enemies(level_id)
+                _check_level(level_id, level_type)
+        chapter_totals[chapter_id] = chapter_total
+
+    _check("level_count_is_25", level_ids.size() == 25)
+    var previous_total := -1
+    for chapter_id in CHAPTER_ORDER:
+        var total := int(chapter_totals.get(chapter_id, 0))
+        _check("chapter_enemies_increase:%s" % chapter_id, total > previous_total)
+        previous_total = total
+
+    _check("progress_text_format", _progress_text_for("spawning", 1, ["infantry"]) == "第 2/3 波 · 剩余 1")
+    _check("progress_delay_format", _progress_text_for("delay", 1, [], 2.4) == "下一波来袭 · 3s")
+
+func _check_level(level_id: String, level_type: String) -> void:
+    var non_combat := level_type == "event" or level_type == "rest" or LevelWaves.is_non_combat(level_id)
+    var waves := LevelWaves.wave_count(level_id)
+
+    if non_combat:
+        _check("non_combat:" + level_id, waves == 0)
+    else:
+        _check("wave_count>=2:" + level_id, waves >= 2)
+        _check("has_enemies:" + level_id, LevelWaves.total_enemies(level_id) >= 5)
+        if level_type == "boss":
+            var last: Dictionary = LevelWaves.get_waves(level_id)[waves - 1]
+            _check("boss_wave_last:" + level_id, bool(last.get("boss", false)))
+        else:
+            _check("no_boss_wave:" + level_id, not LevelWaves.has_boss_wave(level_id))
+        if level_id.begins_with("c1_"):
+            _check("chapter1_wave_count:" + level_id, waves == 3)
+            for wave in LevelWaves.get_waves(level_id):
+                if bool(wave.get("boss", false)):
+                    continue
+                var count := 0
+                for spawn in wave.get("spawns", []):
+                    count += int(spawn[1])
+                _check("chapter1_wave_size:%s:%d" % [level_id, count], count >= 3 and count <= 5)
+
+    var reward: Dictionary = LevelRewards.get_reward(level_id)
+    _check("reward_defined:" + level_id, LevelRewards.has_level(level_id))
+    _check("reward_gold:" + level_id, int(reward.get("gold", 0)) >= 1)
+    _check("reward_item:" + level_id, (reward.get("items", []) as Array).size() >= 1)
+    var expected_items := 3 if level_type == "boss" else 1
+    _check("reward_item_count:%s" % level_id, LevelRewards.reward_item_count(level_id) == expected_items)
+
+    var first := LevelWaves.elite_affix_for(level_id, 3, 2)
+    var second := LevelWaves.elite_affix_for(level_id, 3, 2)
+    _check("elite_deterministic:" + level_id, first == second)
+    if level_type == "boss":
+        _check("boss_no_elite:" + level_id, first == "")
+
+func _progress_text_for(phase: String, wave_index: int, queue: Array, delay: float = 0.0) -> String:
+    var director := LevelWaveDirector.new()
+    director.set("level_id", "c1_camp")
+    director.set("_waves", LevelWaves.get_waves("c1_camp"))
+    director.set("_wave_index", wave_index)
+    director.set("_phase", phase)
+    director.set("_spawn_queue", queue)
+    director.set("_delay_timer", delay)
+    var text := str(director.call("get_progress_text"))
+    director.free()
+    return text
+
+func _check(label: String, ok: bool) -> void:
+    _total += 1
+    if not ok:
+        _failed += 1
+        print("FAIL " + label)

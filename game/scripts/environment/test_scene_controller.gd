@@ -44,6 +44,12 @@ const PARALLAX_LAYERS := [
 ]
 const PARALLAX_ANCHOR_X := 480.0
 const PARALLAX_SPAN := 2400.0
+## The painted plates are 2400x1080 with the horizon/ground contact at this
+## row (see tools/paint_backgrounds.py). Aligning that row onto the physical
+## ground line is what keeps art and collision from drifting apart.
+const PARALLAX_ART_GROUND_Y := 980.0
+## World-space Y of the walkable surface (Ground sits at y=700, half height 30).
+const PARALLAX_GROUND_WORLD_Y := 670.0
 
 @export var selected_character: String = "guanyu"
 @export var level_id: String = ""
@@ -285,6 +291,36 @@ func _build_parallax_layers(backdrop_layer: CanvasLayer, key: String) -> bool:
         root.mouse_filter = Control.MOUSE_FILTER_IGNORE
         root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
         backdrop_layer.add_child(root)
+    # Solid plate under the painted ground row: the plates are 1080 tall and
+    # the camera can show further down than that, so without this the sky
+    # colour would leak below the terrain.
+    var ground_fill := root.get_node_or_null("GroundFill") as ColorRect
+    if ground_fill == null:
+        ground_fill = ColorRect.new()
+        ground_fill.name = "GroundFill"
+        ground_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        ground_fill.color = CHAPTER_THEMES.get(chapter_id, CHAPTER_THEMES["chapter1"])["ground"]
+        root.add_child(ground_fill)
+        root.move_child(ground_fill, 0)
+    # Tiling ground texture sits on top of the flat fill so the area below the
+    # walk line reads as dirt rather than a solid band.
+    var ground_tile := root.get_node_or_null("GroundTile") as TextureRect
+    if ground_tile == null:
+        ground_tile = TextureRect.new()
+        ground_tile.name = "GroundTile"
+        ground_tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        ground_tile.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+        ground_tile.stretch_mode = TextureRect.STRETCH_TILE
+        ground_tile.anchor_right = 0.0
+        ground_tile.anchor_bottom = 0.0
+        root.add_child(ground_tile)
+        root.move_child(ground_tile, 1)
+    var tile_path := "res://assets/backgrounds/layers/%s_tile.png" % key
+    if ResourceLoader.exists(tile_path):
+        ground_tile.texture = load(tile_path)
+        ground_tile.modulate = Color(1.0, 1.0, 1.0, 1.0)
+    else:
+        ground_tile.texture = null
     _parallax_layers.clear()
     for entry in available:
         var definition: Dictionary = entry["definition"]
@@ -296,8 +332,9 @@ func _build_parallax_layers(backdrop_layer: CanvasLayer, key: String) -> bool:
             layer.name = node_name
             layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
             layer.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-            layer.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-            layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+            layer.stretch_mode = TextureRect.STRETCH_SCALE
+            layer.anchor_right = 0.0
+            layer.anchor_bottom = 0.0
             root.add_child(layer)
         layer.texture = load(str(entry["path"]))
         var alpha := float(definition.get("alpha", 1.0))
@@ -323,21 +360,64 @@ func _update_parallax_backdrop(delta: float) -> void:
         return
     var target_x := _get_parallax_focus_x()
     _parallax_focus_x = lerpf(_parallax_focus_x, target_x, 1.0 - exp(-7.0 * delta))
-    var progress := clampf(
-        (_parallax_focus_x - PARALLAX_ANCHOR_X) / PARALLAX_SPAN, -0.15, 1.15
-    )
     var viewport_size := get_viewport().get_visible_rect().size
+    var camera := _get_active_camera()
+    if camera == null:
+        return
+    var zoom := maxf(camera.zoom.x, 0.01)
+    var cam_pos := camera.get_screen_center_position()
+    # World units visible on screen, plus margin so the plates always cover.
+    var world_w := viewport_size.x / zoom
+    var world_h := viewport_size.y / zoom
+    var art_w := 2400.0
+    var art_h := 1080.0
+    var world_per_px := maxf(world_w / art_w, world_h / art_h) * 1.06
+    var screen_per_px := world_per_px * zoom
+    var ground_screen_y := (PARALLAX_GROUND_WORLD_Y - cam_pos.y) * zoom + viewport_size.y * 0.5
+
+    var root := _parallax_layers[0]["node"].get_parent() as Control
+    var ground_fill := root.get_node_or_null("GroundFill") as ColorRect if root != null else null
+    var ground_tile := root.get_node_or_null("GroundTile") as TextureRect if root != null else null
+    var below_ground := maxf(0.0, viewport_size.y - ground_screen_y)
+    if ground_fill != null:
+        ground_fill.position = Vector2(0.0, ground_screen_y)
+        ground_fill.size = Vector2(viewport_size.x, below_ground)
+    if ground_tile != null and ground_tile.texture != null:
+        ground_tile.position = Vector2(0.0, ground_screen_y)
+        ground_tile.size = Vector2(viewport_size.x, below_ground)
+        ground_tile.modulate = Color(1.0, 1.0, 1.0, 0.55)
+
     for entry in _parallax_layers:
         var layer := entry["node"] as TextureRect
         if layer == null or not is_instance_valid(layer) or layer.texture == null:
             continue
         var texture_size := layer.texture.get_size()
-        var max_shift := 0.0
-        if texture_size.y > 0.0:
-            var covered_width := viewport_size.y * (texture_size.x / texture_size.y)
-            max_shift = maxf(0.0, (covered_width - viewport_size.x) * 0.5 - 6.0)
-        var offset := clampf(float(entry["shift"]) * progress, -max_shift, max_shift)
-        layer.position = Vector2(-offset, 0.0)
+        if texture_size.x <= 0.0 or texture_size.y <= 0.0:
+            continue
+        layer.size = texture_size * screen_per_px
+        # 0 = pinned to the anchor, 1 = locked to the camera (nearest layer).
+        var depth := clampf(float(entry["shift"]) / 200.0, 0.0, 1.0)
+        var art_center_world_x := PARALLAX_ANCHOR_X \
+            + (_parallax_focus_x - PARALLAX_ANCHOR_X) * (1.0 - depth * 0.92)
+        var center_screen_x := (art_center_world_x - cam_pos.x) * zoom + viewport_size.x * 0.5
+        layer.position = Vector2(
+            center_screen_x - texture_size.x * screen_per_px * 0.5,
+            ground_screen_y - PARALLAX_ART_GROUND_Y * screen_per_px
+        )
+
+func _get_active_camera() -> Camera2D:
+    if player != null and is_instance_valid(player):
+        var cam := player.get_node_or_null("Camera2D") as Camera2D
+        if cam != null and cam.is_current():
+            return cam
+    for peer_id in _player_nodes:
+        var node = _player_nodes[peer_id]
+        if node == null or not is_instance_valid(node):
+            continue
+        var cam := node.get_node_or_null("Camera2D") as Camera2D
+        if cam != null and cam.is_current():
+            return cam
+    return get_viewport().get_camera_2d()
 
 func _setup_backdrop_fade(backdrop_layer: CanvasLayer, sky: Color) -> void:
     var fade := backdrop_layer.get_node_or_null("SeamFade") as Control

@@ -4,6 +4,7 @@ extends RefCounted
 ## from a per-stage pool. Item ids must exist in ItemDatabase.
 
 const ItemDatabase := preload("res://game/scripts/item_database.gd")
+const LevelWaves := preload("res://game/scripts/campaign/level_waves.gd")
 
 const REWARDS := {
     "c1_camp": {"gold": 40, "items": ["G01", "W01", "E01"]},
@@ -36,7 +37,7 @@ const REWARDS := {
     "b1_boss": {"gold": 260, "items": ["C05", "R04", "R05"]},
 
     "c1_event": {"gold": 20, "items": ["T01"]},
-    "c1_rest": {"gold": 0, "items": []},
+    "c1_rest": {"gold": 10, "items": ["T01"]},
     "c5_jieting": {"gold": 25, "items": ["T02"]},
 }
 
@@ -52,32 +53,50 @@ static func gold_for(level_id: String) -> int:
 static func item_pool(level_id: String) -> Array:
     return get_reward(level_id).get("items", [])
 
-static func pick_item(level_id: String, rng: RandomNumberGenerator) -> String:
+static func is_boss_level(level_id: String) -> bool:
+    return LevelWaves.has_boss_wave(level_id)
+
+## Every clear grants one item; boss stages add two extra drops.
+static func reward_item_count(level_id: String) -> int:
+    return 3 if is_boss_level(level_id) else 1
+
+static func pick_items(level_id: String, rng: RandomNumberGenerator, count: int) -> Array:
     var pool := item_pool(level_id)
-    if pool.is_empty():
+    var picked: Array = []
+    if pool.is_empty() or count <= 0:
+        return picked
+    var start := rng.randi_range(0, pool.size() - 1) if rng != null else 0
+    for offset in count:
+        picked.append(str(pool[(start + offset) % pool.size()]))
+    return picked
+
+static func pick_item(level_id: String, rng: RandomNumberGenerator) -> String:
+    var picked := pick_items(level_id, rng, 1)
+    if picked.is_empty():
         return ""
-    var index := rng.randi_range(0, pool.size() - 1) if rng != null else 0
-    return str(pool[index])
+    return str(picked[0])
 
 ## Applies the stage reward to every live player. Returns a short summary used
 ## by the result screen. Safe to call offline or on the authority only.
 static func grant(players: Array, level_id: String, rng: RandomNumberGenerator) -> Dictionary:
     var reward := get_reward(level_id)
     var gold := int(reward.get("gold", 0))
-    var item_id := pick_item(level_id, rng)
+    var item_ids := pick_items(level_id, rng, reward_item_count(level_id))
     var granted := 0
     for player_node in players:
         if player_node == null or not is_instance_valid(player_node):
             continue
         if gold > 0 and player_node.has_method("add_gold"):
             player_node.add_gold(gold)
-        if item_id != "" and player_node.has_method("apply_item"):
-            var item := ItemDatabase.get_item(item_id)
-            if not item.is_empty():
-                player_node.apply_item(item)
+        if player_node.has_method("apply_item"):
+            for item_id in item_ids:
+                var item := ItemDatabase.get_item(str(item_id))
+                if not item.is_empty():
+                    player_node.apply_item(item)
         granted += 1
     return {
         "gold": gold,
-        "item_id": item_id,
+        "item_id": str(item_ids[0]) if not item_ids.is_empty() else "",
+        "item_ids": item_ids,
         "players": granted,
     }
