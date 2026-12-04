@@ -18,6 +18,7 @@ const SKILL_SCRIPTS := {
     "zhugeliang": ZhugeliangSkills,
     "huaxiong": HuaxiongSkills,
 }
+const HitStopRestorer := preload("res://game/scripts/combat/hit_stop_restorer.gd")
 const SKILL_SLOT_COUNT := 4
 const SKILL_SLOT_ACTIONS := ["skill_1", "skill_2", "skill_3", "skill_4"]
 
@@ -93,7 +94,6 @@ const ULTIMATE_SLASH_SCENE := preload("res://game/scenes/vfx/ultimate_slash.tscn
 var _shake_strength: float = 0.0
 var _shake_decay: float = 48.0
 var _hit_stop_active: bool = false
-var _hit_stop_token: int = 0
 var _skill_timer: float = 0.0
 var _ultimate_timer: float = 0.0
 var _slot_cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0]
@@ -636,19 +636,18 @@ func _start_hit_stop(duration: float = 0.06) -> void:
     if _hit_stop_active:
         return
     _hit_stop_active = true
-    _hit_stop_token += 1
-    var token := _hit_stop_token
     Engine.time_scale = 0.04
-    # Real-time timer: the old scaled timer made a 0.06s hit-stop last ~1.5s
-    # of wall time, and overlapping hits could leave the whole game at 4%
-    # speed — which reads as "the character cannot move".
-    var timer := get_tree().create_timer(duration, true, false, false)
-    await timer.timeout
-    if not is_instance_valid(self):
-        return
-    if token == _hit_stop_token:
-        Engine.time_scale = 1.0
-        _hit_stop_active = false
+    # A dedicated wall-clock timer node restores speed. SceneTimers created
+    # with ignore_time_scale still run slow in Godot 4.2, and _process on the
+    # player is itself scaled, so neither can be trusted to unfreeze.
+    var restorer: Node = HitStopRestorer.new()
+    restorer.duration_msec = int(duration * 1000.0)
+    restorer.player = self
+    get_tree().root.add_child(restorer)
+
+func _restore_from_hit_stop() -> void:
+    Engine.time_scale = 1.0
+    _hit_stop_active = false
 
 func _exit_tree() -> void:
     # Never leave the whole engine frozen if the player dies mid hit-stop.

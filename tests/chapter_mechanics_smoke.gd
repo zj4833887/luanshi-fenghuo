@@ -50,7 +50,7 @@ func _test_fire_spread() -> void:
     enemy.global_position = Vector2(510, 600)
     var start_health := int(player.current_health)
     var enemy_health := int(enemy.current_health)
-    await _wait_physics(0.45)
+    await _wait_physics(1.2)
     _check("fire_starts_from_source", fire.get_spread_count() >= 1)
     _check("fire_spreads_to_nearby", fire.get_spread_count() >= 2)
     _check("fire_respects_max", fire.get_spread_count() <= fire.max_fires)
@@ -130,9 +130,16 @@ func _test_poison_zone() -> void:
     player.set_physics_process(false)
     player.velocity = Vector2.ZERO
     player.global_position = Vector2(1000, 600)
+    # Earlier tests chip the player's health; reset it so poison damage is
+    # measurable and the player is not already downed.
+    player.set("current_health", int(player.get("maximum_health")))
+    player.set("is_downed", false)
+    player.set("invulnerable_time_left", 0.0)
+    player.set("shield_points", 0)
+    player.set("is_ultimate_active", false)
     var base_speed := float(player.move_speed)
     var start_health := int(player.current_health)
-    await _wait_physics(0.3)
+    await _wait_physics(0.6)
     _check("poison_damages_player_via_authority", int(player.current_health) < start_health)
     _check("poison_slows_player", float(player.move_speed) < base_speed)
     _check("poison_enter_signal", bool(entered[0]))

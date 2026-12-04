@@ -135,8 +135,16 @@ func _begin_current_wave() -> void:
     var wave: Dictionary = _waves[_wave_index]
     _boss_wave = bool(wave.get("boss", false))
     _elite_affix = ""
-    if not _boss_wave and _wave_index == _waves.size() - 1:
-        _elite_affix = LevelWaves.elite_affix_for(level_id, difficulty_tier, cycle_count)
+    if not _boss_wave:
+        # Per-wave elite marks (tier 3+) take priority; fall back to the
+        # legacy final-wave roll so older tables keep their behaviour.
+        var marked := LevelWaves.elite_affix_for_wave(
+            level_id, _wave_index, difficulty_tier, cycle_count
+        )
+        if marked != "":
+            _elite_affix = marked
+        elif _wave_index == _waves.size() - 1:
+            _elite_affix = LevelWaves.elite_affix_for(level_id, difficulty_tier, cycle_count)
     _elite_pending = _elite_affix != ""
     _wave_nodes.clear()
     _spawn_queue.clear()
