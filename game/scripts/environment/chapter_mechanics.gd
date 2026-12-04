@@ -4,6 +4,8 @@ const FIRE_SPREAD := preload("res://game/scripts/environment/fire_spread.gd")
 const NIGHT_VISION := preload("res://game/scripts/environment/night_vision.gd")
 const WIND_ZONE := preload("res://game/scripts/environment/wind_zone.gd")
 const POISON_ZONE := preload("res://game/scripts/environment/poison_zone.gd")
+const SIEGE_BARRAGE := preload("res://game/scripts/environment/siege_barrage.gd")
+const FROST_FIELD := preload("res://game/scripts/environment/frost_field.gd")
 
 const MECHANIC_CONFIG := {
     "chapter2": {
@@ -38,6 +40,18 @@ const MECHANIC_CONFIG := {
             "angle_variance_degrees": 32.0,
         },
     },
+    "chapter5": {
+        "siege": {
+            "enabled": true,
+            "volley_interval": 4.4,
+            "telegraph_time": 1.15,
+            "volley_radius": 120.0,
+            "arrows_per_volley": 8,
+            "player_damage": 24,
+            "enemy_damage": 15,
+            "max_pending": 5,
+        },
+    },
     "hidden_nazhong": {
         "poison": {
             "enabled": true,
@@ -49,13 +63,29 @@ const MECHANIC_CONFIG := {
             "slow_duration": 1.4,
         },
     },
+    "hidden_beimang": {
+        "frost": {
+            "enabled": true,
+            "zone_count": 3,
+            "zone_radius": 195.0,
+            "damage_interval": 1.2,
+            "damage_per_tick": 9,
+            "slow_ratio": 0.42,
+            "slow_duration": 1.2,
+            "drift_speed": 28.0,
+            "drift_interval": 3.5,
+            "projectile_drag": 0.45,
+        },
+    },
 }
 
 const CHAPTER_MECHANIC_IDS := {
     "chapter2": ["fire"],
     "chapter3": ["night"],
     "chapter4": ["wind"],
+    "chapter5": ["siege"],
     "hidden_nazhong": ["poison"],
+    "hidden_beimang": ["frost"],
 }
 
 var _mechanic_nodes: Dictionary = {}
@@ -79,6 +109,10 @@ func setup(chapter_value: String, level_value: String, objective_manager_value: 
                 _setup_wind(config, seed_value)
             "poison":
                 _setup_poison(config)
+            "siege":
+                _setup_siege(config, seed_value)
+            "frost":
+                _setup_frost(config, seed_value)
 
 func has_mechanic(mechanic_id: String) -> bool:
     return _mechanic_nodes.has(mechanic_id)
@@ -153,6 +187,51 @@ func _setup_poison(config: Dictionary) -> void:
     add_child(poison)
     _mechanic_nodes["poison"] = poison
     poison.local_zone_changed.connect(_on_poison_changed)
+
+func _setup_siege(config: Dictionary, seed_value: int) -> void:
+    var siege := SIEGE_BARRAGE.new()
+    siege.name = "SiegeBarrage"
+    siege.volley_interval = float(config.get("volley_interval", 4.6))
+    siege.telegraph_time = float(config.get("telegraph_time", 1.15))
+    siege.volley_radius = float(config.get("volley_radius", 120.0))
+    siege.arrows_per_volley = int(config.get("arrows_per_volley", 7))
+    siege.player_damage = int(config.get("player_damage", 22))
+    siege.enemy_damage = int(config.get("enemy_damage", 14))
+    siege.max_pending = int(config.get("max_pending", 5))
+    siege.setup(seed_value)
+    add_child(siege)
+    _mechanic_nodes["siege"] = siege
+    siege.volley_telegraphed.connect(_on_volley_telegraphed)
+    _show_hint("攻城箭雨：红色落点会先预警，及时离开", 3.2)
+
+func _setup_frost(config: Dictionary, seed_value: int) -> void:
+    var frost := FROST_FIELD.new()
+    frost.name = "FrostField"
+    frost.zone_count = int(config.get("zone_count", 3))
+    frost.zone_radius = float(config.get("zone_radius", 195.0))
+    frost.damage_interval = float(config.get("damage_interval", 1.2))
+    frost.damage_per_tick = int(config.get("damage_per_tick", 9))
+    frost.slow_ratio = float(config.get("slow_ratio", 0.42))
+    frost.slow_duration = float(config.get("slow_duration", 1.2))
+    frost.drift_speed = float(config.get("drift_speed", 28.0))
+    frost.drift_interval = float(config.get("drift_interval", 3.5))
+    frost.projectile_drag = float(config.get("projectile_drag", 0.45))
+    frost.setup(seed_value)
+    add_child(frost)
+    _mechanic_nodes["frost"] = frost
+    frost.local_frost_changed.connect(_on_frost_changed)
+    _show_hint("北邙寒风：冰雾会减速并拖慢箭矢", 3.2)
+
+func _on_volley_telegraphed(_index: int, _position_value: Vector2) -> void:
+    if not BattleAuthority.is_authority:
+        return
+    if _hint_cooldown > 0.0:
+        return
+    _show_hint("箭雨来袭，离开红圈", 1.8)
+
+func _on_frost_changed(zone_index: int) -> void:
+    if zone_index >= 0:
+        _show_hint("寒风侵体：移动减速，箭矢变慢", 2.4)
 
 func _on_fire_ignited(_index: int, position_value: Vector2) -> void:
     if not BattleAuthority.is_authority:

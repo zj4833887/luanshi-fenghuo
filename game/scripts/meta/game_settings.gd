@@ -10,6 +10,8 @@ var music_volume: float = 0.70
 var sfx_volume: float = 0.85
 var vibration_enabled: bool = true
 var fullscreen: bool = false
+## Frame cap. 60 keeps a laptop cool and quiet; 120 is for desktop play.
+var frame_cap: int = 60
 
 func _ready() -> void:
     load_settings()
@@ -24,6 +26,7 @@ func load_settings() -> void:
     sfx_volume = clampf(float(config.get_value("audio", "sfx", sfx_volume)), 0.0, 1.0)
     vibration_enabled = bool(config.get_value("input", "vibration", vibration_enabled))
     fullscreen = bool(config.get_value("display", "fullscreen", fullscreen))
+    frame_cap = clampi(int(config.get_value("display", "frame_cap", frame_cap)), 30, 240)
 
 func save_settings() -> void:
     var config := ConfigFile.new()
@@ -32,6 +35,7 @@ func save_settings() -> void:
     config.set_value("audio", "sfx", sfx_volume)
     config.set_value("input", "vibration", vibration_enabled)
     config.set_value("display", "fullscreen", fullscreen)
+    config.set_value("display", "frame_cap", frame_cap)
     config.save(SAVE_PATH)
 
 func apply_all() -> void:
@@ -40,6 +44,7 @@ func apply_all() -> void:
     apply_sfx()
     apply_vibration()
     apply_display()
+    apply_frame_cap()
 
 func apply_master() -> void:
     var bus := AudioServer.get_bus_index("Master")
@@ -68,6 +73,9 @@ func apply_display() -> void:
             DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
         )
 
+func apply_frame_cap() -> void:
+    Engine.max_fps = frame_cap
+
 func set_master(value: float) -> void:
     master_volume = clampf(value, 0.0, 1.0)
     apply_master()
@@ -91,6 +99,11 @@ func set_vibration(enabled: bool) -> void:
 func set_fullscreen(enabled: bool) -> void:
     fullscreen = enabled
     apply_display()
+    save_settings()
+
+func set_frame_cap(value: int) -> void:
+    frame_cap = clampi(value, 30, 240)
+    apply_frame_cap()
     save_settings()
 
 static func _to_db(value: float) -> float:
