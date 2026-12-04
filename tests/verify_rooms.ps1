@@ -68,25 +68,42 @@ foreach ($test in $tests) {
 
     Write-Host ("RUN   {0,-20}" -f $test.Name) -NoNewline
 
-    $job = Start-Job -ScriptBlock {
-        param($exe, $p, $scene)
-        Set-Location $p
-        & $exe --headless --path . $scene 2>&1 | Out-String
-    } -ArgumentList $godot, $root, $test.Scene
-
     $timeout = [int]$test.Timeout
-    $done = Wait-Job $job -Timeout $timeout
-    if (-not $done) {
+    # Codex 可能同时在跑 Godot，两个进程争 .godot 锁会把测试拖到超时。
+    # 这种是环境噪音不是真失败，所以超时后重试一次。
+    $attempt = 0
+    $maxAttempts = 2
+    $done = $null
+    $out = $null
+    while ($attempt -lt $maxAttempts) {
+        $attempt++
+        $job = Start-Job -ScriptBlock {
+            param($exe, $p, $scene)
+            Set-Location $p
+            & $exe --headless --path . $scene 2>&1 | Out-String
+        } -ArgumentList $godot, $root, $test.Scene
+
+        $done = Wait-Job $job -Timeout $timeout
+        if ($done) {
+            $out = Receive-Job $job
+            Remove-Job $job -Force -ErrorAction SilentlyContinue
+            break
+        }
         Stop-Job $job -ErrorAction SilentlyContinue
         Remove-Job $job -Force -ErrorAction SilentlyContinue
+        if ($attempt -lt $maxAttempts) {
+            Write-Host "  RETRY (another Godot may hold the .godot lock)" -ForegroundColor DarkYellow
+            Start-Sleep -Seconds 3
+        }
+    }
+
+    if (-not $done) {
         Write-Host "  TIMEOUT" -ForegroundColor Red
         $failed++
-        $results += [pscustomobject]@{ Name = $test.Name; Status = "FAIL"; Detail = "timeout ${timeout}s" }
+        $results += [pscustomobject]@{ Name = $test.Name; Status = "FAIL"; Detail = "timeout ${timeout}s x${maxAttempts}" }
         continue
     }
 
-    $out = Receive-Job $job
-    Remove-Job $job -Force -ErrorAction SilentlyContinue
     if ($out -is [array]) { $out = $out -join "`n" }
     $text = [string]$out
 
