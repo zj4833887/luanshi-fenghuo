@@ -738,7 +738,7 @@ func _spawn_attack_slash() -> void:
     slash.scale = Vector2(facing * 0.8, 0.8)
     slash.modulate = Color(1.0, 0.95, 0.75, 0.85)
     get_parent().add_child(slash)
-    slash.global_position = global_position + Vector2(facing * 50.0, -42.0)
+    slash.global_position = global_position + Vector2(facing * 55.0, -100.0)
 
 func _emit_hit_event(target: Node, amount: int, attack_kind: String) -> void:
     if CombatEventBus == null:

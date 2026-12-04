@@ -18,10 +18,16 @@ func _ready() -> void:
         ink.modulate = smoke_color
         ink.play("default")
     scale = Vector2(1.0, 0.85)
+    # The spawner sets global_position right after add_child, so defer the
+    # tween: reading position.y in _ready would start the drift from 0.
+    _start_tween.call_deferred()
+
+func _start_tween() -> void:
+    var origin_y := position.y
     var tween := create_tween()
     tween.set_parallel(true)
     # Slight upward drift plus a widening plume as the body burns away.
-    tween.tween_property(self, "position:y", position.y - 26.0, RISE_DURATION).set_ease(Tween.EASE_OUT)
+    tween.tween_property(self, "position:y", origin_y - 26.0, RISE_DURATION).set_ease(Tween.EASE_OUT)
     tween.tween_property(self, "scale", Vector2(1.25, 1.0), RISE_DURATION).set_ease(Tween.EASE_OUT)
     tween.tween_property(self, "modulate:a", 0.0, FADE_DURATION).set_delay(RISE_DURATION)
     tween.chain().tween_callback(queue_free)

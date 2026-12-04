@@ -36,6 +36,8 @@ var network_enemy_id: int = 0
 var _last_hit_attacker: Node = null
 var _stun_timer: float = 0.0
 var _base_modulate: Color = Color(1, 1, 1, 1)
+var _flash_tween: Tween = null
+var _recoil_tween: Tween = null
 var depth_offset: float = 0.0
 var _base_sprite_offset: Vector2 = Vector2.ZERO
 var _visual_depth_scale: float = DEPTH_Y_SCALE
@@ -262,17 +264,23 @@ func receive_authority_damage(amount: int, source_position: Vector2) -> void:
     health_changed.emit(current_health, maximum_health)
     queue_redraw()
     var knockback_direction := signf(global_position.x - source_position.x)
-    velocity.x += knockback_direction * 180.0
-    _stun_timer = 0.12
+    velocity.x += knockback_direction * 220.0
+    _stun_timer = 0.18
     if sprite != null:
+        if sprite.has_method("play_hit"):
+            sprite.call("play_hit", 0.18)
         sprite.modulate = Color(1.8, 1.55, 1.35)
-        var flash := create_tween()
-        flash.tween_property(sprite, "modulate", _base_modulate, 0.12)
+        if _flash_tween != null and _flash_tween.is_valid():
+            _flash_tween.kill()
+        _flash_tween = create_tween()
+        _flash_tween.tween_property(sprite, "modulate", _base_modulate, 0.16)
+        _play_hit_recoil(knockback_direction)
     _sync_health_to_clients()
     if current_health == 0:
         var death_effect := DEATH_EFFECT_SCENE.instantiate()
         get_parent().add_child(death_effect)
         death_effect.global_position = global_position
+        VfxDirector.spawn_kill_smoke(get_parent(), global_position)
         AudioDirector.play_varied("enemy_die", -6.0)
         InputSetup.vibrate(0.3, 0.45, 0.1)
         if BattleAuthority.is_authority:
@@ -288,6 +296,18 @@ func receive_authority_damage(amount: int, source_position: Vector2) -> void:
             _emit_kill_event.call_deferred(kill_event)
             died.emit()
             queue_free()
+
+## Short lean away from the blow so a hit reads even when the body art has no
+## authored hit pose. Rotation is untouched by the depth code, so it is safe.
+func _play_hit_recoil(direction: float) -> void:
+    if sprite == null:
+        return
+    if _recoil_tween != null and _recoil_tween.is_valid():
+        _recoil_tween.kill()
+    sprite.rotation = 0.0
+    _recoil_tween = create_tween()
+    _recoil_tween.tween_property(sprite, "rotation", direction * 0.16, 0.05)
+    _recoil_tween.tween_property(sprite, "rotation", 0.0, 0.16).set_ease(Tween.EASE_OUT)
 
 func _emit_kill_event(event_payload: Dictionary) -> void:
     if CombatEventBus != null:
