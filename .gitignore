@@ -19,6 +19,7 @@ docs/parallel/
 _tmp*
 _dbg*
 _cap*.txt
+_rm*.txt
 
 # Archives and reference-only material
 *.zip
