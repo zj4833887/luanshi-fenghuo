@@ -82,5 +82,7 @@ func _ready() -> void:
 
 func _on_difficulty_selected(difficulty: int) -> void:
     GameState.selected_difficulty = difficulty
+    if RunState != null:
+        RunState.end_run()
     UIFactory.play_confirm()
     get_tree().change_scene_to_packed(CHARACTER_SELECT_SCENE)

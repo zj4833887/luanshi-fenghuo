@@ -7,6 +7,7 @@ extends Node
 signal changed(gold: int, item_count: int)
 
 const ItemDatabase := preload("res://game/scripts/item_database.gd")
+const SAVE_PATH := "user://run_save.cfg"
 
 var active: bool = false
 var gold: int = 0
@@ -20,6 +21,7 @@ func begin_run(starting_gold: int = 0) -> void:
     item_ids.clear()
     talisman.clear()
     levels_cleared = 0
+    clear_save()
     changed.emit(gold, item_ids.size())
 
 func end_run() -> void:
@@ -28,13 +30,22 @@ func end_run() -> void:
     item_ids.clear()
     talisman.clear()
     levels_cleared = 0
+    clear_save()
     changed.emit(gold, item_ids.size())
 
 func bank_from_player(player_node: Node) -> void:
     if player_node == null or not is_instance_valid(player_node):
         return
-    active = true
-    gold = int(player_node.get("gold"))
+    snapshot_from_player(player_node, false)
+    levels_cleared += 1
+    save_run()
+
+func snapshot_from_player(player_node: Node, write_save: bool = true) -> void:
+    if player_node == null or not is_instance_valid(player_node):
+        return
+    if not active:
+        return
+    gold = maxi(int(player_node.get("gold")), 0)
     item_ids.clear()
     var raw_items = player_node.get("items")
     if raw_items is Array:
@@ -42,8 +53,9 @@ func bank_from_player(player_node: Node) -> void:
             item_ids.append(str(raw_id))
     var raw_talisman = player_node.get("talisman")
     talisman = raw_talisman.duplicate() if raw_talisman is Dictionary else {}
-    levels_cleared += 1
     changed.emit(gold, item_ids.size())
+    if write_save:
+        save_run()
 
 func apply_to_player(player_node: Node) -> void:
     if not active or player_node == null or not is_instance_valid(player_node):
@@ -68,3 +80,74 @@ func apply_to_player(player_node: Node) -> void:
 
 func summary() -> String:
     return "金币 %d ｜ 行囊 %d 件" % [gold, item_ids.size()]
+
+func to_dict() -> Dictionary:
+    return {
+        "active": active,
+        "gold": gold,
+        "item_ids": item_ids.duplicate(),
+        "talisman": talisman.duplicate(true),
+        "levels_cleared": levels_cleared,
+        "chapter_id": GameState.selected_chapter,
+        "character_id": GameState.selected_character,
+        "difficulty": GameState.selected_difficulty,
+        "run_seed": GameState.run_seed,
+        "cycle_count": GameState.cycle_count,
+    }
+
+func from_dict(data: Dictionary) -> void:
+    active = bool(data.get("active", false))
+    gold = maxi(int(data.get("gold", 0)), 0)
+    item_ids.clear()
+    var raw_items = data.get("item_ids", [])
+    if raw_items is Array:
+        for raw_id in raw_items:
+            item_ids.append(str(raw_id))
+    var raw_talisman = data.get("talisman", {})
+    talisman = raw_talisman.duplicate(true) if raw_talisman is Dictionary else {}
+    levels_cleared = maxi(int(data.get("levels_cleared", 0)), 0)
+    var chapter := str(data.get("chapter_id", ""))
+    if chapter != "":
+        GameState.selected_chapter = chapter
+    var character := str(data.get("character_id", ""))
+    if character != "":
+        GameState.selected_character = character
+    GameState.selected_difficulty = clampi(int(data.get("difficulty", 1)), 1, 5)
+    GameState.run_seed = int(data.get("run_seed", 0))
+    GameState.cycle_count = maxi(int(data.get("cycle_count", 0)), 0)
+    changed.emit(gold, item_ids.size())
+
+func save_run() -> void:
+    if not active:
+        return
+    if NetworkManager != null and NetworkManager.is_network_active():
+        return
+    var config := ConfigFile.new()
+    config.set_value("run", "data", to_dict())
+    config.save(SAVE_PATH)
+
+func load_run() -> bool:
+    var config := ConfigFile.new()
+    if config.load(SAVE_PATH) != OK:
+        return false
+    var data = config.get_value("run", "data", {})
+    if not data is Dictionary:
+        return false
+    from_dict(data)
+    return active
+
+func has_save() -> bool:
+    return bool(peek_save().get("active", false))
+
+func peek_save() -> Dictionary:
+    if not FileAccess.file_exists(SAVE_PATH):
+        return {}
+    var config := ConfigFile.new()
+    if config.load(SAVE_PATH) != OK:
+        return {}
+    var data = config.get_value("run", "data", {})
+    return data if data is Dictionary else {}
+
+func clear_save() -> void:
+    if FileAccess.file_exists(SAVE_PATH):
+        DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))

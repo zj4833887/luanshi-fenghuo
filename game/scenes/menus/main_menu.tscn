@@ -56,6 +56,10 @@ layout_mode = 2
 custom_minimum_size = Vector2(560, 0)
 theme_override_constants/separation = 10
 
+[node name="ContinueButton" type="Button" parent="LeftColumn/MenuBox"]
+layout_mode = 2
+text = "继续本局"
+
 [node name="SinglePlayerButton" type="Button" parent="LeftColumn/MenuBox"]
 layout_mode = 2
 text = "单人出征"

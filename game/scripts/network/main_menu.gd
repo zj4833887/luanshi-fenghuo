@@ -3,6 +3,7 @@ extends Control
 const NETWORK_LOBBY_SCENE := preload("res://game/scenes/network/network_lobby.tscn")
 
 @onready var host_button: Button = $LeftColumn/MenuBox/HostButton
+@onready var continue_button: Button = $LeftColumn/MenuBox/ContinueButton
 @onready var single_player_button: Button = $LeftColumn/MenuBox/SinglePlayerButton
 @onready var address_input: LineEdit = $LeftColumn/MenuBox/AddressInput
 @onready var join_button: Button = $LeftColumn/MenuBox/JoinButton
@@ -14,9 +15,11 @@ var last_address: String = "127.0.0.1"
 func _ready() -> void:
 	UIFactory.style_screen(self, "res://assets/backgrounds/chapter2.png")
 	UIFactory.prepare_button(single_player_button)
+	UIFactory.prepare_button(continue_button)
 	UIFactory.prepare_button(host_button)
 	UIFactory.prepare_button(join_button)
 	UIFactory.prepare_button(codex_button)
+	continue_button.pressed.connect(_on_continue_pressed)
 	host_button.pressed.connect(_on_host_pressed)
 	single_player_button.pressed.connect(_on_single_player_pressed)
 	join_button.pressed.connect(_on_join_pressed)
@@ -28,7 +31,46 @@ func _ready() -> void:
 	NetworkManager.reconnect_succeeded.connect(_on_reconnect_succeeded)
 	NetworkManager.reconnect_failed.connect(_on_reconnect_failed)
 	AudioDirector.play_music("menu")
+	_refresh_continue_button()
+	if continue_button.visible:
+		continue_button.grab_focus()
+		return
 	single_player_button.grab_focus()
+
+func _refresh_continue_button() -> void:
+	var has_run := RunState != null and RunState.has_save()
+	continue_button.visible = has_run
+	if not has_run:
+		continue_button.text = "继续本局"
+		return
+	var data := RunState.peek_save()
+	var chapter := str(data.get("chapter_id", "chapter1"))
+	var layer := int(data.get("levels_cleared", 0))
+	var chapter_name := chapter
+	var level_db := load("res://game/scripts/campaign/level_database.gd")
+	var info: Dictionary = level_db.get_chapter(chapter)
+	if not info.is_empty():
+		chapter_name = str(info.get("name", chapter))
+	continue_button.text = "继续本局 ｜ %s · 已过 %d 关" % [chapter_name, layer]
+
+func _on_continue_pressed() -> void:
+	if RunState == null or not RunState.load_run():
+		status_label.text = "没有可继续的进度"
+		_refresh_continue_button()
+		return
+	UIFactory.play_confirm()
+	var packed := load("res://game/scenes/menus/campaign_map.tscn") as PackedScene
+	if packed == null:
+		status_label.text = "战役地图缺失"
+		return
+	var map: Node = packed.instantiate()
+	if map.has_method("set_chapter"):
+		map.set_chapter(GameState.selected_chapter)
+	get_tree().root.add_child(map)
+	var previous := get_tree().current_scene
+	get_tree().current_scene = map
+	if previous == self:
+		previous.queue_free()
 
 func _on_host_pressed() -> void:
 	var result := NetworkManager.host_game()

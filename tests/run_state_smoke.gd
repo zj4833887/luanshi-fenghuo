@@ -9,6 +9,7 @@ var _failed: int = 0
 func _ready() -> void:
     _test_begin_and_bank()
     _test_apply_restores_gold_and_items()
+    _test_save_round_trip()
     _test_end_run_clears()
     print("RESULT total=%d failed=%d" % [_passed + _failed, _failed])
     get_tree().quit(1 if _failed > 0 else 0)
@@ -57,3 +58,41 @@ func _test_end_run_clears() -> void:
     _check("end_run_gold_zero", RunState.gold == 0)
     _check("end_run_items_zero", RunState.item_ids.is_empty())
     _check("end_run_levels_zero", RunState.levels_cleared == 0)
+
+func _test_save_round_trip() -> void:
+    RunState.clear_save()
+    GameState.selected_chapter = "chapter2"
+    GameState.selected_character = "zhaoyun"
+    GameState.selected_difficulty = 3
+    GameState.run_seed = 424242
+    GameState.cycle_count = 2
+    RunState.begin_run()
+    var player := _make_player()
+    player.gold = 777
+    player.items.append("G01")
+    RunState.snapshot_from_player(player)
+    player.queue_free()
+    _check("save_file_written", RunState.has_save())
+    _check("save_levels", RunState.levels_cleared == 0)
+
+    RunState.active = false
+    RunState.gold = 0
+    RunState.item_ids.clear()
+    _check("save_load_ok", RunState.load_run())
+    _check("save_restores_active", RunState.active)
+    _check("save_restores_gold", RunState.gold == 777)
+    _check("save_restores_items", RunState.item_ids.size() == 1)
+    _check("save_restores_chapter", GameState.selected_chapter == "chapter2")
+    _check("save_restores_character", GameState.selected_character == "zhaoyun")
+    _check("save_restores_difficulty", GameState.selected_difficulty == 3)
+    _check("save_restores_seed", GameState.run_seed == 424242)
+    _check("save_restores_cycle", GameState.cycle_count == 2)
+
+    var restored := _make_player()
+    RunState.apply_to_player(restored)
+    RunState.apply_to_player(restored)
+    _check("save_apply_no_duplicate_items", restored.items.size() == 1)
+    _check("save_apply_gold", int(restored.gold) == 777)
+    restored.queue_free()
+    RunState.clear_save()
+    _check("save_cleared", not RunState.has_save())

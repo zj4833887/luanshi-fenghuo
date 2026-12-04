@@ -133,6 +133,10 @@ func _on_return_menu() -> void:
     if _returning_to_menu:
         return
     _returning_to_menu = true
+    if RunState != null and RunState.active:
+        var host := get_tree().current_scene
+        if host != null and host.get("player") != null:
+            RunState.snapshot_from_player(host.get("player"))
     get_tree().paused = false
     AudioDirector.stop_music()
     if NetworkManager.is_network_active():

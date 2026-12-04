@@ -64,7 +64,8 @@ func _ready() -> void:
     if GameState.run_seed == 0:
         GameState.begin_run()
     if RunState != null and not RunState.active:
-        RunState.begin_run()
+        if not RunState.load_run():
+            RunState.begin_run()
     if RunState != null:
         var subtitle := root_subtitle_with_run()
         var subtitle_label := get_node_or_null("Subtitle") as Label
