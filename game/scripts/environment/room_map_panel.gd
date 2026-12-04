@@ -15,7 +15,10 @@ const PAD := 8.0
 const MAX_WIDTH := 210.0
 const MAX_HEIGHT := 76.0
 
-const COLOR_BG := Color(0.05, 0.045, 0.038, 0.78)
+# The map sits on top of the painted palisade banner, and at 0.78 alpha the
+# banner's gold trim bled through the graph and the caption, which made both
+# look like rendering artefacts. Nearly opaque keeps the shape readable.
+const COLOR_BG := Color(0.05, 0.045, 0.038, 0.94)
 const COLOR_EDGE_FAINT := Color(0.62, 0.50, 0.30, 0.22)
 const COLOR_EDGE_WALKED := Color(0.88, 0.71, 0.34, 0.85)
 const COLOR_UNKNOWN := Color(0.42, 0.36, 0.26, 0.55)

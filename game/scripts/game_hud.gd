@@ -122,13 +122,16 @@ func _build_ui() -> void:
     _rule(objective_panel, Vector2(16, 94), Vector2(808, 1), Color(0.84, 0.66, 0.28, 0.55))
 
     # Room progress chip ----------------------------------------------------
-    room_chip = _panel(root, Vector2(250, 82), Color(0.56, 0.44, 0.22, 0.9))
+    room_chip = _chip_panel(root, Vector2(250, 82), Color(0.56, 0.44, 0.22, 0.9))
     _anchor(room_chip, 0.0, 0.0, 0.0, 0.0, 36, 22, 286, 104)
     room_chip.visible = false
-    room_progress_label = _label(room_chip, "第 1 / 1 间", 22, GOLD,
-        Vector2(12, 3), Vector2(226, 30), HORIZONTAL_ALIGNMENT_CENTER)
+    # The chip is 250 wide and the title can reach 第 5 层 · 已探 12 间, which at
+    # font 22 plus a 3px outline ran past the gold bracket and read as a clipped
+    # label. 18pt with a 214px box fits every layer/room count in the campaign.
+    room_progress_label = _label(room_chip, "第 1 / 1 间", 18, GOLD,
+        Vector2(18, 4), Vector2(214, 28), HORIZONTAL_ALIGNMENT_CENTER)
     room_progress_hint = _label(room_chip, "房间进度", 11, MUTED,
-        Vector2(12, 32), Vector2(226, 16), HORIZONTAL_ALIGNMENT_CENTER)
+        Vector2(18, 34), Vector2(214, 16), HORIZONTAL_ALIGNMENT_CENTER)
     room_progress_bar = _bar(room_chip, Vector2(14, 56), Vector2(222, 6), GOLD_DARK, GOLD)
     room_progress_bar.max_value = 1.0
     room_progress_bar.value = 1.0
@@ -139,13 +142,15 @@ func _build_ui() -> void:
     room_map.name = "RoomMap"
     room_map.visible = false
     root.add_child(room_map)
-    _anchor(room_map, 0.0, 0.0, 0.0, 0.0, 36, 112, 246, 212)
+    # Sits flush under the chip (which ends at y=104) instead of at 112 with a
+    # 10px gap, and stops at 214 so it clears the palisade banner below.
+    _anchor(room_map, 0.0, 0.0, 0.0, 0.0, 36, 106, 246, 202)
 
     # Boss header -----------------------------------------------------------
-    boss_panel = _panel(root, Vector2(840, 78), Color(0.62, 0.18, 0.14, 0.95))
+    boss_panel = _chip_panel(root, Vector2(840, 78), Color(0.62, 0.18, 0.14, 0.95))
     _anchor(boss_panel, 0.5, 0.0, 0.5, 0.0, -420, 132, 420, 210)
     boss_panel.visible = false
-    var portrait_frame := _panel(boss_panel, Vector2(62, 62), GOLD_DARK)
+    var portrait_frame := _chip_panel(boss_panel, Vector2(62, 62), GOLD_DARK, 8)
     portrait_frame.position = Vector2(8, 8)
     boss_portrait = TextureRect.new()
     boss_portrait.position = Vector2(10, 10)
@@ -159,18 +164,22 @@ func _build_ui() -> void:
     boss_bar.show_percentage = true
 
     # Top-right counters ----------------------------------------------------
-    var counter_panel := _panel(root, Vector2(370, 80), Color(0.45, 0.36, 0.20, 0.9))
+    var counter_panel := _chip_panel(root, Vector2(370, 80), Color(0.45, 0.36, 0.20, 0.9))
     _anchor(counter_panel, 1.0, 0.0, 1.0, 0.0, -406, 26, -36, 106)
     kill_label = _label(counter_panel, "击杀: 0", 18, PAPER, Vector2(14, 24), Vector2(112, 32))
     gold_label = _label(counter_panel, "金币: 0", 18, PAPER, Vector2(130, 24), Vector2(112, 32))
     item_label = _label(counter_panel, "道具: 0", 18, PAPER, Vector2(246, 24), Vector2(112, 32))
-    network_label = _label(root, "", 13, MUTED, Vector2.ZERO, Vector2.ZERO, HORIZONTAL_ALIGNMENT_RIGHT)
-    _anchor(network_label, 1.0, 0.0, 1.0, 0.0, -560, 110, -36, 132)
+    # The label is drawn on top of the painted camp, which is a busy sepia plate:
+    # 13pt with a 3px outline turned to mush. Give it the same dark plate the
+    # rest of the HUD uses and a size that survives at 1080p.
+    var net_chip := _chip_panel(root, Vector2(360, 30), Color(0.45, 0.36, 0.20, 0.9))
+    _anchor(net_chip, 1.0, 0.0, 1.0, 0.0, -396, 106, -36, 136)
+    network_label = _label(net_chip, "", 14, MUTED, Vector2(8, 0), Vector2(344, 30), HORIZONTAL_ALIGNMENT_RIGHT)
 
     # Player card -----------------------------------------------------------
     var card := _panel(root, Vector2(430, 176), Color(0.52, 0.42, 0.22, 0.92))
     _anchor(card, 0.0, 1.0, 0.0, 1.0, 36, -212, 466, -36)
-    var player_frame := _panel(card, Vector2(104, 116), GOLD_DARK)
+    var player_frame := _chip_panel(card, Vector2(104, 116), GOLD_DARK, 10)
     player_frame.position = Vector2(14, 14)
     player_portrait = TextureRect.new()
     player_portrait.position = Vector2(17, 17)
@@ -258,6 +267,27 @@ func _panel(parent: Control, panel_size: Vector2, accent: Color) -> Panel:
     style.set_corner_radius_all(2)
     style.shadow_color = Color(0, 0, 0, 0.45)
     style.shadow_size = 6
+    panel.add_theme_stylebox_override("panel", style)
+    parent.add_child(panel)
+    return panel
+
+## Same as _panel, but for chips whose rect is smaller than the 256x256 panel
+## art. That art carries a ~14px black bevel plus gold corner brackets; on a
+## 250x82 chip the bevel eats a fifth of the height and reads as a black slab
+## sitting on the label. Small chips therefore use a flat plate with a gold
+## hairline, which stays legible at any size and matches the HUD's flat bars.
+func _chip_panel(parent: Control, panel_size: Vector2, accent: Color, _margin: int = 12) -> Panel:
+    var panel := Panel.new()
+    panel.size = panel_size
+    panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    var style := StyleBoxFlat.new()
+    style.bg_color = Color(0.075, 0.055, 0.045, 0.90)
+    style.border_color = Color(accent.r, accent.g, accent.b, 0.85)
+    style.set_border_width_all(1)
+    style.border_width_top = 2
+    style.set_corner_radius_all(3)
+    style.shadow_color = Color(0, 0, 0, 0.45)
+    style.shadow_size = 4
     panel.add_theme_stylebox_override("panel", style)
     parent.add_child(panel)
     return panel
