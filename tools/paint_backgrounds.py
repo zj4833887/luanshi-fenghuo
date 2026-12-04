@@ -630,49 +630,82 @@ def make_ground_tile(base: tuple[int, int, int], dark: tuple[int, int, int],
                      light: tuple[int, int, int], seed: int) -> Image.Image:
     """Seamless ground strip: wrapping noise texture with wrapped debris.
 
-    The engine stretches this with STRETCH_TILE below the walk line, so the
-    strip has to be exactly 1024x256 and must tile with no visible seam.
+    The engine stretches this with STRETCH_TILE to fill everything below the
+    walk line, so the strip is magnified roughly 1.6x vertically. That means
+    fine grain disappears and only LARGE-SCALE value contrast survives, so
+    this deliberately uses big, high-contrast patches plus scattered stones
+    and tufts rather than a fine speckle.
     """
     rng = np.random.default_rng(seed)
-    n = tileable_fbm(TILE_W, TILE_H, 5, 12, seed, gain=0.55)
-    n2 = tileable_fbm(TILE_W, TILE_H, 4, 48, seed + 31, gain=0.5)
-    mix = np.clip(n * 0.7 + n2 * 0.3, 0.0, 1.0)[:, :, None]
-    base_arr = np.array(base, dtype=np.float32)[None, None, :]
+    # Two scales: broad patches (read after stretching) + a light grain.
+    broad = tileable_fbm(TILE_W, TILE_H, 3, 5, seed, gain=0.6)
+    grain = tileable_fbm(TILE_W, TILE_H, 4, 40, seed + 31, gain=0.5)
+    mix = np.clip(broad * 0.82 + grain * 0.18, 0.0, 1.0)
+    # Widen the histogram so the ground is not a single flat tone.
+    mix = np.clip((mix - 0.5) * 1.85 + 0.5, 0.0, 1.0)
+
+    deep = tuple(max(0, c - 20) for c in dark)
+    bright = tuple(min(255, c + 30) for c in light)
+    deep_arr = np.array(deep, dtype=np.float32)[None, None, :]
     dark_arr = np.array(dark, dtype=np.float32)[None, None, :]
+    base_arr = np.array(base, dtype=np.float32)[None, None, :]
     light_arr = np.array(light, dtype=np.float32)[None, None, :]
-    rgb = np.where(mix < 0.5,
-                   dark_arr + (base_arr - dark_arr) * (mix * 2.0),
-                   base_arr + (light_arr - base_arr) * ((mix - 0.5) * 2.0))
+    bright_arr = np.array(bright, dtype=np.float32)[None, None, :]
+    m = mix[:, :, None]
+    lo = np.where(m < 0.5, deep_arr + (dark_arr - deep_arr) * (m * 2.0),
+                  dark_arr + (base_arr - dark_arr) * ((m - 0.5) * 2.0))
+    hi = np.where(m < 0.5, base_arr + (light_arr - base_arr) * (m * 2.0),
+                  light_arr + (bright_arr - light_arr) * ((m - 0.5) * 2.0))
+    rgb = np.where(m < 0.34, lo, hi)
     alpha = np.full((TILE_H, TILE_W, 1), 255.0, dtype=np.float32)
     tile = Image.fromarray(np.concatenate([rgb, alpha], axis=2).astype(np.uint8), "RGBA")
     draw = Painter(tile)
-    # Pebbles, drawn three times and wrapped so the seam stays invisible.
-    for _ in range(260):
+
+    # Broad trodden patches: big soft ellipses that survive magnification.
+    for _ in range(26):
         x = int(rng.integers(0, TILE_W))
         y = int(rng.integers(0, TILE_H))
-        r = int(rng.integers(2, 9))
-        shade = int(rng.integers(0, 2))
-        color = light if shade else dark
+        rx = int(rng.integers(70, 190))
+        ry = int(rng.integers(20, 60))
+        tone = bright if rng.random() < 0.45 else deep
         for offset in (-TILE_W, 0, TILE_W):
-            draw.ellipse([x + offset, y, x + offset + r, y + r * 0.6],
-                         fill=(*color, 150))
-    # Faint grass tufts along the top of the strip so it meets the NEAR plate.
+            draw.ellipse([x + offset - rx, y - ry, x + offset + rx, y + ry],
+                         fill=(*tone, 46))
+
+    # Stones with a lit top and a dark underside, wrapped for a clean seam.
     for _ in range(150):
         x = int(rng.integers(0, TILE_W))
-        y = int(rng.integers(0, 26))
-        length = int(rng.integers(4, 15))
-        lean = int(rng.integers(-5, 6))
-        draw.line([(x, y), (x + lean, y - length)], fill=(*light, 90), width=1)
-    tile = paper_grain(tile, seed + 7, 2.4)
+        y = int(rng.integers(0, TILE_H))
+        rx = int(rng.integers(7, 22))
+        ry = max(3, int(rx * rng.uniform(0.35, 0.6)))
+        for offset in (-TILE_W, 0, TILE_W):
+            draw.ellipse([x + offset - rx, y - ry, x + offset + rx, y + ry],
+                         fill=(*deep, 190))
+            draw.ellipse([x + offset - rx, y - ry, x + offset + rx, y],
+                         fill=(*bright, 150))
+
+    # Grass tufts along the top edge so the strip meets the NEAR plate.
+    for _ in range(190):
+        x = int(rng.integers(0, TILE_W))
+        y = int(rng.integers(0, 40))
+        length = int(rng.integers(6, 22))
+        lean = int(rng.integers(-7, 8))
+        draw.line([(x, y), (x + lean, y - length)], fill=(*bright, 120), width=1)
+
+    # Cracks and ruts running across the strip.
+    for _ in range(9):
+        y = int(rng.integers(10, TILE_H - 10))
+        x = int(rng.integers(0, TILE_W))
+        length = int(rng.integers(120, 340))
+        for offset in (-TILE_W, 0, TILE_W):
+            draw.line([(x + offset, y), (x + offset + length, y + rng.integers(-6, 7))],
+                      fill=(*deep, 120), width=int(rng.integers(2, 5)))
+
+    tile = paper_grain(tile, seed + 7, 3.0)
     return tile
 
 
-# --------------------------------------------------------------------------
-# stage palettes
-# --------------------------------------------------------------------------
-
 STAGES = {
-    # 黄巾之乱 — dusty yellow-grey sandstorm over a rebel camp.
     "chapter1": {
         "sky": ((62, 58, 46), (196, 178, 132)),
         "sun": (1620, 268, (232, 206, 150), 84),
@@ -689,7 +722,6 @@ STAGES = {
         "weather_count": 90,
         "ground": "dirt",
     },
-    # 讨伐董卓 — cold fortified pass, slate blue.
     "chapter2": {
         "sky": ((30, 40, 58), (122, 136, 150)),
         "sun": (1440, 300, (226, 214, 186), 78),
@@ -706,7 +738,6 @@ STAGES = {
         "weather_count": 50,
         "ground": "stone",
     },
-    # 虎牢关 — leaden storm over the pass gate.
     "c2_hulao": {
         "sky": ((34, 37, 46), (140, 136, 130)),
         "sun": (1100, 268, (232, 198, 152), 70),
@@ -723,7 +754,6 @@ STAGES = {
         "weather_count": 70,
         "ground": "stone",
     },
-    # 洛阳焚城 — burning capital, blood-orange smoke.
     "c2_luoyang": {
         "sky": ((56, 32, 26), (204, 104, 62)),
         "sun": (880, 420, (250, 140, 52), 118),
@@ -740,7 +770,6 @@ STAGES = {
         "weather_count": 110,
         "ground": "ash",
     },
-    # 官渡 — iron-grey river mist over the granary.
     "chapter3": {
         "sky": ((26, 34, 44), (116, 128, 138)),
         "sun": (1960, 236, (206, 214, 204), 66),
@@ -757,7 +786,6 @@ STAGES = {
         "weather_count": 70,
         "ground": "dirt",
     },
-    # 赤壁 — blood-red sunset over the river, fire ships.
     "chapter4": {
         "sky": ((42, 32, 50), (212, 112, 74)),
         "sun": (720, 400, (252, 156, 70), 112),
@@ -774,7 +802,6 @@ STAGES = {
         "weather_count": 90,
         "ground": "stone",
     },
-    # 入蜀北伐 — jade-green mountain haze.
     "chapter5": {
         "sky": ((40, 50, 48), (140, 152, 130)),
         "sun": (1700, 260, (232, 222, 176), 80),
@@ -791,7 +818,6 @@ STAGES = {
         "weather_count": 60,
         "ground": "grass",
     },
-    # 南蛮 — violet-green miasma over a poisonous forest.
     "hidden_nazhong": {
         "sky": ((32, 44, 36), (126, 146, 88)),
         "sun": (1180, 280, (186, 202, 118), 58),
@@ -808,9 +834,8 @@ STAGES = {
         "weather_count": 90,
         "ground": "grass",
     },
-    # 北邙山 — sickly moonlight over a graveyard.
     "hidden_beimang": {
-        "sky": ((22, 18, 32), (92, 82,106)),
+        "sky": ((22, 18, 32), (92, 82, 106)),
         "sun": (1060, 268, (206, 196, 226), 66),
         "fog": (122, 114, 138),
         "far": (70, 64, 82),
@@ -827,10 +852,6 @@ STAGES = {
     },
 }
 
-
-# --------------------------------------------------------------------------
-# per-theme mid-ground scenery
-# --------------------------------------------------------------------------
 
 def paint_mid_scenery(layer: Image.Image, cfg: dict, seed: int) -> Image.Image:
     """Props layer: silhouette mass plus lit/shadow faces so nothing is flat."""
@@ -947,30 +968,49 @@ def paint_mid_scenery(layer: Image.Image, cfg: dict, seed: int) -> Image.Image:
             draw.ellipse([torch_x - 8, base_y - 56, torch_x + 8, base_y - 32],
                          fill=(248, 172, 78, 232))
     elif theme == "river":
-        # Distant ships with masts and sails on the water line.
-        for index, x in enumerate((260, 740, 1320, 1930)):
-            width = 300 + (index * 44) % 96
-            height = 66 + (index * 19) % 30
-            draw.polygon([(x - width // 2, base_y), (x - width // 2 + 38, base_y + height),
-                          (x + width // 2 - 30, base_y + height), (x + width // 2, base_y)],
-                         fill=(*mid, 255))
-            # Hull shading and a warm rim from the sunset behind.
-            draw.polygon([(x, base_y), (x + width // 2 - 30, base_y + height),
-                          (x + width // 2, base_y)], fill=(*dark, 190))
-            draw.line([(x - width // 2, base_y), (x + width // 2, base_y)],
-                      fill=(*GOLD, 110), width=3)
-            mast_top = base_y - 270 - (index * 26) % 76
-            draw.line([(x, base_y), (x, mast_top)], fill=(*dark, 255), width=6)
-            sail = tuple(min(255, c + 46) for c in light)
-            draw.polygon([(x + 7, mast_top + 22), (x + 168, mast_top + 78),
-                          (x + 7, mast_top + 156)], fill=(*sail, 235))
-            draw.line([(x + 7, mast_top + 22), (x + 168, mast_top + 78)],
-                      fill=(*GOLD, 100), width=2)
-        for torch_x in (680, 1220, 1780):
-            layer = add_glow(layer, (torch_x, base_y - 90), 72, (244, 152, 58), 96)
+        # Red Cliffs: a burning war fleet. The hulls sit almost on the ridge
+        # colour, so they are painted from the darkest ground tone - a plain
+        # `mid` hull is invisible against the ridge it overlaps.
+        hull = tuple(max(0, c - 27) for c in cfg["near"])
+        for index, x in enumerate((300, 820, 1420, 2010)):
+            width = 340 + (index * 58) % 110
+            depth = 76 + (index * 23) % 34
+            water_y = base_y - 24
+            draw.polygon([(x - width // 2, water_y - 30),
+                          (x - width // 2 + 46, water_y + depth),
+                          (x + width // 2 - 40, water_y + depth),
+                          (x + width // 2, water_y - 40)],
+                         fill=(*hull, 255))
+            # Deck line lit by the sunset sitting behind the fleet.
+            draw.line([(x - width // 2 + 10, water_y - 30), (x + width // 2 - 10, water_y - 40)],
+                      fill=(*GOLD, 200), width=5)
+            # Stern castle.
+            draw.rectangle([x + width // 2 - 96, water_y - 104, x + width // 2 - 34, water_y - 26],
+                           fill=(*hull, 255))
+            mast_top = water_y - 300 - (index * 34) % 90
+            draw.line([(x, water_y - 26), (x, mast_top)], fill=(*hull, 255), width=8)
+            sail = tuple(min(255, c + 58) for c in cfg["cloud"])
+            draw.polygon([(x + 8, mast_top + 18), (x + 186, mast_top + 76),
+                          (x + 8, mast_top + 168)], fill=(*sail, 228))
+            draw.polygon([(x + 8, mast_top + 18), (x + 8, mast_top + 168),
+                          (x + 54, mast_top + 122)], fill=(*cfg["cloud"], 150))
+            draw.line([(x + 8, mast_top + 18), (x + 186, mast_top + 76)],
+                      fill=(*GOLD, 160), width=3)
+            # Oar bank under the hull.
+            for oar in range(7):
+                ox = x - width // 2 + 46 + oar * 34
+                draw.line([(ox, water_y + 10), (ox - 18, water_y + depth + 10)],
+                          fill=(*hull, 220), width=3)
+        # Two ships alight: the whole point of the stage.
+        for torch_x in (300, 1420):
+            layer = add_glow(layer, (torch_x + 40, base_y - 170), 150, (250, 150, 54), 118)
             draw = Painter(layer)
-            draw.ellipse([torch_x - 10, base_y - 108, torch_x + 10, base_y - 78],
-                         fill=(250, 176, 82, 235))
+            for flame in range(7):
+                fx = torch_x - 70 + flame * 32
+                fh = rng.randint(46, 110)
+                draw.polygon([(fx - 13, base_y - 60), (fx, base_y - 60 - fh),
+                              (fx + 13, base_y - 60)],
+                             fill=(252, 160 + rng.randint(0, 56), 74, 206))
     elif theme == "mountain_pass":
         # Timber galleries cut into the slope.
         for index in range(11):
@@ -1056,42 +1096,45 @@ def paint_mid_scenery(layer: Image.Image, cfg: dict, seed: int) -> Image.Image:
                 draw.polygon([(bx, base_y - bh + 8), (lx - 12, ly + 8), (lx + 12, ly + 8)],
                              fill=(*dark, 255))
     elif theme == "graveyard":
-        # Headstones: a slab with a rounded top, tilted slightly, half sunk in
-        # a low mound. A round mound plus a thin post would read as a goblet.
-        for index in range(15):
-            x = 110 + index * 156
-            slab_w = rng.randint(34, 58)
-            slab_h = rng.randint(70, 128)
-            tilt = rng.randint(-7, 7)
-            top_y = base_y - slab_h
-            contact_shadow(draw, x, base_y, slab_w + 16, (0, 0, 0, 76))
-            # Mound of disturbed earth around the base.
-            draw.ellipse([x - slab_w * 1.7, base_y - 24, x + slab_w * 1.7, base_y + 16],
-                         fill=(*mid, 235))
-            draw.ellipse([x - slab_w * 1.7, base_y - 24, x, base_y + 16],
-                         fill=(*light, 60))
-            # Slab body plus rounded cap, sheared by the tilt.
-            draw.polygon([(x - slab_w // 2 + tilt, top_y + 22),
-                          (x - slab_w // 2, top_y + 22),
-                          (x - slab_w // 2, base_y + 4),
-                          (x - slab_w // 2 + tilt, base_y + 4)], fill=(*dark, 255))
-            draw.ellipse([x - slab_w // 2 - tilt, top_y, x + slab_w // 2 + tilt,
-                          top_y + 44], fill=(*dark, 255))
-            # Lit left face of the stone.
-            draw.polygon([(x - slab_w // 2 + tilt, top_y + 22),
-                          (x - slab_w // 2 - tilt, top_y + 22),
-                          (x - slab_w // 2 - tilt, base_y + 4),
-                          (x - slab_w // 2 + tilt, base_y + 4)], fill=(*light, 95))
-            # Weathered inscription band.
-            draw.rectangle([x - slab_w // 2 + tilt, top_y + 42,
-                            x + slab_w // 2 + tilt, top_y + 54],
-                           fill=(*light, 55))
-        for stele in range(6):
-            x = 240 + stele * 372
-            draw.polygon([(x, base_y), (x + 20, base_y - 196), (x + 84, base_y)],
-                         fill=(*light, 255))
-            draw.polygon([(x + 22, base_y - 8), (x + 34, base_y - 160),
-                          (x + 66, base_y - 8)], fill=(*mid, 255))
+        # North Mang graveyard: FEWER, MUCH LARGER stones. At 2400px a 40px
+        # slab is a speck, and 1.7x-wide mounds every 156px merge into one
+        # continuous strip that reads as a fence, so both are retuned here.
+        stone = tuple(max(0, c - 24) for c in cfg["mid"])
+        face = tuple(min(255, c + 34) for c in cfg["mid"])
+        for index in range(9):
+            x = 170 + index * 258 + rng.randint(-24, 24)
+            w = rng.randint(98, 142)
+            h = rng.randint(200, 320)
+            top = base_y - h
+            contact_shadow(draw, x, base_y, w, (0, 0, 0, 96))
+            # Narrow mound only - wide ones fuse into a bar.
+            draw.ellipse([x - w, base_y - 18, x + w, base_y + 12], fill=(*mid, 200))
+            # Slab with a rounded head.
+            draw.rectangle([x - w // 2, top + w // 2, x + w // 2, base_y + 6],
+                           fill=(*stone, 255))
+            draw.ellipse([x - w // 2, top, x + w // 2, top + w], fill=(*stone, 255))
+            # Lit left plane so the stone has a facing side.
+            draw.rectangle([x - w // 2, top + w // 2, x - w // 2 + w // 4, base_y + 6],
+                           fill=(*face, 66))
+            draw.ellipse([x - w // 2, top, x - w // 4, top + w], fill=(*face, 66))
+            # Carved cross on alternating stones.
+            if index % 2 == 0:
+                cy = top + int(h * 0.40)
+                draw.rectangle([x - w // 2 + 12, cy, x + w // 2 - 12, cy + 15],
+                               fill=(*face, 92))
+                draw.rectangle([x - 7, cy - 46, x + 7, cy + 61], fill=(*face, 92))
+        # Bare, wind-bent trees between the stones.
+        for tree in range(5):
+            tx = 300 + tree * 462
+            th = rng.randint(330, 470)
+            draw.line([(tx, base_y), (tx + rng.randint(-20, 20), base_y - th)],
+                      fill=(*stone, 255), width=17)
+            for branch in range(4):
+                by = base_y - th * (0.48 + branch * 0.14)
+                length = rng.randint(95, 170)
+                side = 1 if branch % 2 else -1
+                draw.line([(tx, by), (tx + side * length, by - length * 0.62)],
+                          fill=(*stone, 240), width=max(4, 13 - branch * 2))
         for wisp in range(7):
             wx = 200 + wisp * 320
             layer = add_glow(layer, (wx, base_y - 220), 58, (150, 196, 220), 50)
