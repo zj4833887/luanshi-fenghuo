@@ -29,7 +29,20 @@ const FALL_RESCUE_Y_TARGET := 560.0
 
 ## How far one unit of depth_offset shifts the sprite/shadow on screen. Shared
 ## by the visual offset, the attack area and hit-depth maths so they never drift.
-const DEPTH_Y_SCALE := 0.62
+## 0.82 over a +/-190 band gives a ~310px walkable strip, which reads as a real
+## room instead of a single lane.
+const DEPTH_Y_SCALE := 0.82
+## Melee only connects when the attacker and target stand within this many
+## depth units of each other. Wide enough to feel forgiving, tight enough that
+## walking to another lane actually dodges a swing.
+const DEPTH_HIT_TOLERANCE := 70.0
+## A slightly tighter camera so heroes read at the same scale as the reference
+## co-op action games instead of looking like tiny board pieces.
+const CAMERA_ZOOM_MULTIPLIER := 1.08
+const JUMP_BUFFER_TIME := 0.12
+const COYOTE_TIME := 0.10
+const ATTACK_BUFFER_TIME := 0.18
+const DASH_BUFFER_TIME := 0.15
 
 signal health_changed(current: int, maximum: int)
 signal shield_changed(current: int)
@@ -65,8 +78,8 @@ signal revived(health_restored: int)
 @export var revive_range: float = 110.0
 @export var revive_health_ratio: float = 0.3
 @export var revive_invulnerability: float = 1.5
-@export var depth_speed: float = 260.0
-@export var depth_limit: float = 130.0
+@export var depth_speed: float = 320.0
+@export var depth_limit: float = 190.0
 @export var depth_dodge_threshold: float = 40.0
 
 var current_health: int
@@ -94,9 +107,19 @@ const DAMAGE_NUMBER_SCENE := preload("res://game/scenes/vfx/damage_number.tscn")
 const VfxDirector := preload("res://game/scripts/vfx/vfx_director.gd")
 const SKILL_SLASH_SCENE := preload("res://game/scenes/vfx/skill_slash.tscn")
 const ULTIMATE_SLASH_SCENE := preload("res://game/scenes/vfx/ultimate_slash.tscn")
+const SCREEN_GRADE_SCENE := preload("res://game/scenes/vfx/screen_grade.tscn")
 
-var _shake_strength: float = 0.0
+var _shake_trauma: float = 0.0
 var _shake_decay: float = 48.0
+var _shake_clock: float = 0.0
+var _look_ahead: float = 0.0
+var _base_camera_zoom: Vector2 = Vector2.ONE
+var _zoom_punch: float = 0.0
+var _jump_buffer: float = 0.0
+var _coyote: float = 0.0
+var _jump_lock: float = 0.0
+var _attack_buffer: float = 0.0
+var _dash_buffer: float = 0.0
 var _hit_stop_active: bool = false
 var _skill_timer: float = 0.0
 var _ultimate_timer: float = 0.0
@@ -147,6 +170,8 @@ var _shadow: Polygon2D
 var _base_sprite_position: Vector2 = Vector2.ZERO
 var _base_visual_position: Vector2 = Vector2.ZERO
 var _base_attack_position: Vector2 = Vector2.ZERO
+var _atmosphere_ready: bool = false
+var _screen_grade: CanvasLayer = null
 
 func _ready() -> void:
     current_health = maximum_health
@@ -155,6 +180,8 @@ func _ready() -> void:
     if visual != null:
         _base_visual_position = visual.position
     _base_attack_position = attack_area.position
+    _base_camera_zoom = camera.zoom * CAMERA_ZOOM_MULTIPLIER
+    camera.zoom = _base_camera_zoom
     _build_depth_shadow()
     _item_runtime = ItemRuntime.new()
     _item_runtime.name = "ItemRuntime"
@@ -184,7 +211,70 @@ func setup_network_owner(owner_id: int, local: bool) -> void:
             camera_node.make_current()
     if not local:
         set_physics_process(false)
+    else:
+        _setup_atmosphere()
     owner_ready.emit(local)
+
+## Local-only presentation pass: a warm canvas tint, drifting dust motes and a
+## cheap screen grade so the battlefield stops looking like flat vector art.
+## Everything hangs off the local player, so remote peers never spawn it.
+func _setup_atmosphere() -> void:
+    if _atmosphere_ready:
+        return
+    _atmosphere_ready = true
+    var host := get_parent()
+    if host == null:
+        return
+    if host.get_node_or_null("BattleCanvasModulate") == null:
+        var tint := CanvasModulate.new()
+        tint.name = "BattleCanvasModulate"
+        tint.color = Color(1.0, 0.975, 0.94)
+        host.add_child(tint)
+    if camera.get_node_or_null("BattleDust") == null:
+        camera.add_child(_make_dust())
+    if _screen_grade == null:
+        _screen_grade = SCREEN_GRADE_SCENE.instantiate() as CanvasLayer
+        add_child(_screen_grade)
+        if _screen_grade.has_method("set_low_health"):
+            health_changed.connect(func(current: int, maximum: int) -> void:
+                _screen_grade.call("set_low_health", float(current) / maxf(float(maximum), 1.0))
+            )
+            _screen_grade.call("set_low_health", float(current_health) / maxf(float(maximum_health), 1.0))
+
+func _make_dust() -> CPUParticles2D:
+    var dust := CPUParticles2D.new()
+    dust.name = "BattleDust"
+    dust.amount = 40
+    dust.lifetime = 7.0
+    dust.preprocess = 4.0
+    dust.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+    dust.emission_rect_extents = Vector2(780.0, 360.0)
+    dust.position = Vector2(0.0, -80.0)
+    dust.direction = Vector2(0.35, -1.0)
+    dust.spread = 28.0
+    dust.gravity = Vector2(5.0, -7.0)
+    dust.initial_velocity_min = 5.0
+    dust.initial_velocity_max = 20.0
+    dust.scale_amount_min = 1.0
+    dust.scale_amount_max = 3.0
+    dust.color = Color(1.0, 0.86, 0.63, 0.26)
+    dust.local_coords = false
+    dust.z_index = -2
+    dust.texture = _make_soft_dot_texture()
+    return dust
+
+func _make_soft_dot_texture() -> GradientTexture2D:
+    var gradient := Gradient.new()
+    gradient.set_color(0, Color(1.0, 1.0, 1.0, 1.0))
+    gradient.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+    var texture := GradientTexture2D.new()
+    texture.width = 32
+    texture.height = 32
+    texture.gradient = gradient
+    texture.fill = GradientTexture2D.FILL_RADIAL
+    texture.fill_from = Vector2(0.5, 0.5)
+    texture.fill_to = Vector2(1.0, 0.5)
+    return texture
 
 func apply_character_data(character: Dictionary) -> void:
     character_id = character.get("id", character_id)
@@ -278,11 +368,23 @@ func _physics_process(delta: float) -> void:
     velocity.x = direction * move_speed
     _update_depth(depth_axis, delta)
 
+    _jump_lock = maxf(_jump_lock - delta, 0.0)
+    _coyote = COYOTE_TIME if is_on_floor() else maxf(_coyote - delta, 0.0)
+    if Input.is_action_just_pressed("jump"):
+        _jump_buffer = JUMP_BUFFER_TIME
     if not is_on_floor():
         velocity.y += gravity * delta
-    elif Input.is_action_just_pressed("jump"):
+    if _jump_buffer > 0.0 and _coyote > 0.0 and _jump_lock <= 0.0 and not is_dashing:
         velocity.y = -jump_speed
+        _jump_buffer = 0.0
+        _coyote = 0.0
+        _jump_lock = 0.16
         AudioDirector.play("jump", -6.0)
+    _jump_buffer = maxf(_jump_buffer - delta, 0.0)
+    # Variable jump height: tapping jump gives a short hop, holding gives the
+    # full arc. This is one of the cheapest ways to make movement feel modern.
+    if Input.is_action_just_released("jump") and velocity.y < -jump_speed * 0.35:
+        velocity.y *= 0.55
 
     if direction != 0:
         facing = 1 if direction > 0 else -1
@@ -306,11 +408,20 @@ func _physics_process(delta: float) -> void:
     if Input.is_action_just_pressed("talisman") and not talisman.is_empty():
         _use_talisman()
 
-    if Input.is_action_just_pressed("dash") and can_dash:
+    if Input.is_action_just_pressed("dash"):
+        _dash_buffer = DASH_BUFFER_TIME
+    if Input.is_action_just_pressed("attack"):
+        _attack_buffer = ATTACK_BUFFER_TIME
+    if can_dash and _dash_buffer > 0.0:
+        _dash_buffer = 0.0
         _start_dash()
-    elif Input.is_action_just_pressed("attack") and can_attack:
+    elif can_attack and _attack_buffer > 0.0:
+        _attack_buffer = 0.0
         _attack()
-    elif Input.is_action_just_pressed("skill"):
+    _dash_buffer = maxf(_dash_buffer - delta, 0.0)
+    _attack_buffer = maxf(_attack_buffer - delta, 0.0)
+
+    if Input.is_action_just_pressed("skill"):
         _use_skill()
     else:
         for slot in SKILL_SLOT_COUNT:
@@ -343,13 +454,19 @@ func _update_depth(axis: float, delta: float) -> void:
 
 func _apply_depth_visual() -> void:
     var offset := Vector2(0.0, depth_offset * DEPTH_Y_SCALE)
+    var depth_ratio := absf(depth_offset) / maxf(depth_limit, 1.0)
+    if sprite.has_method("set_depth_scale"):
+        sprite.call("set_depth_scale", 1.0 - depth_ratio * 0.10)
     sprite.position = _base_sprite_position + offset
     if visual != null:
         visual.position = _base_visual_position + offset
     if _shadow != null:
-        _shadow.position = Vector2(0.0, 44.0 + depth_offset * 0.25)
-        var shrink := 1.0 - absf(depth_offset) / maxf(depth_limit, 1.0) * 0.25
+        # The shadow has to travel with the feet, otherwise a back-lane player
+        # looks like they are floating above the ground.
+        _shadow.position = Vector2(0.0, 44.0 + depth_offset * DEPTH_Y_SCALE * 0.92)
+        var shrink := 1.0 - depth_ratio * 0.20
         _shadow.scale = Vector2(shrink, shrink)
+        _shadow.modulate.a = 0.35 * (1.0 - depth_ratio * 0.25)
     attack_area.position.y = _base_attack_position.y + depth_offset * DEPTH_Y_SCALE
     z_index = int(depth_offset)
 
@@ -367,11 +484,30 @@ func _process(delta: float) -> void:
     if is_downed:
         return
     _tick_burn(delta)
-    if _shake_strength > 0.0:
-        _shake_strength = maxf(_shake_strength - _shake_decay * delta, 0.0)
-        camera.offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * _shake_strength
-    else:
-        camera.offset = Vector2.ZERO
+    _update_camera_feel(delta)
+
+## Trauma-based shake (Squirrel Eiserloh style): impulses accumulate as trauma,
+## and the actual offset uses trauma squared so small hits stay subtle while
+## finishers kick hard. Look-ahead follows facing so the camera sees the fight.
+func _update_camera_feel(delta: float) -> void:
+    _shake_clock += delta
+    var look_target := float(facing) * 46.0
+    if is_downed:
+        look_target = 0.0
+    _look_ahead = lerpf(_look_ahead, look_target, clampf(delta * 3.6, 0.0, 1.0))
+    if _shake_trauma > 0.0:
+        _shake_trauma = maxf(_shake_trauma - (_shake_decay / 100.0) * delta, 0.0)
+    var shake_amount := _shake_trauma * _shake_trauma * 26.0
+    var shake := Vector2(
+        sin(_shake_clock * 63.0) * shake_amount,
+        cos(_shake_clock * 47.0) * shake_amount * 0.75
+    )
+    camera.offset = shake + Vector2(_look_ahead, 0.0)
+    if _screen_grade != null and _screen_grade.has_method("set_aberration"):
+        _screen_grade.call("set_aberration", _shake_trauma * _shake_trauma * 0.008)
+    if _zoom_punch > 0.0001:
+        _zoom_punch = move_toward(_zoom_punch, 0.0, delta * 0.22)
+    camera.zoom = _base_camera_zoom * (1.0 + _zoom_punch)
 
 func _process_revive_input() -> void:
     if not InputMap.has_action("revive"):
@@ -516,11 +652,17 @@ func _deal_damage(attack_kind: String = "basic") -> void:
     for body in attack_area.get_overlapping_bodies():
         if body == self:
             continue
-        targets.append(body)
+        # Enemies can stand on another depth lane inside the Area2D footprint;
+        # only structures (granary, gate, ...) keep the pure Area2D hit.
+        if body.is_in_group("enemies"):
+            if _in_attack_arc(body):
+                targets.append(body)
+        else:
+            targets.append(body)
     for body in get_tree().get_nodes_in_group("enemies"):
         if not is_instance_valid(body) or targets.has(body):
             continue
-        if body.has_method("take_damage") and _in_attack_arc(body.global_position):
+        if body.has_method("take_damage") and _in_attack_arc(body):
             targets.append(body)
     for body in targets:
         if body.has_method("take_damage"):
@@ -545,27 +687,38 @@ func _hit_feedback(tier: String) -> void:
     match tier:
         "crit":
             _shake_camera(16.0, 90.0)
+            _punch_zoom(0.022)
             _start_hit_stop(0.11)
             AudioDirector.play_varied("hit_crit", -2.0)
             InputSetup.vibrate(0.55, 0.9, 0.14)
         "ultimate":
             _shake_camera(20.0, 100.0)
+            _punch_zoom(0.042)
             _start_hit_stop(0.15)
             AudioDirector.play_varied("hit_crit", 0.0)
             InputSetup.vibrate(0.8, 1.0, 0.22)
         _:
             _shake_camera(9.0, 60.0)
+            _punch_zoom(0.012)
             _start_hit_stop(0.06)
             AudioDirector.play_varied("hit_flesh", -1.0)
             InputSetup.vibrate(0.35, 0.55, 0.08)
 
-func _in_attack_arc(target_position: Vector2) -> bool:
+func _in_attack_arc(target: Node) -> bool:
+    return _in_attack_arc_at(target.global_position, _body_depth(target))
+
+## Overload kept for tests/probes that still pass a bare position.
+func _in_attack_arc_at(target_position: Vector2, target_depth: float) -> bool:
     var offset: Vector2 = target_position - global_position
     if offset.x * float(facing) < -12.0:
         return false
     if absf(offset.x) > attack_range + 40.0:
         return false
-    return absf(offset.y - depth_offset * DEPTH_Y_SCALE) <= attack_range
+    return absf(target_depth - depth_offset) <= DEPTH_HIT_TOLERANCE
+
+func _body_depth(node: Node) -> float:
+    var raw = node.get("depth_offset")
+    return float(raw) if raw != null else 0.0
 
 func _spawn_attack_slash() -> void:
     var slash := SKILL_SLASH_SCENE.instantiate()
@@ -635,8 +788,13 @@ func _spawn_damage_number(position: Vector2, amount: int, crit: bool = false) ->
     damage_number.set_amount(amount)
 
 func _shake_camera(strength: float = 9.0, decay: float = 60.0) -> void:
-    _shake_strength = maxf(_shake_strength, strength)
+    # 24px of raw strength maps to full trauma; repeated hits within the decay
+    # window accumulate instead of replacing each other.
+    _shake_trauma = clampf(maxf(_shake_trauma, strength / 24.0), 0.0, 1.0)
     _shake_decay = decay
+
+func _punch_zoom(amount: float) -> void:
+    _zoom_punch = maxf(_zoom_punch, amount)
 
 ## Freezes the frame briefly on impact. Longer stops read as heavier hits, so
 ## duration is scaled per attack tier instead of a flat value.
@@ -826,6 +984,7 @@ func receive_authority_player_damage(amount: int, source_position: Vector2) -> v
     VfxDirector.impact(get_parent(), global_position, "hurt")
     AudioDirector.play_varied("hurt", -3.0)
     _shake_camera(12.0, 85.0)
+    _punch_zoom(0.018)
     _start_hit_stop(0.05)
     InputSetup.vibrate(0.6, 0.9, 0.16)
     var knockback_direction := signf(global_position.x - source_position.x)

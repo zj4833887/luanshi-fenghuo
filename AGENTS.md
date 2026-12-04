@@ -2,6 +2,8 @@
 
 给 AI 编码代理（Codex / Claude / 其他）的项目说明书。**动手前先读完这一页。**
 
+> 多 AI 并行开发（Codex + DeepSeek）时，先读 `docs/ai-split-handoff.md`：里面有写集分工、接口契约、提交规则和一键自检脚本 `tests/verify_handoff.ps1`。跨线改文件前先写 `docs/ai-inbox.md`。
+
 ---
 
 ## 1. 项目是什么

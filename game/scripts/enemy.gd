@@ -214,6 +214,9 @@ func _depth_with_separation(raw_target: float) -> float:
 
 func _apply_depth_visual() -> void:
     if sprite != null:
+        if sprite.has_method("set_depth_scale"):
+            var ratio := absf(depth_offset) / maxf(depth_limit, 1.0)
+            sprite.call("set_depth_scale", 1.0 - ratio * 0.10)
         sprite.position = _base_sprite_offset + Vector2(0.0, depth_offset * _visual_depth_scale)
     z_index = int(depth_offset)
 

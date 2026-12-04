@@ -48,6 +48,9 @@ var _loaded_id: String = ""
 var _facing: int = 1
 var _attack_time_left: float = 0.0
 var _state_time_left: float = 0.0
+## Extra perspective multiplier layered on top of display_height. The 2.5D
+## depth lanes push back-lane actors slightly smaller without touching art.
+var depth_scale: float = 1.0
 
 func _ready() -> void:
     centered = true
@@ -242,7 +245,7 @@ func _apply_scale() -> void:
     if not _boss_frames.is_empty():
         source_height = int(BOSS_FRAME_SIZE.y)
     var art_scale := display_height / float(source_height)
-    scale = Vector2(art_scale, art_scale)
+    scale = Vector2(art_scale, art_scale) * depth_scale
     # Cell is bottom-anchored: align the feet with the collider bottom so the
     # sprite stands on the same ground as the physics body.
     var foot_offset := 0.0
@@ -256,6 +259,13 @@ func _apply_scale() -> void:
         )
     else:
         position = Vector2(0.0, -CELL_HEIGHT * 0.5 * art_scale + foot_offset)
+
+func set_depth_scale(value: float) -> void:
+    var clamped := clampf(value, 0.72, 1.28)
+    if is_equal_approx(clamped, depth_scale):
+        return
+    depth_scale = clamped
+    _apply_scale()
 
 func set_facing(direction: int) -> void:
     _facing = 1 if direction >= 0 else -1
