@@ -16,6 +16,9 @@ tests/**/artifacts/
 docs/parallel/
 *.log
 *.err
+_tmp*
+_dbg*
+_cap*.txt
 
 # Archives and reference-only material
 *.zip
