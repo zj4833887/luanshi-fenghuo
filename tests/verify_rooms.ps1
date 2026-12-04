@@ -30,6 +30,7 @@ if (-not (Test-Path $godot)) {
 # name, scene, 超时秒数
 $coreTests = @(
     @{ Name = "room_mode";        Scene = "res://tests/room_mode_smoke.tscn";        Timeout = 180 },
+    @{ Name = "room_route";       Scene = "res://tests/room_route_smoke.tscn";       Timeout = 300 },
     @{ Name = "level_playthrough"; Scene = "res://tests/level_playthrough_smoke.tscn"; Timeout = 240 },
     @{ Name = "all_levels";       Scene = "res://tests/all_levels_smoke.tscn";       Timeout = 240 },
     @{ Name = "campaign";         Scene = "res://tests/campaign_smoke.tscn";         Timeout = 180 }
