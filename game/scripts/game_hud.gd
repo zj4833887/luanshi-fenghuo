@@ -388,6 +388,21 @@ const SKILL_ICON_BY_KEY := {
     "execute": "icon_sword_3",
 }
 
+## Icon textures are resolved once and kept for the session. The HUD asked for the
+## same handful of paths every frame; the map makes that free.
+var _icon_cache: Dictionary = {}
+
+func _cached_icon(path: String) -> Texture2D:
+    if path == "":
+        return null
+    if _icon_cache.has(path):
+        return _icon_cache[path] as Texture2D
+    var texture: Texture2D = null
+    if ResourceLoader.exists(path):
+        texture = load(path) as Texture2D
+    _icon_cache[path] = texture
+    return texture
+
 func _icon_for_skill(entry: Dictionary, ultimate: bool) -> String:
     var key := str(entry.get("key", ""))
     var icon_name := str(SKILL_ICON_BY_KEY.get(key, ""))
@@ -528,8 +543,13 @@ func _process(_delta: float) -> void:
                 var icon := parent_slot.get_node_or_null("SkillIcon") as TextureRect
                 if icon != null:
                     var icon_path := _icon_for_skill(entry, false)
-                    if ResourceLoader.exists(icon_path):
-                        icon.texture = load(icon_path)
+                    # This ran every frame, four times, and called both
+                    # ResourceLoader.exists() and load() each time. The texture only
+                    # changes when the skill does, so resolve it once and remember
+                    # it on the slot.
+                    if str(parent_slot.get_meta("icon_path", "")) != icon_path:
+                        parent_slot.set_meta("icon_path", icon_path)
+                        icon.texture = _cached_icon(icon_path)
                     icon.modulate = Color(1.0, 0.86, 0.58, 1.0) if progress >= 0.999 \
                         else Color(0.40, 0.42, 0.44, 0.9)
     elif player != null and is_instance_valid(player) and player.has_method("get_skill_progress"):

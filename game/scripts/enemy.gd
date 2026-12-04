@@ -246,10 +246,25 @@ func _physics_process(delta: float) -> void:
 
 ## Pushes the intended standing spot sideways when a sibling already occupies
 ## it, so four enemies fan out around the player instead of sharing one pixel.
+## Neighbour cache. Both separation passes used to call
+## get_nodes_in_group("enemies") on every physics frame, per enemy -- 28 enemies
+## meant 28 array allocations and 28x28 distance checks per frame. The list is
+## rebuilt at most once per frame and shared by every enemy.
+static var _neighbour_frame: int = -1
+static var _neighbour_list: Array = []
+
+static func _neighbours() -> Array:
+    var frame := Engine.get_physics_frames()
+    if frame != _neighbour_frame:
+        _neighbour_frame = frame
+        var tree := Engine.get_main_loop() as SceneTree
+        _neighbour_list = tree.get_nodes_in_group("enemies") if tree != null else []
+    return _neighbour_list
+
 func _x_with_separation(desired_x: float) -> float:
     var my_x := global_position.x
     var result := desired_x
-    for other in get_tree().get_nodes_in_group("enemies"):
+    for other in _neighbours():
         if other == self or not is_instance_valid(other):
             continue
         if other.get("depth_offset") == null:
@@ -279,7 +294,7 @@ func _update_depth_toward(target_node: Node, delta: float) -> void:
 func _depth_with_separation(raw_target: float) -> float:
     var desired := raw_target
     var my_x := global_position.x
-    for other in get_tree().get_nodes_in_group("enemies"):
+    for other in _neighbours():
         if other == self or not is_instance_valid(other):
             continue
         if absf(float(other.global_position.x) - my_x) > DEPTH_SEPARATION_X:

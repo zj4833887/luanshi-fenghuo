@@ -13,8 +13,20 @@ const SAMPLE_FRAMES := 120
 
 func _ready() -> void:
     await get_tree().process_frame
+    # VSync pins frame delivery to the monitor's refresh rate, so timing frames
+    # measures the display, not the renderer -- the numbers become meaningless the
+    # moment project.godot enables it. Turn it off for the measurement only.
+    var previous_vsync := DisplayServer.window_get_vsync_mode()
+    DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+    Engine.max_fps = 0
+    await get_tree().process_frame
+
     var off := await _measure("shadows_off", false)
     var on := await _measure("shadows_on", true)
+
+    DisplayServer.window_set_vsync_mode(previous_vsync)
+    Engine.max_fps = 120
+
     if off <= 0.0 or on <= 0.0:
         print("BENCH invalid")
         get_tree().quit(1)
