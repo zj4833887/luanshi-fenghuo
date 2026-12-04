@@ -56,13 +56,12 @@ func _physics_process(delta: float) -> void:
         if distance <= pounce_range and _pounce_timer <= 0.0:
             _start_pounce(direction_x)
 
-    var target_depth := clampf(float(target.get("depth_offset")), -depth_limit, depth_limit)
-    depth_offset = move_toward(depth_offset, target_depth, depth_speed * delta)
+    _update_depth_toward(target, delta)
     if not is_on_floor():
         velocity.y += gravity * delta
 
     attack_timer -= delta
-    var in_depth_range := absf(target_depth - depth_offset) <= depth_attack_tolerance
+    var in_depth_range := _is_depth_aligned(target)
     if not _pouncing and distance <= attack_range and in_depth_range and attack_timer <= 0.0:
         attack_timer = attack_interval
         _attack()
@@ -77,9 +76,6 @@ func _physics_process(delta: float) -> void:
             sprite.play_walk()
         else:
             sprite.play_idle()
-    if sprite != null:
-        sprite.position = _base_sprite_offset + Vector2(0.0, depth_offset * 0.5)
-    z_index = int(depth_offset)
     move_and_slide()
     _sync_network_position()
 
@@ -99,7 +95,7 @@ func _tick_pounce(delta: float) -> void:
     _pounce_time_left -= delta
     if not _hit_this_pounce and target != null and is_instance_valid(target):
         var gap := absf(target.global_position.x - global_position.x)
-        var depth_gap := absf(float(target.get("depth_offset")) - depth_offset)
+        var depth_gap := _depth_gap_to(target)
         if gap <= attack_range + 12.0 and depth_gap <= depth_attack_tolerance:
             _hit_this_pounce = true
             _deal_pounce_damage()

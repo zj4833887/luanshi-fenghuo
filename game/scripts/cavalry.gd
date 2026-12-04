@@ -111,7 +111,7 @@ func _tick_charge(delta: float) -> void:
     velocity.x = _charge_direction * charge_speed
     if not _hit_this_charge and target != null and is_instance_valid(target):
         var gap := absf(target.global_position.x - global_position.x)
-        var depth_gap := absf(float(target.get("depth_offset")) - depth_offset)
+        var depth_gap := _depth_gap_to(target)
         if gap <= attack_range and depth_gap <= depth_attack_tolerance:
             _hit_this_charge = true
             _attack(charge_damage_multiplier)
@@ -132,11 +132,7 @@ func _tick_recover(delta: float) -> void:
 func _tick_depth(delta: float) -> void:
     if target == null or not is_instance_valid(target):
         return
-    var target_depth := clampf(float(target.get("depth_offset")), -depth_limit, depth_limit)
-    depth_offset = move_toward(depth_offset, target_depth, depth_speed * delta)
-    if sprite != null:
-        sprite.position = _base_sprite_offset + Vector2(0.0, depth_offset * 0.5)
-    z_index = int(depth_offset)
+    _update_depth_toward(target, delta)
 
 func _apply_gravity(delta: float) -> void:
     if not is_on_floor():

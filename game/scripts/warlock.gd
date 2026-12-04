@@ -50,13 +50,12 @@ func _physics_process(delta: float) -> void:
     else:
         velocity.x = move_toward(velocity.x, 0.0, move_speed * 6.0 * delta)
 
-    var target_depth := clampf(float(target.get("depth_offset")), -depth_limit, depth_limit)
-    depth_offset = move_toward(depth_offset, target_depth, depth_speed * delta)
+    _update_depth_toward(target, delta)
     if not is_on_floor():
         velocity.y += gravity * delta
 
     attack_timer -= delta
-    var in_depth_range := absf(target_depth - depth_offset) <= depth_attack_tolerance
+    var in_depth_range := _is_depth_aligned(target, 0.65)
     if distance <= attack_range and in_depth_range and attack_timer <= 0.0:
         attack_timer = attack_interval
         _attack()
@@ -71,9 +70,6 @@ func _physics_process(delta: float) -> void:
             sprite.play_walk()
         else:
             sprite.play_idle()
-    if sprite != null:
-        sprite.position = _base_sprite_offset + Vector2(0.0, depth_offset * 0.5)
-    z_index = int(depth_offset)
     move_and_slide()
     _sync_network_position()
 

@@ -9,9 +9,24 @@ signal died
 @export var attack_interval: float = 1.5
 @export var attack_range: float = 60.0
 @export var coin_count: int = 1
-@export var depth_speed: float = 150.0
-@export var depth_limit: float = 96.0
-@export var depth_attack_tolerance: float = 52.0
+@export var depth_speed: float = 200.0
+@export var depth_limit: float = 220.0
+@export var depth_attack_tolerance: float = 70.0
+## Half-width of the random depth band an enemy is born in. Without it every
+## wave enters the room on one flat line and reads as a 2D shooting gallery.
+@export var depth_spawn_spread: float = 180.0
+
+## Must match player.gd's DEPTH_Y_SCALE so enemies and players share one
+## perspective. The exact value is re-read from the current target when it
+## exposes the constant, so this is only the fallback for plain test dummies.
+const DEPTH_Y_SCALE := 0.9
+## Light lane separation: enemies whose X is closer than this push their
+## depth apart instead of stacking on the player's exact line.
+const DEPTH_SEPARATION_X := 52.0
+const DEPTH_SEPARATION_GAP := 38.0
+const CHAPTER_SCALING_START := 3
+
+const LevelWaves := preload("res://game/scripts/campaign/level_waves.gd")
 
 var current_health: int
 var attack_timer: float = 0.0
@@ -23,8 +38,12 @@ var _stun_timer: float = 0.0
 var _base_modulate: Color = Color(1, 1, 1, 1)
 var depth_offset: float = 0.0
 var _base_sprite_offset: Vector2 = Vector2.ZERO
+var _visual_depth_scale: float = DEPTH_Y_SCALE
+var _depth_scale_source_id: int = 0
 var _summon_timer: float = 6.0
 var facing: int = 1
+var _pending_difficulty_tier: int = 0
+var _pending_cycle: int = 0
 
 const DEATH_EFFECT_SCENE := preload("res://game/scenes/vfx/death_effect.tscn")
 const COIN_SCENE := preload("res://game/scenes/objects/coin.tscn")
@@ -49,12 +68,26 @@ const AFFIX_TINT_BLEND := 0.45
 @export var art_tint: Color = Color(1, 1, 1, 1)
 
 func _ready() -> void:
-    current_health = maximum_health
     _apply_enemy_art()
     if sprite != null:
         _base_sprite_offset = sprite.position
     if sprite != null:
         _base_modulate = sprite.modulate
+    var pending_tier := _pending_difficulty_tier
+    var pending_cycle := _pending_cycle
+    _pending_difficulty_tier = 0
+    _pending_cycle = 0
+    # Clients receive already-scaled stats from the host, so scaling again on
+    # the remote copy would silently desync health bars.
+    if BattleAuthority.is_authority:
+        apply_chapter_scale(_resolve_chapter_index())
+    if pending_tier > 0:
+        _apply_difficulty_scaling(pending_tier)
+    if pending_cycle > 0:
+        _apply_cycle_scaling(pending_cycle)
+    current_health = maximum_health
+    if depth_spawn_spread > 0.0:
+        depth_offset = randf_range(-depth_spawn_spread, depth_spawn_spread)
     if Progression != null:
         Progression.discover_enemy(str(get_meta("enemy_id", scene_file_path.get_file().get_basename())))
     refresh_affix_visual()
@@ -127,13 +160,12 @@ func _physics_process(delta: float) -> void:
 
     var direction_x := target.global_position.x - global_position.x
     velocity.x = signf(direction_x) * move_speed
-    var target_depth := clampf(float(target.get("depth_offset")), -depth_limit, depth_limit)
-    depth_offset = move_toward(depth_offset, target_depth, depth_speed * delta)
+    _update_depth_toward(target, delta)
     if not is_on_floor():
         velocity.y += gravity * delta
 
     attack_timer -= delta
-    var in_depth_range := absf(target_depth - depth_offset) <= depth_attack_tolerance
+    var in_depth_range := _is_depth_aligned(target)
     if absf(direction_x) <= attack_range and in_depth_range and attack_timer <= 0.0:
         attack_timer = attack_interval
         _attack()
@@ -149,11 +181,70 @@ func _physics_process(delta: float) -> void:
             sprite.play_walk()
         else:
             sprite.play_idle()
-    if sprite != null:
-        sprite.position = _base_sprite_offset + Vector2(0.0, depth_offset * 0.5)
-    z_index = int(depth_offset)
     move_and_slide()
     _sync_network_position()
+
+## Shared depth steering: converge on the target lane, stay a little apart from
+## neighbours sharing the same X, then write the visual offset once.
+func _update_depth_toward(target_node: Node, delta: float) -> void:
+    _sync_visual_depth_scale(target_node)
+    var raw_target := clampf(float(target_node.get("depth_offset")), -depth_limit, depth_limit)
+    var desired := _depth_with_separation(raw_target)
+    depth_offset = move_toward(depth_offset, desired, depth_speed * delta)
+    depth_offset = clampf(depth_offset, -depth_limit, depth_limit)
+    _apply_depth_visual()
+
+func _depth_with_separation(raw_target: float) -> float:
+    var desired := raw_target
+    var my_x := global_position.x
+    for other in get_tree().get_nodes_in_group("enemies"):
+        if other == self or not is_instance_valid(other):
+            continue
+        if absf(float(other.global_position.x) - my_x) > DEPTH_SEPARATION_X:
+            continue
+        var other_depth := float(other.get("depth_offset"))
+        var gap := desired - other_depth
+        if absf(gap) >= DEPTH_SEPARATION_GAP:
+            continue
+        var push_direction := signf(gap)
+        if absf(gap) < 0.01:
+            push_direction = 1.0 if get_instance_id() > other.get_instance_id() else -1.0
+        desired = other_depth + push_direction * DEPTH_SEPARATION_GAP
+    return clampf(desired, -depth_limit, depth_limit)
+
+func _apply_depth_visual() -> void:
+    if sprite != null:
+        sprite.position = _base_sprite_offset + Vector2(0.0, depth_offset * _visual_depth_scale)
+    z_index = int(depth_offset)
+
+## Player and enemy must shift their sprites by the same pixels per depth unit.
+## Reading the constant off the current target keeps the two lanes in sync while
+## the player's scale is being tuned in parallel.
+func _sync_visual_depth_scale(target_node: Node) -> void:
+    if target_node == null or not is_instance_valid(target_node):
+        return
+    var source_id := target_node.get_instance_id()
+    if source_id == _depth_scale_source_id:
+        return
+    _depth_scale_source_id = source_id
+    var target_script: Script = target_node.get_script()
+    if target_script == null:
+        return
+    var constants: Dictionary = target_script.get_script_constant_map()
+    if constants.has("DEPTH_Y_SCALE"):
+        _visual_depth_scale = float(constants["DEPTH_Y_SCALE"])
+
+func _is_depth_aligned(target_node: Node, scale: float = 1.0) -> bool:
+    var raw_depth = target_node.get("depth_offset")
+    if raw_depth == null:
+        return true
+    return absf(float(raw_depth) - depth_offset) <= depth_attack_tolerance * scale
+
+func _depth_gap_to(target_node: Node) -> float:
+    var raw_depth = target_node.get("depth_offset")
+    if raw_depth == null:
+        return 0.0
+    return absf(float(raw_depth) - depth_offset)
 
 func take_damage(amount: int, source_position: Vector2 = global_position) -> void:
     var attacker := BattleAuthority.find_local_player()
@@ -242,26 +333,77 @@ func _spawn_death_rewards(position_value: Vector2) -> void:
             coin.global_position = coin_position
 
 func apply_difficulty_tier(tier: int) -> void:
-    var health_scale := 1.0 + 0.24 * float(tier - 1)
-    var damage_scale := 1.0 + 0.16 * float(tier - 1)
+    var safe_tier := clampi(tier, 1, 10)
+    # Spawner path applies the tier before the node enters the tree; stash it so
+    # _ready can scale the real (subclass) base stats instead of the script
+    # defaults, which are overwritten by each subclass' _ready anyway.
+    if not is_inside_tree():
+        _pending_difficulty_tier = maxi(_pending_difficulty_tier, safe_tier)
+        return
+    _apply_difficulty_scaling(safe_tier)
+
+func _apply_difficulty_scaling(tier: int) -> void:
+    var steps := float(tier - 1)
+    var health_scale := 1.0 + 0.30 * steps
+    var damage_scale := 1.0 + 0.22 * steps
     maximum_health = int(maximum_health * health_scale)
     current_health = maximum_health
     attack_damage = int(attack_damage * damage_scale)
     coin_count = 1 + int(tier / 3.0)
     # Higher tiers hit harder AND strike more often, so standing still in a
     # crowd stops being viable.
-    attack_interval = maxf(attack_interval * (1.0 - 0.045 * float(tier - 1)), 0.55)
-    move_speed *= 1.0 + 0.05 * float(tier - 1)
+    attack_interval = maxf(attack_interval * (1.0 - 0.06 * steps), 0.5)
+    move_speed *= 1.0 + 0.06 * steps
 
 func apply_cycle_scale(cycle: int) -> void:
     if cycle <= 0:
         return
-    var health_scale := 1.0 + 0.30 * float(cycle)
-    var damage_scale := 1.0 + 0.18 * float(cycle)
+    if not is_inside_tree():
+        _pending_cycle = maxi(_pending_cycle, cycle)
+        return
+    _apply_cycle_scaling(cycle)
+
+func _apply_cycle_scaling(cycle: int) -> void:
+    var health_scale := 1.0 + 0.40 * float(cycle)
+    var damage_scale := 1.0 + 0.24 * float(cycle)
     maximum_health = int(maximum_health * health_scale)
     current_health = maximum_health
     attack_damage = int(attack_damage * damage_scale)
+    attack_interval = maxf(attack_interval * (1.0 - 0.07 * float(cycle)), 0.45)
+    move_speed *= 1.0 + 0.04 * float(cycle)
     coin_count += cycle
+
+## Normal waves also climb with the chapter, independent of the director's
+## budget. Chapter 1-2 keep their authored numbers so onboarding stays fair.
+func apply_chapter_scale(chapter: int) -> void:
+    if chapter < CHAPTER_SCALING_START:
+        return
+    var steps := float(chapter - (CHAPTER_SCALING_START - 1))
+    maximum_health = maxi(int(round(float(maximum_health) * (1.0 + 0.10 * steps))), maximum_health)
+    attack_damage = maxi(int(round(float(attack_damage) * (1.0 + 0.07 * steps))), attack_damage)
+    move_speed *= 1.0 + 0.03 * steps
+    current_health = maximum_health
+
+## The wave director owns a level_id and is the usual parent of spawned enemies;
+## fall back to the campaign selection when the spawner created the enemy.
+func _resolve_chapter_index() -> int:
+    var node := get_parent()
+    while node != null:
+        var raw_level = node.get("level_id")
+        if raw_level != null and str(raw_level) != "":
+            return LevelWaves.chapter_for_level(str(raw_level))
+        node = node.get_parent()
+    return _chapter_from_selection(str(GameState.selected_chapter))
+
+func _chapter_from_selection(chapter_id: String) -> int:
+    if chapter_id.begins_with("chapter"):
+        var parsed := int(chapter_id.trim_prefix("chapter"))
+        return clampi(parsed if parsed > 0 else 1, 1, 7)
+    if chapter_id == "hidden_nazhong":
+        return 6
+    if chapter_id == "hidden_beimang":
+        return 7
+    return 1
 
 func refresh_affix_visual() -> void:
     var affix_id := str(get_meta("affix_id", ""))
@@ -317,8 +459,7 @@ func _attack() -> void:
         sprite.play_attack(attack_interval * 0.6)
     AudioDirector.play_varied("slash", -9.0)
     if is_instance_valid(target) and target.has_method("take_damage"):
-        var target_depth := float(target.get("depth_offset"))
-        if absf(target_depth - depth_offset) <= depth_attack_tolerance:
+        if _is_depth_aligned(target):
             target.take_damage(attack_damage, global_position)
 
 func _tick_summoner(delta: float) -> void:
