@@ -57,6 +57,10 @@ func _build_enemies() -> void:
         "archer": "黄巾弓兵",
         "shieldman": "青甲盾兵",
         "warlock": "白衣术士",
+        "cavalry": "西凉骑兵",
+        "catapult": "霹雳投石车",
+        "rattan": "藤甲蛮兵",
+        "beast": "南蛮战兽",
         "general_enemy": "敌方将领",
         "boss_zhangjiao": "张角"
     }

@@ -11,6 +11,10 @@ const ENEMY_CARDS := [
     {"id": "archer", "cost": 4.0, "weight": 22.0, "min_tier": 2, "scene_index": 2},
     {"id": "shieldman", "cost": 4.5, "weight": 16.0, "min_tier": 2, "scene_index": 3},
     {"id": "warlock", "cost": 5.0, "weight": 12.0, "min_tier": 3, "scene_index": 4},
+    {"id": "cavalry", "cost": 5.5, "weight": 11.0, "min_tier": 3, "scene_index": 5},
+    {"id": "catapult", "cost": 6.5, "weight": 8.0, "min_tier": 4, "scene_index": 6},
+    {"id": "rattan", "cost": 7.0, "weight": 8.0, "min_tier": 4, "scene_index": 7},
+    {"id": "beast", "cost": 3.5, "weight": 14.0, "min_tier": 3, "scene_index": 8},
 ]
 
 const ELITE_AFFIXES := [

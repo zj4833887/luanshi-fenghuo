@@ -90,10 +90,24 @@ godot_console.exe --headless --path . res://tests/downed_revive_smoke.tscn # 13 
 godot_console.exe --headless --path . res://tests/affix_smoke.tscn         # RESULT total=8  failed=0
 godot_console.exe --headless --path . res://tests/panels_smoke.tscn        # RESULT total=26 failed=0
 godot_console.exe --headless --path . res://tests/run_state_smoke.tscn     # RESULT total=28 failed=0
-godot_console.exe --headless --path . res://tests/heavy_units_smoke.tscn   # RESULT total=27 failed=0
+godot_console.exe --headless --path . res://tests/heavy_units_smoke.tscn   # RESULT total=47 failed=0
 godot_console.exe --headless --path . res://tests/relic_smoke.tscn         # RESULT total=15 failed=0
+godot_console.exe --headless --path . res://tests/enemy_roster_smoke.tscn  # RESULT total=51 failed=0
 powershell -NoProfile -File tests\verify_network_surface.ps1               # 90 PASS
 ```
+
+## 新增敌人时必做的四步（缺一步就不会真的出现）
+
+1. `game/scripts/<unit>.gd` + `game/scenes/enemies/<unit>.tscn`（`groups=["enemies"]`）。
+2. `game/scripts/campaign/level_waves.gd`：**追加**到 `ENEMY_ORDER`（索引会广播给客户端，
+   **只能追加不能重排**）、加 `ENEMY_SCENES`、加 `enemy_unlock_chapter()` 分支。
+3. `game/scenes/environment/test_plain.tscn`：加进 `enemy_scenes` 数组，**并同步 `load_steps`**
+   （= ext_resource 数 + sub_resource 数 + 1）。
+4. `game/scripts/combat/director_budget.gd` 的 `ENEMY_CARDS`：`id` / `cost` / `weight` /
+   `min_tier` / `scene_index`（`scene_index` 必须等于它在 `ENEMY_ORDER` 里的下标）。
+
+外加：`game/scripts/menus/codex_screen.gd` 的中文名表，否则图鉴里显示不出名字。
+`tests/enemy_roster_smoke.tscn` 会自动校验以上四处是否一致。
 
 **已知无害噪音**（不算失败）：
 - `ObjectDB instances leaked at exit` / `Resources still in use at exit`
@@ -212,7 +226,7 @@ git push origin main
 | P0 | **Steam 传输层** | GodotSteam + Lobby + P2P，保留 ENet 作局域网调试通道 |
 | P1 | **角色 1 被动 + 4 主动 + 1 变体** | 现在每人只有 1 个主动技能；先做关羽、赵云 |
 | P1 | **精英词缀补全** | 召唤/火矢两个词缀只接了名字，行为未生效 |
-| P1 | **新敌人**：盾兵/骑兵/投石车/术士/藤甲兵/猛兽 | 复用现有敌人基类 |
+| P1 | **新敌人**：盾兵/骑兵/投石车/术士/藤甲兵/猛兽 | ✅ 已全部落地（9 种单位） |
 | P1 | **章节机制**：火攻蔓延/夜袭/水战/风向/毒瘴/草船借箭 | 现在只有命名 |
 | P2 | UI 设计稿 → Godot `Theme` + 九宫格 | 设计稿在 `docs/ui-design.md` |
 | P2 | 4 人真机联机压测、长稳测试 | 现在自动化只有 2 进程 |
