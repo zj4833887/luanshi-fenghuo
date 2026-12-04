@@ -40,9 +40,63 @@ static func style_screen(root: Control, texture_path: String = "", dim: float = 
         backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
         backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
         backdrop.modulate = Color(0.78, 0.86, 0.92, 0.82)
+        # Slow Ken Burns drift: a frozen menu painting reads as a placeholder,
+        # a breathing one reads as a title screen.
+        if not backdrop.has_meta("ken_burns"):
+            backdrop.set_meta("ken_burns", true)
+            backdrop.pivot_offset = root.size * 0.5
+            backdrop.scale = Vector2(1.035, 1.035)
+            var drift := backdrop.create_tween().set_loops()
+            drift.tween_property(backdrop, "scale", Vector2(1.075, 1.075), 16.0) \
+                .set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+            drift.tween_property(backdrop, "scale", Vector2(1.035, 1.035), 16.0) \
+                .set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+    _add_menu_embers(root)
     _ensure_accent(root, "TopAccent", 0.0, 0.0, 1.0, 0.0, 3.0, GOLD)
     _ensure_accent(root, "BottomAccent", 0.0, 1.0, 1.0, 1.0, -3.0, Color(0.38, 0.28, 0.12, 0.8))
     apply_theme(root)
+
+## Sparse embers drifting up from the lower edge. They sit between the painted
+## backdrop and the buttons so the screen breathes without hurting readability.
+static func _add_menu_embers(root: Control) -> void:
+    if root.get_node_or_null("MenuEmbers") != null:
+        return
+    var viewport_size := root.get_viewport_rect().size
+    if viewport_size.x <= 0.0:
+        viewport_size = Vector2(1920.0, 1080.0)
+    var embers := CPUParticles2D.new()
+    embers.name = "MenuEmbers"
+    embers.amount = 36
+    embers.lifetime = 9.0
+    embers.preprocess = 5.0
+    embers.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+    embers.emission_rect_extents = Vector2(viewport_size.x * 0.34, 18.0)
+    embers.position = Vector2(viewport_size.x * 0.7, viewport_size.y + 10.0)
+    embers.direction = Vector2(-0.25, -1.0)
+    embers.spread = 18.0
+    embers.gravity = Vector2(-5.0, -16.0)
+    embers.initial_velocity_min = 8.0
+    embers.initial_velocity_max = 28.0
+    embers.scale_amount_min = 1.2
+    embers.scale_amount_max = 3.4
+    embers.color = Color(1.0, 0.58, 0.24, 0.45)
+    embers.local_coords = false
+    embers.texture = _make_ember_texture()
+    root.add_child(embers)
+    root.move_child(embers, 1)
+
+static func _make_ember_texture() -> GradientTexture2D:
+    var gradient := Gradient.new()
+    gradient.set_color(0, Color(1.0, 1.0, 1.0, 1.0))
+    gradient.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+    var texture := GradientTexture2D.new()
+    texture.width = 32
+    texture.height = 32
+    texture.gradient = gradient
+    texture.fill = GradientTexture2D.FILL_RADIAL
+    texture.fill_from = Vector2(0.5, 0.5)
+    texture.fill_to = Vector2(1.0, 0.5)
+    return texture
 
 static func apply_theme(root: Control) -> void:
     var theme := Theme.new()
