@@ -6,6 +6,7 @@ extends Node
 
 const SHIELDMAN_SCENE := preload("res://game/scenes/enemies/shieldman.tscn")
 const WARLOCK_SCENE := preload("res://game/scenes/enemies/warlock.tscn")
+const CAVALRY_SCENE := preload("res://game/scenes/enemies/cavalry.tscn")
 const ARCHER_SCENE := preload("res://game/scenes/enemies/archer.tscn")
 
 var _total := 0
@@ -16,6 +17,7 @@ func _ready() -> void:
     BattleAuthority.setup_host()
     await _check_shieldman()
     await _check_warlock()
+    await _check_cavalry()
     await _check_spawn_pool()
     print("RESULT total=%d failed=%d" % [_total, _failed])
     get_tree().quit(1 if _failed > 0 else 0)
@@ -72,6 +74,38 @@ func _check_warlock() -> void:
     lock.queue_free()
     player.queue_free()
 
+func _check_cavalry() -> void:
+    var rider: Node2D = _spawn(CAVALRY_SCENE, Vector2(400, 600))
+    _check("cavalry_health", int(rider.get("maximum_health")) == 120)
+    _check("cavalry_art_id", str(rider.get("art_id")) == "infantry_blue")
+    _check("cavalry_charge_speed_fast", float(rider.get("charge_speed")) > 400.0)
+    _check("cavalry_has_recover_window", float(rider.get("recover_duration")) > 0.5)
+
+    # 远处目标：应进入蓄力→冲锋，横向位移明显大于步行速度
+    var player: Node2D = _spawn_player(Vector2(700, 600))
+    rider.set("target", player)
+    rider.set("attack_timer", 0.0)
+    var start_x: float = rider.global_position.x
+    var saw_windup := false
+    var saw_charge := false
+    for _i in range(90):
+        await get_tree().physics_frame
+        if not is_instance_valid(rider):
+            break
+        var state: int = int(rider.get("_state"))
+        if state == 1:
+            saw_windup = true
+        elif state == 2:
+            saw_charge = true
+    _check("cavalry_telegraphs_windup", saw_windup)
+    _check("cavalry_commits_to_charge", saw_charge)
+    if is_instance_valid(rider):
+        _check("cavalry_covers_ground", rider.global_position.x > start_x + 60.0)
+        rider.queue_free()
+    else:
+        _check("cavalry_covers_ground", false)
+    player.queue_free()
+
 func _check_spawn_pool() -> void:
     var plain: PackedScene = load("res://game/scenes/environment/test_plain.tscn")
     _check("test_plain_loads", plain != null)
@@ -82,12 +116,13 @@ func _check_spawn_pool() -> void:
     _check("spawner_present", spawner != null)
     if spawner != null:
         var scenes: Array = spawner.get("enemy_scenes")
-        _check("spawn_pool_has_five", scenes.size() == 5)
+        _check("spawn_pool_has_six", scenes.size() == 6)
         var names: Array[String] = []
         for s in scenes:
             names.append(str(s.resource_path).get_file().get_basename())
         _check("spawn_pool_has_shieldman", names.has("shieldman"))
         _check("spawn_pool_has_warlock", names.has("warlock"))
+        _check("spawn_pool_has_cavalry", names.has("cavalry"))
         _check("spawn_pool_keeps_archer", names.has("archer"))
     root.queue_free()
 

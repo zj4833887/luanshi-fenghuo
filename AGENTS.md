@@ -90,7 +90,7 @@ godot_console.exe --headless --path . res://tests/downed_revive_smoke.tscn # 13 
 godot_console.exe --headless --path . res://tests/affix_smoke.tscn         # RESULT total=8  failed=0
 godot_console.exe --headless --path . res://tests/panels_smoke.tscn        # RESULT total=26 failed=0
 godot_console.exe --headless --path . res://tests/run_state_smoke.tscn     # RESULT total=28 failed=0
-godot_console.exe --headless --path . res://tests/heavy_units_smoke.tscn   # RESULT total=19 failed=0
+godot_console.exe --headless --path . res://tests/heavy_units_smoke.tscn   # RESULT total=27 failed=0
 godot_console.exe --headless --path . res://tests/relic_smoke.tscn         # RESULT total=15 failed=0
 powershell -NoProfile -File tests\verify_network_surface.ps1               # 90 PASS
 ```
