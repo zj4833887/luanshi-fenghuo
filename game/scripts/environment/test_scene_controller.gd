@@ -16,6 +16,8 @@ const PLAYER_SCENE := preload("res://game/scenes/characters/player.tscn")
 const ItemDatabase := preload("res://game/scripts/item_database.gd")
 const LevelDatabase := preload("res://game/scripts/campaign/level_database.gd")
 const ChapterMechanics := preload("res://game/scripts/environment/chapter_mechanics.gd")
+const LevelWaveDirector := preload("res://game/scripts/campaign/level_wave_director.gd")
+const LevelWaves := preload("res://game/scripts/campaign/level_waves.gd")
 
 const CHAPTER_THEMES := {
     "chapter1": {"sky": Color(0.043, 0.086, 0.110), "ground": Color(0.12, 0.13, 0.13), "accent": Color(0.85, 0.72, 0.25)},
@@ -83,6 +85,7 @@ var _awaiting_resync_after_reconnect: bool = false
 var _parallax_layers: Array = []
 var _parallax_focus_x: float = PARALLAX_ANCHOR_X
 var chapter_mechanics: Node2D
+var wave_director: Node
 
 func _ready() -> void:
     _initialize_seed()
@@ -128,6 +131,7 @@ func _ready() -> void:
         return
 
     _setup_objective()
+    _setup_wave_director()
     if _can_spawn_authoritative() and not is_curse_altar:
         _generate_props()
     if objective_type == "kill_general" and _can_spawn_authoritative():
@@ -1061,6 +1065,28 @@ func _setup_objective() -> void:
     objective_manager.objective_completed.connect(_on_objective_completed)
     objective_manager.objective_failed.connect(_on_player_died)
     _get_hud().setup_objective(objective_manager)
+
+func _setup_wave_director() -> void:
+    if is_curse_altar:
+        return
+    if not LevelWaves.has_level(level_id):
+        return
+    if LevelWaves.is_non_combat(level_id):
+        return
+    if LevelWaves.wave_count(level_id) <= 0:
+        return
+    if is_boss_level and not LevelWaves.has_boss_wave(level_id):
+        return
+    wave_director = LevelWaveDirector.new()
+    wave_director.name = "WaveDirector"
+    add_child(wave_director)
+    var started: bool = wave_director.setup(
+        level_id, objective_manager, get_node_or_null("EnemySpawner"), self,
+        difficulty, cycle_count
+    )
+    if not started:
+        wave_director.queue_free()
+        wave_director = null
 
 func _setup_chapter_mechanics() -> void:
     var mechanic_ids: Array = ChapterMechanics.CHAPTER_MECHANIC_IDS.get(chapter_id, [])

@@ -183,8 +183,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--force-size", action="store_true",
                         help="resize instead of rejecting wrong dimensions")
-    parser.add_argument("--keep-jpg", action="store_true",
-                        help="keep JPEG source instead of converting to PNG")
     args = parser.parse_args(argv)
 
     source: Path = args.source
@@ -193,7 +191,14 @@ def main(argv: list[str] | None = None) -> int:
     files = find_candidates(source)
     if not files:
         print(f"NO_INPUT {source} has no images")
-        print("Drop the artist layers there (or pass --source) and rerun.")
+        if not source.exists():
+            print("The folder does not exist. Create it and drop the artist "
+                  "layers in (or pass --source <dir>).")
+        else:
+            print("The folder exists but holds no images. Expected names like "
+                  "chapter1_sky.png / 虎牢关_L4_战斗层.png / 第三章_地面.png.")
+        print("Nothing was modified. The 9x6 placeholder layers under "
+              "assets/backgrounds/layers/ are untouched and the game still runs.")
         return 0
 
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")

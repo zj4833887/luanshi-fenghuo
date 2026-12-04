@@ -46,7 +46,13 @@ func _ready() -> void:
     _check("battle_player", battle.get("player") != null)
     _check("battle_objective", battle.get("objective_manager") != null)
     var spawner := battle.get_node_or_null("EnemySpawner")
-    _check("battle_spawner", spawner != null and not spawner.is_physics_processing() == false)
+    # 波次导演接管后会把旧刷怪器的 physics_process 关掉，因此这里只断言
+    # “有东西负责出怪”：要么旧刷怪器在跑，要么波次导演已挂上。
+    var wave_director := battle.get_node_or_null("WaveDirector")
+    var spawner_live := spawner != null and spawner.is_physics_processing()
+    var director_live := wave_director != null and wave_director.get("_waves") != null \
+        and (wave_director.get("_waves") as Array).size() > 0
+    _check("battle_spawner", spawner != null and (spawner_live or director_live))
     var player: Node = battle.get("player")
     if player != null:
         _check("battle_camera", player.get_node_or_null("Camera2D") != null)

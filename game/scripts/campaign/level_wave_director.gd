@@ -1,0 +1,256 @@
+extends Node
+
+## Drives the per-level wave table: spawns each wave, waits for it to be
+## cleared, then advances. Boss waves hand off to the level controller so the
+## existing boss flow (HUD bar, defeat handling, progression) stays untouched.
+
+signal wave_started(index: int, total: int)
+signal wave_cleared(index: int, total: int)
+signal all_waves_cleared
+
+const LevelWaves := preload("res://game/scripts/campaign/level_waves.gd")
+const LevelRewards := preload("res://game/scripts/campaign/level_rewards.gd")
+const EnemyAffix := preload("res://game/scripts/enemies/enemy_affix.gd")
+
+const AFFIX_NAMES := {
+    "shielded": "护盾",
+    "frenzied": "狂暴",
+    "summoner": "召唤",
+    "fire_arrows": "火矢",
+}
+
+var level_id: String = ""
+var difficulty_tier: int = 1
+var cycle_count: int = 0
+var objective_manager: Node
+var spawner: Node2D
+var controller: Node
+
+var _waves: Array = []
+var _wave_index: int = -1
+var _phase: String = "idle"
+var _delay_timer: float = 0.0
+var _spawn_timer: float = 0.0
+var _spawn_interval: float = 0.8
+var _spawn_queue: Array = []
+var _elite_affix: String = ""
+var _elite_pending: bool = false
+var _wave_nodes: Array = []
+var _reward_granted: bool = false
+var _next_enemy_id: int = 1
+var _boss_wave: bool = false
+var _boss_connected: bool = false
+
+func setup(
+    level_id_value: String,
+    objective_manager_value: Node,
+    spawner_value: Node2D,
+    controller_value: Node,
+    difficulty_value: int = 1,
+    cycle_value: int = 0
+) -> bool:
+    level_id = level_id_value
+    objective_manager = objective_manager_value
+    spawner = spawner_value
+    controller = controller_value
+    difficulty_tier = clampi(difficulty_value, 1, 10)
+    cycle_count = maxi(cycle_value, 0)
+    _waves = LevelWaves.get_waves(level_id)
+    if _waves.is_empty():
+        _phase = "idle"
+        return false
+    if spawner != null and is_instance_valid(spawner):
+        spawner.set_physics_process(false)
+    _phase = "delay"
+    _wave_index = -1
+    _delay_timer = 0.0
+    set_physics_process(true)
+    return true
+
+func is_active() -> bool:
+    return _phase != "idle" and _phase != "done"
+
+func current_wave() -> int:
+    return _wave_index + 1
+
+func total_waves() -> int:
+    return _waves.size()
+
+func get_phase() -> String:
+    return _phase
+
+func _physics_process(delta: float) -> void:
+    if _phase == "idle" or _phase == "done":
+        return
+    if not BattleAuthority.is_authority:
+        return
+    match _phase:
+        "delay":
+            _delay_timer -= delta
+            if _delay_timer <= 0.0:
+                _begin_current_wave()
+        "spawning":
+            _tick_spawning(delta)
+        "waiting":
+            if _wave_nodes_cleared():
+                _on_wave_cleared()
+        "boss":
+            if _boss_is_gone():
+                _finish()
+
+func _begin_current_wave() -> void:
+    _wave_index += 1
+    if _wave_index >= _waves.size():
+        _finish()
+        return
+    var wave: Dictionary = _waves[_wave_index]
+    _boss_wave = bool(wave.get("boss", false))
+    _elite_affix = str(wave.get("elite", ""))
+    _elite_pending = _elite_affix != ""
+    _wave_nodes.clear()
+    _spawn_queue.clear()
+    for spawn in wave.get("spawns", []):
+        var enemy_type := str(spawn[0])
+        var count := int(spawn[1])
+        for _i in count:
+            _spawn_queue.append(enemy_type)
+    _spawn_interval = float(wave.get("interval", 0.8))
+    _spawn_timer = 0.0
+    wave_started.emit(_wave_index, _waves.size())
+    _announce("第 %d / %d 波" % [_wave_index + 1, _waves.size()])
+    if _boss_wave:
+        _phase = "boss"
+        _spawn_boss()
+        return
+    if _spawn_queue.is_empty():
+        _phase = "waiting"
+        return
+    _phase = "spawning"
+
+func _tick_spawning(delta: float) -> void:
+    _spawn_timer -= delta
+    if _spawn_timer <= 0.0:
+        if not _spawn_queue.is_empty():
+            var enemy_type := str(_spawn_queue.pop_front())
+            _spawn_enemy(enemy_type)
+            _spawn_timer = maxf(_spawn_interval, 0.05)
+        else:
+            _spawn_timer = 0.0
+    if _spawn_queue.is_empty() and _spawn_timer <= 0.0:
+        _phase = "waiting"
+
+func _spawn_enemy(enemy_type: String) -> void:
+    var scene_path := LevelWaves.scene_path_for(enemy_type)
+    var scene := load(scene_path) as PackedScene
+    if scene == null:
+        return
+    var enemy := scene.instantiate()
+    enemy.name = "WaveEnemy_%d" % _next_enemy_id
+    _next_enemy_id += 1
+    add_child(enemy)
+    enemy.global_position = _pick_spawn_position()
+    if enemy.has_method("apply_difficulty_tier"):
+        enemy.apply_difficulty_tier(difficulty_tier)
+    if cycle_count > 0 and enemy.has_method("apply_cycle_scale"):
+        enemy.apply_cycle_scale(cycle_count)
+    if _elite_pending:
+        _elite_pending = false
+        _apply_affix(enemy, _elite_affix)
+    _wave_nodes.append(enemy)
+    if enemy.has_signal("died"):
+        enemy.died.connect(_on_wave_enemy_died)
+    if NetworkManager.is_network_active() and multiplayer.is_server() and spawner != null:
+        NetworkManager.broadcast_to_ready(spawner, "_spawn_enemy_remote", [
+            LevelWaves.scene_index_for(enemy_type),
+            enemy.name,
+            enemy.global_position,
+            enemy.maximum_health,
+            enemy.current_health,
+            enemy.attack_damage,
+            enemy.coin_count,
+            difficulty_tier,
+            str(enemy.get_meta("affix_id", "")),
+            str(enemy.get_meta("affix_name", "")),
+        ])
+
+func _apply_affix(enemy: Node, affix_id: String) -> void:
+    EnemyAffix.apply(enemy, {"id": affix_id, "name": str(AFFIX_NAMES.get(affix_id, affix_id))})
+
+func _on_wave_enemy_died() -> void:
+    pass
+
+func _wave_nodes_cleared() -> bool:
+    for node in _wave_nodes:
+        if node != null and is_instance_valid(node) and not node.is_queued_for_deletion():
+            return false
+    return true
+
+func _on_wave_cleared() -> void:
+    wave_cleared.emit(_wave_index, _waves.size())
+    if _wave_index >= _waves.size() - 1:
+        _grant_reward()
+        _finish()
+        return
+    var next_wave: Dictionary = _waves[_wave_index + 1]
+    _phase = "delay"
+    _delay_timer = float(next_wave.get("delay", 3.0))
+    _announce("下一波来袭")
+
+func _spawn_boss() -> void:
+    if controller == null or not is_instance_valid(controller):
+        return
+    if controller.has_method("_spawn_boss"):
+        controller.call("_spawn_boss")
+    var boss: Node = controller.get("_boss_node")
+    if boss != null and is_instance_valid(boss) and not _boss_connected:
+        if boss.has_signal("boss_defeated"):
+            boss.connect("boss_defeated", _on_boss_defeated)
+            _boss_connected = true
+
+func _on_boss_defeated() -> void:
+    _grant_reward()
+
+func _boss_is_gone() -> bool:
+    if controller == null or not is_instance_valid(controller):
+        return true
+    var boss: Node = controller.get("_boss_node")
+    if boss == null or not is_instance_valid(boss):
+        return true
+    return boss.is_queued_for_deletion()
+
+func _finish() -> void:
+    _phase = "done"
+    set_physics_process(false)
+    all_waves_cleared.emit()
+    if objective_manager != null and is_instance_valid(objective_manager):
+        var is_survive := false
+        if objective_manager.get("objective_type") != null:
+            is_survive = int(objective_manager.get("objective_type")) == 0
+        if is_survive and objective_manager.has_method("complete"):
+            objective_manager.complete()
+
+func _grant_reward() -> void:
+    if _reward_granted:
+        return
+    _reward_granted = true
+    if not BattleAuthority.is_authority:
+        return
+    var players := get_tree().get_nodes_in_group("players")
+    var rng := RandomNumberGenerator.new()
+    rng.seed = hash(level_id) + difficulty_tier * 7919 + cycle_count * 104729
+    LevelRewards.grant(players, level_id, rng)
+
+func _announce(text: String) -> void:
+    if objective_manager != null and is_instance_valid(objective_manager):
+        if objective_manager.has_method("notify_mechanic_progress"):
+            objective_manager.call("notify_mechanic_progress", text, 2.2)
+
+func _pick_spawn_position() -> Vector2:
+    var players := get_tree().get_nodes_in_group("players")
+    var anchor := Vector2(1200, 520)
+    if not players.is_empty():
+        anchor = players[randi() % players.size()].global_position
+    var direction := -1.0 if randf() < 0.5 else 1.0
+    var distance := randf_range(520.0, 760.0)
+    var y_offset := randf_range(-120.0, 40.0)
+    return anchor + Vector2(direction * distance, y_offset)
