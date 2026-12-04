@@ -427,9 +427,10 @@ func _build_parallax_layers(backdrop_layer: CanvasLayer, key: String) -> bool:
         ground_fill = ColorRect.new()
         ground_fill.name = "GroundFill"
         ground_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        # Near-black base under the tile: the walk line has to be the brightest
-        # thing in the lower third or the actors stop reading against the dirt.
-        ground_fill.color = Color(0.055, 0.045, 0.038, 1.0)
+        # 底色是「阴影里的泥土」，不是纯黑。之前用 0.055 的近黑，再叠上
+        # screen_grade 的 floor_darken，画面下三分之一直接变成 (0,0,0) 的空洞，
+        # 一眼就是没做完的 demo。留一点暖色底，阴影才有材质。
+        ground_fill.color = Color(0.165, 0.118, 0.082, 1.0)
         root.add_child(ground_fill)
         root.move_child(ground_fill, 0)
     # Tiling ground texture sits on top of the flat fill so the area below the
@@ -545,13 +546,21 @@ func _make_ground_shade_texture() -> GradientTexture2D:
     # The play field should read as a shadowed plane that recedes, not a lit
     # orange plate: start with a soft scrim right under the walk line, keep a
     # sliver of bounce in the middle, and sink to near-black at the frame edge.
+    # The old curve ended at 86% near-black. Combined with screen_grade's
+    # floor_darken and the vignette that multiplied the bottom sixth of the
+    # frame down to literal (0,0,0), which read as a hole in the render. Keep
+    # the recession but stop well short of opaque so the dirt still has grain.
+    # Alpha here is a multiply against the tile, so a near-black scrim at 0.52
+    # plus screen_grade's floor_darken and the vignette crushed the bottom
+    # sixth to literal (0,0,0). The scrim now peaks at 0.34 and uses a warm
+    # shadow tone, which keeps the dirt grain readable all the way to the edge.
     gradient.offsets = PackedFloat32Array([0.0, 0.10, 0.42, 0.72, 1.0])
     gradient.colors = PackedColorArray([
-        Color(0.02, 0.015, 0.01, 0.30),
-        Color(0.02, 0.015, 0.01, 0.16),
-        Color(0.02, 0.015, 0.01, 0.34),
-        Color(0.015, 0.012, 0.008, 0.62),
-        Color(0.01, 0.008, 0.005, 0.86),
+        Color(0.16, 0.10, 0.06, 0.22),
+        Color(0.16, 0.10, 0.06, 0.10),
+        Color(0.15, 0.095, 0.058, 0.18),
+        Color(0.14, 0.088, 0.055, 0.27),
+        Color(0.13, 0.082, 0.052, 0.34),
     ])
     var texture := GradientTexture2D.new()
     texture.gradient = gradient
@@ -630,7 +639,7 @@ func _update_parallax_backdrop(delta: float) -> void:
         # The tile art is a warm mid-brown; at 0.55 it dominates the frame and
         # the play field turns into an orange carpet. Keep it as a texture hint
         # on a dark plane instead.
-        ground_tile.modulate = Color(0.55, 0.50, 0.44, 0.26)
+        ground_tile.modulate = Color(0.86, 0.76, 0.63, 0.52)
     if ground_shade != null and ground_shade.texture != null:
         ground_shade.position = Vector2(0.0, ground_screen_y)
         ground_shade.size = Vector2(viewport_size.x, below_ground)
