@@ -23,6 +23,7 @@ const LevelWaves := preload("res://game/scripts/campaign/level_waves.gd")
 const TORCH_FLICKER_SCRIPT := preload("res://game/scripts/environment/torch_flicker.gd")
 const LightingPipeline := preload("res://game/scripts/environment/lighting_pipeline.gd")
 const LightOccluders := preload("res://game/scripts/environment/light_occluders.gd")
+const DepthFloorScript := preload("res://game/scripts/environment/depth_floor.gd")
 const BACKDROP_BLUR_SHADER := preload("res://game/scripts/vfx/backdrop_blur.gdshader")
 
 const CHAPTER_THEMES := {
@@ -101,6 +102,7 @@ var chapter_mechanics: Node2D
 var wave_director: Node
 var room_manager: Node
 var lighting_pipeline: Node
+var depth_floor: Node2D = null
 var _foreground_root: Node2D = null
 
 func _ready() -> void:
@@ -147,6 +149,7 @@ func _ready() -> void:
         return
 
     _setup_objective()
+    _setup_depth_floor()
     _setup_lighting()
     _setup_wave_director()
     if _can_spawn_authoritative() and not is_curse_altar:
@@ -1484,6 +1487,46 @@ func _setup_lighting() -> void:
     if player != null and is_instance_valid(player):
         lighting_pipeline.call("attach_key_light", player)
 
+## The floor slab used to be a 60px grey strip while the collision box was a
+## 1730px-deep room, so walking up/down read as sliding along a line. This
+## paints the whole depth band as a lit plane, parented to Ground so it follows
+## room swaps and boss arenas without extra bookkeeping.
+func _setup_depth_floor() -> void:
+    if depth_floor != null and is_instance_valid(depth_floor):
+        return
+    var ground := get_node_or_null("Ground") as StaticBody2D
+    if ground == null:
+        return
+    depth_floor = DepthFloorScript.new() as Node2D
+    depth_floor.name = "DepthFloor"
+    ground.add_child(depth_floor)
+    depth_floor.set("depth_top", -150.0)
+    depth_floor.set("depth_bottom", 150.0)
+    depth_floor.set("y_scale", 0.82)
+    var legacy_visual := ground.get_node_or_null("Visual") as CanvasItem
+    if legacy_visual != null:
+        # The painted depth band replaces the flat strip; keeping both would
+        # draw a grey bar straight through the new floor.
+        legacy_visual.visible = false
+    _refresh_depth_floor()
+
+## Ground is resized and moved by RoomManager on every room swap, so the floor
+## band has to re-anchor to the new collision top and width.
+func _refresh_depth_floor() -> void:
+    if depth_floor == null or not is_instance_valid(depth_floor):
+        return
+    var ground := get_node_or_null("Ground") as StaticBody2D
+    if ground == null:
+        return
+    var shape_node := ground.get_node_or_null("CollisionShape2D") as CollisionShape2D
+    if shape_node == null or not (shape_node.shape is RectangleShape2D):
+        return
+    var shape := shape_node.shape as RectangleShape2D
+    if not is_equal_approx(float(depth_floor.get("width")), shape.size.x):
+        depth_floor.set("width", shape.size.x)
+        depth_floor.call("rebuild")
+    depth_floor.position = Vector2(0.0, -shape.size.y * 0.5)
+
 ## Props that stand on the walk line block the player's key light, so they get a
 ## matching occluder. Sizes are per-type because a chest is knee-high while a
 ## furnace is taller than the hero.
@@ -1530,6 +1573,9 @@ func _setup_room_manager() -> void:
         room_manager.room_started.connect(_on_room_started)
 
 func _start_current_room_wave() -> void:
+    # RoomManager resizes Ground during setup(), before room_started is wired
+    # up, so the first room also needs an explicit re-anchor.
+    _refresh_depth_floor()
     if room_manager == null or wave_director == null:
         return
     var node: Dictionary = room_manager.call("current_node")
@@ -1542,6 +1588,7 @@ func _start_current_room_wave() -> void:
     wave_director.call("start_wave", int(node.get("wave", 0)))
 
 func _on_room_started(_index: int, _total: int) -> void:
+    _refresh_depth_floor()
     _start_current_room_wave()
 
 func _setup_chapter_mechanics() -> void:

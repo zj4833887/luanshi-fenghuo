@@ -200,6 +200,7 @@ var _depth_target: float = 0.0
 var _shadow: Polygon2D
 var _base_sprite_position: Vector2 = Vector2.ZERO
 var _base_sprite_scale: Vector2 = Vector2.ONE
+var _roll_sprite_scale: Vector2 = Vector2.ONE
 var _base_visual_position: Vector2 = Vector2.ZERO
 var _base_attack_position: Vector2 = Vector2.ZERO
 var _atmosphere_ready: bool = false
@@ -906,15 +907,76 @@ func _shake_camera_strong() -> void:
     _shake_camera(18.0, 95.0)
 
 func _start_dash() -> void:
+    if is_dashing:
+        return
+    var horizontal := Input.get_axis("move_left", "move_right")
+    var direction := facing
+    if absf(horizontal) >= 0.15:
+        direction = 1 if horizontal > 0.0 else -1
+    var depth_axis := 0.0
+    if InputMap.has_action("move_up") and InputMap.has_action("move_down"):
+        depth_axis = Input.get_axis("move_up", "move_down")
+
     can_dash = false
     is_dashing = true
-    velocity = Vector2(facing * dash_speed, 0)
-    AudioDirector.play_varied("dash", -4.0)
-    InputSetup.vibrate(0.15, 0.25, 0.06)
+    facing = direction
+    if sprite.has_method("set_facing"):
+        sprite.set_facing(facing)
+    else:
+        sprite.flip_h = facing < 0
+    attack_area.position.x = absf(_base_attack_position.x) * facing
+    velocity = Vector2(direction * dash_speed, 0)
+    # Keep the current depth-lane scale as the restore target, then squash on
+    # top of it so a roll from the back lane does not pop to full size.
+    _roll_sprite_scale = sprite.scale
+    sprite.scale = Vector2(_roll_sprite_scale.x, _roll_sprite_scale.y * 0.88)
+    invulnerable_time_left = maxf(invulnerable_time_left, 0.20)
+    if absf(depth_axis) >= 0.15:
+        var depth_roll := dash_speed * dash_duration * 0.45
+        _depth_target = clampf(
+            _depth_target + depth_axis * depth_roll, -depth_limit, depth_limit
+        )
+    AudioDirector.play_varied("dash", -2.0)
+    if InputSetup.has_method("vibrate"):
+        InputSetup.vibrate(0.35, 0.6, 0.12)
+    _spawn_roll_afterimage(direction)
+    roll_started.emit(direction)
     await get_tree().create_timer(dash_duration, true, false, true).timeout
+    sprite.scale = _roll_sprite_scale
     is_dashing = false
+    invulnerable_time_left = maxf(invulnerable_time_left, 0.05)
+    roll_finished.emit()
     await get_tree().create_timer(dash_cooldown, true, false, true).timeout
     can_dash = true
+
+## Depth movement during a roll must not touch the actor's depth scale: that
+## would fight the squash animation and leave the sprite at the wrong size
+## after the roll. Position/shadow updates are enough for a 0.28s dash.
+func _apply_roll_depth_visual() -> void:
+    var offset := Vector2(0.0, depth_offset * DEPTH_Y_SCALE)
+    sprite.position = _base_sprite_position + offset
+    sprite.scale = Vector2(_roll_sprite_scale.x, _roll_sprite_scale.y * 0.88)
+    if visual != null:
+        visual.position = _base_visual_position + offset
+    if _shadow != null:
+        _shadow.position = Vector2(0.0, 44.0 + depth_offset * DEPTH_Y_SCALE * 0.92)
+        var depth_ratio := absf(depth_offset) / maxf(depth_limit, 1.0)
+        var shrink := 1.0 - depth_ratio * 0.20
+        _shadow.scale = Vector2(shrink, shrink)
+        _shadow.modulate.a = 0.35 * (1.0 - depth_ratio * 0.25)
+    attack_area.position.y = _base_attack_position.y + depth_offset * DEPTH_Y_SCALE
+    z_index = int(depth_offset)
+
+## The afterimage lane is authored by another agent and may not exist yet, so
+## this stays a soft dependency: a missing script must never break a roll.
+func _spawn_roll_afterimage(direction: int) -> void:
+    const AFTERIMAGE_PATH := "res://game/scripts/vfx/dash_afterimage.gd"
+    if not ResourceLoader.exists(AFTERIMAGE_PATH):
+        return
+    var afterimage_script := load(AFTERIMAGE_PATH) as Script
+    if afterimage_script == null:
+        return
+    afterimage_script.spawn(self, global_position, direction)
 
 func _use_skill() -> void:
     _use_skill_slot(1)
