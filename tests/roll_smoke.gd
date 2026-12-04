@@ -39,14 +39,19 @@ func _ready() -> void:
         int(_player.get("current_health")) == health_before,
         "health %d -> %d" % [health_before, int(_player.get("current_health"))]
     )
+    await _physics_frames(12)
+    _check(
+        "roll_moves_forward",
+        bool(_player.get("is_dashing"))
+            and float(_player.global_position.x) - start_x >= 150.0,
+        "is_dashing=%s x moved %.1f" % [
+            str(_player.get("is_dashing")),
+            float(_player.global_position.x) - start_x
+        ]
+    )
 
     var ended := await _wait_until(func() -> bool: return not bool(_player.get("is_dashing")), 2.0)
     _check("roll_finishes", ended, "roll did not end")
-    _check(
-        "roll_moves_forward",
-        float(_player.global_position.x) - start_x >= 150.0,
-        "x moved %.1f" % (float(_player.global_position.x) - start_x)
-    )
     _check("roll_not_dashing_after", not bool(_player.get("is_dashing")), "is_dashing should be false")
     _check("roll_cooldown_active", not bool(_player.get("can_dash")), "can_dash should be false")
 

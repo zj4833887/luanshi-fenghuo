@@ -200,7 +200,6 @@ var _depth_target: float = 0.0
 var _shadow: Polygon2D
 var _base_sprite_position: Vector2 = Vector2.ZERO
 var _base_sprite_scale: Vector2 = Vector2.ONE
-var _roll_sprite_scale: Vector2 = Vector2.ONE
 var _base_visual_position: Vector2 = Vector2.ZERO
 var _base_attack_position: Vector2 = Vector2.ZERO
 var _atmosphere_ready: bool = false
@@ -926,10 +925,10 @@ func _start_dash() -> void:
         sprite.flip_h = facing < 0
     attack_area.position.x = absf(_base_attack_position.x) * facing
     velocity = Vector2(direction * dash_speed, 0)
-    # Keep the current depth-lane scale as the restore target, then squash on
-    # top of it so a roll from the back lane does not pop to full size.
-    _roll_sprite_scale = sprite.scale
-    sprite.scale = Vector2(_roll_sprite_scale.x, _roll_sprite_scale.y * 0.88)
+    # Restore to the authored scale, with the current lane's perspective
+    # factor reapplied so a back-lane roll does not pop to full size.
+    var roll_scale: Vector2 = _base_sprite_scale * _current_lane_scale()
+    sprite.scale = Vector2(roll_scale.x, roll_scale.y * 0.88)
     invulnerable_time_left = maxf(invulnerable_time_left, 0.20)
     if absf(depth_axis) >= 0.15:
         var depth_roll := dash_speed * dash_duration * 0.45
@@ -942,7 +941,7 @@ func _start_dash() -> void:
     _spawn_roll_afterimage(direction)
     roll_started.emit(direction)
     await get_tree().create_timer(dash_duration, true, false, true).timeout
-    sprite.scale = _roll_sprite_scale
+    sprite.scale = _base_sprite_scale * _current_lane_scale()
     is_dashing = false
     invulnerable_time_left = maxf(invulnerable_time_left, 0.05)
     roll_finished.emit()
@@ -955,7 +954,8 @@ func _start_dash() -> void:
 func _apply_roll_depth_visual() -> void:
     var offset := Vector2(0.0, depth_offset * DEPTH_Y_SCALE)
     sprite.position = _base_sprite_position + offset
-    sprite.scale = Vector2(_roll_sprite_scale.x, _roll_sprite_scale.y * 0.88)
+    var roll_scale: Vector2 = _base_sprite_scale * _current_lane_scale()
+    sprite.scale = Vector2(roll_scale.x, roll_scale.y * 0.88)
     if visual != null:
         visual.position = _base_visual_position + offset
     if _shadow != null:
@@ -966,6 +966,10 @@ func _apply_roll_depth_visual() -> void:
         _shadow.modulate.a = 0.35 * (1.0 - depth_ratio * 0.25)
     attack_area.position.y = _base_attack_position.y + depth_offset * DEPTH_Y_SCALE
     z_index = int(depth_offset)
+
+func _current_lane_scale() -> float:
+    var depth_ratio := absf(depth_offset) / maxf(depth_limit, 1.0)
+    return 1.0 - depth_ratio * 0.10
 
 ## The afterimage lane is authored by another agent and may not exist yet, so
 ## this stays a soft dependency: a missing script must never break a roll.

@@ -65,8 +65,14 @@ func _ready() -> void:
     _check("legacy_strip_hidden", _legacy_visual_hidden(ground))
 
     # 深度带必须真的画出来：底色四边形 + 5 条车辙 + 前后缘。
+    # 底色改为 4 排顶点做纵向羽化，两端 alpha 归零，不再是硬切矩形。
     var base := floor_node.get_node_or_null("FloorBase") as Polygon2D
-    _check("floor_base_drawn", base != null and base.polygon.size() == 4)
+    _check("floor_base_drawn", base != null and base.polygon.size() >= 8)
+    var feathered := false
+    if base != null and base.vertex_colors.size() == base.polygon.size():
+        feathered = base.vertex_colors[0].a <= 0.01 \
+            and base.vertex_colors[base.vertex_colors.size() - 1].a <= 0.01
+    _check("floor_base_feathered", feathered)
     _check("floor_has_ruts", floor_node.get_node_or_null("FloorRut_4") != null)
     _check("floor_has_back_edge", floor_node.get_node_or_null("FloorBackEdge") != null)
     _check("floor_has_front_edge", floor_node.get_node_or_null("FloorFrontEdge") != null)

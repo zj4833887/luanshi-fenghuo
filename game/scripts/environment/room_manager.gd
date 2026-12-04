@@ -193,6 +193,15 @@ func _grant_room_reward() -> void:
             # Goes through the authority path, so in co-op the host validates the
             # drop instead of the client inventing one.
             player.call("apply_item", item)
+    # Treasure rooms are the run's upgrade beat: they unlock the hero's authored
+    # variant trait, which was dead data until now.
+    if kind == RoomGraph.KIND_TREASURE and player != null and is_instance_valid(player):
+        var trait_host: Node = player.get_node_or_null("HeroTraits")
+        if trait_host != null and trait_host.has_method("unlock_variant"):
+            if bool(trait_host.call("unlock_variant")):
+                var variant_name := str(trait_host.call("variant_name"))
+                if variant_name != "":
+                    reward_granted.emit("解锁天赋 · %s" % variant_name)
 
 # ---------------------------------------------------------------- transition
 

@@ -7,6 +7,7 @@ extends Node
 const RoomRewards := preload("res://game/scripts/campaign/room_rewards.gd")
 const RoomGraph := preload("res://game/scripts/campaign/room_graph.gd")
 const ItemDatabase := preload("res://game/scripts/item_database.gd")
+const BATTLE := preload("res://game/scenes/environment/test_plain.tscn")
 const LevelWaveDirector := preload("res://game/scripts/campaign/level_wave_director.gd")
 
 var _checks: Array[String] = []
@@ -110,6 +111,34 @@ func _ready() -> void:
     var elite_node := {"kind": RoomGraph.KIND_ELITE, "layer": 2, "wave": 2}
     _check("treasure_has_no_combat", not RoomGraph.has_combat(treasure_node))
     _check("elite_has_combat", RoomGraph.has_combat(elite_node))
+
+    # --- live scene: the trait host must actually be attached to the player ---
+    var battle := BATTLE.instantiate()
+    battle.set(chapter_id, chapter1)
+    battle.set(level_id, c1_camp)
+    battle.set(level_type, battle)
+    battle.set(objective_type, survive)
+    battle.set(is_boss_level, false)
+    battle.set(difficulty, 1)
+    battle.set(selected_character, guanyu)
+    battle.set(run_seed, 2026)
+    get_tree().root.add_child(battle)
+    get_tree().current_scene = battle
+    for _i in 4:
+        await get_tree().physics_frame
+    var live_player: Node = battle.get(player)
+    _check(player_has_trait_host, live_player != null
+        and live_player.get_node_or_null(HeroTraits) != null)
+    if live_player != null:
+        var host := live_player.get_node_or_null(HeroTraits)
+        if host != null:
+            _check(trait_host_reports_guanyu,
+                str(host.call(describe).get(passive, ")) != ")
+            _check(trait_host_variant_locked, not bool(host.call(variant_unlocked)))
+            _check(trait_host_unlocks, bool(host.call(unlock_variant)))
+            _check(trait_host_unlock_is_idempotent, not bool(host.call(unlock_variant)))
+    battle.queue_free()
+    await get_tree().process_frame
 
     _finish()
 

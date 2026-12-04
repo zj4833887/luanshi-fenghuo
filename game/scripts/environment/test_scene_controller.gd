@@ -23,7 +23,9 @@ const LevelWaves := preload("res://game/scripts/campaign/level_waves.gd")
 const TORCH_FLICKER_SCRIPT := preload("res://game/scripts/environment/torch_flicker.gd")
 const LightingPipeline := preload("res://game/scripts/environment/lighting_pipeline.gd")
 const LightOccluders := preload("res://game/scripts/environment/light_occluders.gd")
+const HeroTraitHost := preload("res://game/scripts/characters/hero_trait_host.gd")
 const DepthFloorScript := preload("res://game/scripts/environment/depth_floor.gd")
+const DepthDressingScript := preload("res://game/scripts/environment/depth_dressing.gd")
 const BACKDROP_BLUR_SHADER := preload("res://game/scripts/vfx/backdrop_blur.gdshader")
 
 const CHAPTER_THEMES := {
@@ -103,6 +105,7 @@ var wave_director: Node
 var room_manager: Node
 var lighting_pipeline: Node
 var depth_floor: Node2D = null
+var depth_dressing: Node2D = null
 var _foreground_root: Node2D = null
 
 func _ready() -> void:
@@ -150,6 +153,7 @@ func _ready() -> void:
 
     _setup_objective()
     _setup_depth_floor()
+    _setup_depth_dressing()
     _setup_lighting()
     _setup_wave_director()
     if _can_spawn_authoritative() and not is_curse_altar:
@@ -1411,11 +1415,24 @@ func _spawn_player_node(peer_id: int, local: bool) -> void:
         new_player.setup_network_owner(peer_id, local)
     new_player.died.connect(_on_player_died)
     _player_nodes[peer_id] = new_player
+    _attach_hero_traits(new_player)
     if local:
         player = new_player
         if RunState != null and RunState.active:
             RunState.apply_to_player(new_player)
         _bind_inventory_panel(new_player)
+
+## Attaches the hero's passive/variant traits as a child node rather than editing
+## player.gd, so the trait system stays out of another agent's write set.
+func _attach_hero_traits(player_node: Node) -> void:
+    if player_node == null or not is_instance_valid(player_node):
+        return
+    if player_node.get_node_or_null("HeroTraits") != null:
+        return
+    var host := HeroTraitHost.new()
+    host.name = "HeroTraits"
+    player_node.add_child(host)
+    host.call("setup", selected_character)
 
 func _bind_inventory_panel(player_node: Node) -> void:
     var panel := get_node_or_null("HUD/InventoryPanel")
@@ -1527,6 +1544,36 @@ func _refresh_depth_floor() -> void:
         depth_floor.call("rebuild")
     depth_floor.position = Vector2(0.0, -shape.size.y * 0.5)
 
+## DepthFloor 只解决「地面看起来有纵深」，但玩家上下走位还需要参照物才知道
+## 自己站在哪一层。DepthDressing 把营帐/木栅/旗帜按不同纵深摆进房间，z_index
+## 跟随纵深，于是走到道具后面会被遮住，纵深关系才成立。
+func _setup_depth_dressing() -> void:
+    if depth_dressing != null and is_instance_valid(depth_dressing):
+        return
+    depth_dressing = DepthDressingScript.new() as Node2D
+    depth_dressing.name = "DepthDressing"
+    add_child(depth_dressing)
+    _refresh_depth_dressing()
+
+func _refresh_depth_dressing() -> void:
+    if depth_dressing == null or not is_instance_valid(depth_dressing):
+        return
+    var left := 200.0
+    var width := 1400.0
+    var origin_y := 0.0
+    if room_manager != null and is_instance_valid(room_manager):
+        var bounds: Vector2 = room_manager.call("current_bounds")
+        left = bounds.x
+        width = bounds.y - bounds.x
+        origin_y = float(room_manager.call("current_room_y"))
+    depth_dressing.call(
+        "rebuild",
+        left,
+        width,
+        origin_y + 670.0,
+        run_seed + cycle_count * 104729 + hash(level_id)
+    )
+
 ## Props that stand on the walk line block the player's key light, so they get a
 ## matching occluder. Sizes are per-type because a chest is knee-high while a
 ## furnace is taller than the hero.
@@ -1576,6 +1623,7 @@ func _start_current_room_wave() -> void:
     # RoomManager resizes Ground during setup(), before room_started is wired
     # up, so the first room also needs an explicit re-anchor.
     _refresh_depth_floor()
+    _refresh_depth_dressing()
     if room_manager == null or wave_director == null:
         return
     var node: Dictionary = room_manager.call("current_node")
@@ -1589,6 +1637,7 @@ func _start_current_room_wave() -> void:
 
 func _on_room_started(_index: int, _total: int) -> void:
     _refresh_depth_floor()
+    _refresh_depth_dressing()
     _start_current_room_wave()
 
 func _setup_chapter_mechanics() -> void:

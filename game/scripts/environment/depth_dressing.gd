@@ -1,0 +1,107 @@
+class_name DepthDressing
+extends Node2D
+
+## 2.5D 纵深道具层。
+##
+## DepthFloor 负责把地面画成一块有纵深的平面，但只有地面时玩家上下走位仍然
+## 缺少参照物。这里把 PropKit 的营帐、木栅、旗帜按不同纵深摆进房间，并让每个
+## 道具的 z_index 跟随自己的纵深值（和 player.gd 的 `z_index = int(depth_offset)`
+## 完全一致），于是玩家走到道具后方会被遮住、走到前方会盖住道具，纵深才真正
+## 读得出来。
+##
+## 同一房间用同一 seed 生成，换房时整体重建，因此不会残留上一间房的摆设。
+
+const DEPTH_Y_SCALE := 0.82
+const MAX_DEPTH := 150.0
+## 远景空气透视：越靠后的摆设越接近砂雾色、对比越低；近景反而更沉一点。
+const HAZE := Color(0.80, 0.74, 0.64)
+const FAR_TINT_MAX := 0.46
+
+## 每一行是一层摆设：纵深比例、道具种类、横向占位比例。
+## 负值在远端（玩家背后），正值在近端（玩家身前）。
+const LAYERS := [
+    {"depth": -0.86, "kinds": ["tent", "fence", "dead_tree"], "slots": [0.16, 0.52, 0.84]},
+    {"depth": -0.42, "kinds": ["fence", "banner", "crate"], "slots": [0.28, 0.66]},
+    {"depth": 0.48, "kinds": ["brazier", "crate"], "slots": [0.36, 0.74]},
+    {"depth": 0.92, "kinds": ["dead_tree", "banner"], "slots": [0.12, 0.90]},
+]
+
+var room_left: float = 0.0
+var room_width: float = 1400.0
+var floor_y: float = 670.0
+var room_seed: int = 0
+
+func _ready() -> void:
+    z_index = 0
+
+## 按房间尺寸重建全部摆设。可重复调用，旧节点会先被清掉。
+func rebuild(left: float, width: float, floor_line: float, seed_value: int) -> void:
+    room_left = left
+    room_width = maxf(width, 1.0)
+    floor_y = floor_line
+    room_seed = seed_value
+
+    for child in get_children():
+        remove_child(child)
+        child.queue_free()
+
+    var rng := RandomNumberGenerator.new()
+    rng.seed = seed_value
+
+    for layer in LAYERS:
+        var depth := float(layer["depth"]) * MAX_DEPTH
+        var kinds: Array = layer["kinds"]
+        var slots: Array = layer["slots"]
+        # 每个纵深层的缩放也随深度变化：远端更小、近端更大，进一步强化透视。
+        var perspective := 1.0 + (depth / MAX_DEPTH) * 0.26
+        for index in slots.size():
+            var kind := str(kinds[index % kinds.size()])
+            var slot := float(slots[index])
+            var x := room_left + room_width * slot + rng.randf_range(-14.0, 14.0)
+            var position := Vector2(x, floor_y + depth * DEPTH_Y_SCALE)
+            var prop := PropKit.build(kind, position, room_seed + int(depth) * 31 + index)
+            # PropKit 给的是固定层级；这里改用纵深值排序，才能和玩家正确互相遮挡。
+            prop.z_index = int(depth)
+            _apply_atmosphere(prop, depth)
+            prop.scale = Vector2.ONE * perspective
+            prop.name = "%s_%d" % [str(prop.name), index]
+            prop.add_to_group("depth_dressing")
+            prop.set_meta("depth", depth)
+            add_child(prop)
+
+## 不做空气透视时，纯墨色的营帐/木栅会像贴在砂色背景上的剪贴画。
+## 远端向雾色靠拢并降低不透明度，近端保持高对比并略压暗，纵深才有空气感。
+func _apply_atmosphere(prop: Node2D, depth: float) -> void:
+    var t := clampf(depth / MAX_DEPTH, -1.0, 1.0)
+    if t < 0.0:
+        var far := -t
+        prop.modulate = Color(1.0, 1.0, 1.0, lerpf(1.0, 0.94, far))
+        # modulate 只能压暗，压不出空气透视；远端必须直接把子节点的颜色往雾色抬。
+        _lift_colors(prop, HAZE, far * FAR_TINT_MAX)
+    else:
+        prop.modulate = Color(1.0, 1.0, 1.0, 1.0)
+        _lift_colors(prop, Color(0.10, 0.07, 0.05), t * 0.30)
+
+## 把整棵子树的颜色按比例插值到目标色。远端抬向雾色、近端压向墨色，
+## 这样纯程序化的黑白剪影才会真的融进砂色背景。
+func _lift_colors(node: Node, target: Color, amount: float) -> void:
+    if amount <= 0.001:
+        return
+    for child in node.get_children():
+        if child is Polygon2D:
+            var polygon := child as Polygon2D
+            polygon.color = polygon.color.lerp(
+                Color(target.r, target.g, target.b, polygon.color.a),
+                amount
+            )
+        elif child is Line2D:
+            var line := child as Line2D
+            line.default_color = line.default_color.lerp(
+                Color(target.r, target.g, target.b, line.default_color.a),
+                amount
+            )
+        _lift_colors(child, target, amount)
+
+## 供测试与调试读取当前摆件数量。
+func prop_count() -> int:
+    return get_child_count()
