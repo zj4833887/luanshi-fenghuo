@@ -25,8 +25,8 @@ const MECHANIC_CONFIG := {
     "chapter3": {
         "night": {
             "enabled": true,
-            "vision_radius": 380.0,
-            "enemy_fade_radius": 90.0,
+            "vision_radius": 500.0,
+            "enemy_fade_radius": 120.0,
         },
     },
     "chapter4": {
