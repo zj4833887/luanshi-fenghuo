@@ -2,6 +2,7 @@ extends CanvasLayer
 
 const CharacterDatabase := preload("res://game/scripts/characters/character_database.gd")
 const UISkin := preload("res://game/scripts/ui/ui_skin.gd")
+const RoomMapPanel := preload("res://game/scripts/environment/room_map_panel.gd")
 
 const INK := Color(0.035, 0.043, 0.050)
 const PAPER := Color(0.93, 0.90, 0.82)
@@ -56,6 +57,7 @@ var room_chip: Panel
 var room_progress_label: Label
 var room_progress_hint: Label
 var room_progress_bar: ProgressBar
+var room_map: Control
 var boss_bar: ProgressBar
 var boss_label: Label
 var boss_panel: Panel
@@ -130,6 +132,14 @@ func _build_ui() -> void:
     room_progress_bar = _bar(room_chip, Vector2(14, 56), Vector2(222, 6), GOLD_DARK, GOLD)
     room_progress_bar.max_value = 1.0
     room_progress_bar.value = 1.0
+
+    # Branch map. Drawn as a separate panel under the chip so the player can see
+    # the actual braided shape of the run instead of a linear counter.
+    room_map = RoomMapPanel.new()
+    room_map.name = "RoomMap"
+    room_map.visible = false
+    root.add_child(room_map)
+    _anchor(room_map, 0.0, 0.0, 0.0, 0.0, 36, 112, 246, 212)
 
     # Boss header -----------------------------------------------------------
     boss_panel = _panel(root, Vector2(840, 78), Color(0.62, 0.18, 0.14, 0.95))
@@ -578,10 +588,14 @@ func _refresh_room_progress() -> void:
     var rooms := _room_manager_ref()
     if rooms == null:
         room_chip.visible = false
+        if room_map != null:
+            room_map.visible = false
         return
     var total := int(rooms.get("total_rooms"))
     if total <= 0:
         room_chip.visible = false
+        if room_map != null:
+            room_map.visible = false
         return
     var current := clampi(int(rooms.get("current_room")) + 1, 1, total)
     room_chip.visible = true
@@ -603,6 +617,16 @@ func _refresh_room_progress() -> void:
         room_progress_hint.text = "已肃清 · 选一扇门继续"
     else:
         room_progress_hint.text = "房间进度"
+    _refresh_room_map(rooms)
+
+## Keeps the branch map bound to the current room manager. The panel caches the
+## node layout, so it only needs rebinding when the manager instance changes.
+func _refresh_room_map(rooms: Node) -> void:
+    if room_map == null or not is_instance_valid(room_map):
+        return
+    room_map.visible = true
+    if room_map.get("rooms") != rooms:
+        room_map.call("bind", rooms)
 
 func _has_teammate() -> bool:
     for candidate in get_tree().get_nodes_in_group("players"):

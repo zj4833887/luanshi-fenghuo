@@ -7,6 +7,7 @@ extends Node
 
 const BATTLE := preload("res://game/scenes/environment/test_plain.tscn")
 const RoomGraph := preload("res://game/scripts/campaign/room_graph.gd")
+const RoomMapPanel := preload("res://game/scripts/environment/room_map_panel.gd")
 
 var checks: Array[String] = []
 var failed: int = 0
@@ -30,6 +31,9 @@ func _ready() -> void:
     _check("graph_has_treasure_or_elite", _has_non_battle_choice(graph["nodes"]))
     _check("graph_deterministic", _same_shape(graph, RoomGraph.build(5, true, 12345)))
     _check("graph_seed_changes_layout", not _same_shape(graph, RoomGraph.build(5, true, 999)))
+
+    # Map layout must fit the panel for every level size, not just the small one.
+    _check("map_layout_fits_all_sizes", _map_layout_fits_every_size())
 
     # --- live scene uses the graph ---
     var scene := BATTLE.instantiate()
@@ -125,7 +129,53 @@ func _ready() -> void:
     # Rooms can sit at different heights: the map is not one flat line.
     _check("rooms_have_vertical_spread", _room_vertical_spread(rooms) > 0.0)
 
+    # --- branch map HUD ---
+    var hud: Node = scene.get_node_or_null("HUD")
+    _check("hud_present", hud != null)
+    if hud != null:
+        var map: Control = hud.get("room_map")
+        _check("room_map_exists", map != null)
+        if map != null:
+            _check("room_map_visible", map.visible)
+            _check("room_map_bound", map.get("rooms") == rooms)
+            var layout: Dictionary = map.get("_layout")
+            _check("room_map_has_layout", not layout.is_empty())
+            var positions: Dictionary = layout.get("positions", {})
+            _check("room_map_has_all_nodes", positions.size() == (rooms.get("nodes") as Array).size())
+            # A braided map must occupy more than one horizontal slot.
+            var distinct_x := {}
+            for key in positions.keys():
+                distinct_x[roundf((positions[key] as Vector2).x)] = true
+            _check("room_map_spans_multiple_layers", distinct_x.size() >= 2)
+        var chip: Panel = hud.get("room_chip")
+        _check("hud_room_chip_visible", chip != null and chip.visible)
+
     _finish()
+
+## Walks every authored wave count and a few seeds, asserting the map panel never
+## draws outside its budget. A level with 5 waves and 3 columns per layer is the
+## widest case in the shipped campaign.
+func _map_layout_fits_every_size() -> bool:
+    for wave_count in [2, 3, 4, 5, 6]:
+        for seed_value in [1, 777, 4242]:
+            var built: Dictionary = RoomGraph.build(wave_count, true, seed_value)
+            var layout: Dictionary = RoomMapPanel.compute_layout(built["nodes"])
+            var positions: Dictionary = layout.get("positions", {})
+            if positions.size() != (built["nodes"] as Array).size():
+                return false
+            var cell: float = layout.get("cell", 0.0)
+            if cell <= 0.0:
+                return false
+            for key in positions.keys():
+                var p: Vector2 = positions[key]
+                if not is_finite(p.x) or not is_finite(p.y):
+                    return false
+                if p.x - cell * 0.5 < 0.0 or p.y - cell * 0.5 < 0.0:
+                    return false
+                # Panel budget: 210 wide, 100 tall (see MAX_WIDTH / MAX_HEIGHT).
+                if p.x + cell * 0.5 > 210.0 or p.y + cell * 0.5 > 76.0:
+                    return false
+    return true
 
 func _has_multiple_columns(nodes: Array) -> bool:
     var columns := {}
