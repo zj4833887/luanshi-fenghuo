@@ -5,6 +5,9 @@ const INK_BLOOM_SHADER := preload("res://game/scripts/vfx/ink_bloom.gdshader")
 
 @export var lifetime: float = 0.30
 @export var slash_height: float = 190.0
+## 0 = rising cut, 1 = horizontal sweep, 2 = overhead chop. The three-step
+## chain reads as a real combo instead of the same arc stamped three times.
+@export_range(0, 2) var variant: int = 1
 
 func _ready() -> void:
     var ink := get_node_or_null("Ink") as AnimatedSprite2D
@@ -14,7 +17,8 @@ func _ready() -> void:
         # fit_height anchors the sprite by its top edge; centre it so the arc
         # sweeps across the hero's chest instead of floating overhead.
         ink.offset = Vector2.ZERO
-        ink.rotation = randf_range(-0.18, 0.18)
+        ink.rotation = _variant_rotation()
+        ink.scale = ink.scale * _variant_scale()
         ink.material = _make_glow_material()
         ink.modulate = Color(1.0, 1.0, 1.0, 1.0)
         _add_bloom(ink)
@@ -24,6 +28,24 @@ func _ready() -> void:
     tween.tween_property(self, "scale", scale * 1.18, lifetime).set_ease(Tween.EASE_OUT)
     tween.tween_property(self, "modulate:a", 0.0, lifetime * 0.55).set_delay(lifetime * 0.45)
     tween.chain().tween_callback(queue_free)
+
+func _variant_rotation() -> float:
+    match variant:
+        0:
+            return randf_range(0.55, 0.85)
+        2:
+            return randf_range(-0.75, -0.5)
+        _:
+            return randf_range(-0.12, 0.12)
+
+func _variant_scale() -> Vector2:
+    match variant:
+        0:
+            return Vector2(0.92, 1.0)
+        2:
+            return Vector2(1.0, 1.08)
+        _:
+            return Vector2(1.0, 1.0)
 
 func _make_glow_material() -> ShaderMaterial:
     var material := ShaderMaterial.new()

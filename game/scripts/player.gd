@@ -69,6 +69,12 @@ signal revived(health_restored: int)
 @export var attack_damage: int = 40
 @export var attack_range: float = 64.0
 @export var attack_cooldown: float = 0.45
+## Three-hit chain: swing 1 and 2 are quick, the third is a heavier finisher
+## with a forward lunge. Without the chain every press produced the same arc
+## on the same rhythm, which is what made melee feel like a placeholder.
+@export var combo_window: float = 0.62
+@export var combo_finisher_multiplier: float = 1.45
+@export var attack_lunge_speed: float = 190.0
 @export var dash_speed: float = 900.0
 @export var dash_duration: float = 0.12
 @export var dash_cooldown: float = 1.2
@@ -98,6 +104,8 @@ var shield_points: int = 0
 var gold: int = 0
 var items: Array[String] = []
 var can_attack: bool = true
+var combo_step: int = 0
+var _combo_time_left: float = 0.0
 var can_dash: bool = true
 var is_dashing: bool = false
 var can_skill: bool = true
@@ -432,6 +440,10 @@ func _physics_process(delta: float) -> void:
         _attack()
     _dash_buffer = maxf(_dash_buffer - delta, 0.0)
     _attack_buffer = maxf(_attack_buffer - delta, 0.0)
+    if _combo_time_left > 0.0:
+        _combo_time_left = maxf(_combo_time_left - delta, 0.0)
+        if _combo_time_left <= 0.0:
+            combo_step = 0
 
     if Input.is_action_just_pressed("skill"):
         _use_skill()
@@ -649,15 +661,27 @@ func _attack() -> void:
     can_attack = false
     _active_attack_id = BattleAuthority.begin_attack()
     _active_proc = 1.0
+    if _combo_time_left <= 0.0:
+        combo_step = 0
+    var step := combo_step
+    combo_step = (combo_step + 1) % 3
+    _combo_time_left = combo_window
     if sprite.has_method("play_attack"):
         sprite.play_attack(maxf(attack_cooldown * 0.9, 0.22))
-    AudioDirector.play_varied("slash")
-    _spawn_attack_slash()
-    _deal_damage("basic")
+    AudioDirector.play_varied("slash_heavy" if step == 2 else "slash", -2.0 if step == 2 else 0.0)
+    _spawn_attack_slash(step)
+    # The lunge is what carries the body into the swing; without it the hero
+    # plants and the chain reads as a turret firing arcs.
+    if is_on_floor() and not is_dashing:
+        velocity.x = facing * attack_lunge_speed * (1.6 if step == 2 else 1.0)
+    _deal_damage("basic", step)
     await get_tree().create_timer(attack_cooldown, true, false, true).timeout
     can_attack = true
 
-func _deal_damage(attack_kind: String = "basic") -> void:
+func _deal_damage(attack_kind: String = "basic", combo_index: int = 0) -> void:
+    var swing_damage := attack_damage
+    if combo_index == 2:
+        swing_damage = int(round(float(attack_damage) * combo_finisher_multiplier))
     var hit_any: bool = false
     var any_crit: bool = false
     var targets: Array[Node] = []
@@ -680,10 +704,10 @@ func _deal_damage(attack_kind: String = "basic") -> void:
         if body.has_method("take_damage"):
             var is_crit := attack_kind == "skill" and character_id == "huangzhong"
             var impact_kind := "crit" if is_crit else "hit"
-            body.take_damage(attack_damage, global_position)
+            body.take_damage(swing_damage, global_position)
             VfxDirector.impact(get_parent(), body.global_position, impact_kind)
-            _spawn_damage_number(body.global_position, attack_damage, is_crit)
-            _emit_hit_event(body, attack_damage, attack_kind)
+            _spawn_damage_number(body.global_position, swing_damage, is_crit)
+            _emit_hit_event(body, swing_damage, attack_kind)
             hit_any = true
             any_crit = any_crit or is_crit
     if hit_any:
@@ -732,9 +756,10 @@ func _body_depth(node: Node) -> float:
     var raw = node.get("depth_offset")
     return float(raw) if raw != null else 0.0
 
-func _spawn_attack_slash() -> void:
+func _spawn_attack_slash(combo_index: int = 0) -> void:
     var slash := SKILL_SLASH_SCENE.instantiate()
     slash.lifetime = 0.14
+    slash.variant = combo_index
     slash.scale = Vector2(facing * 0.8, 0.8)
     slash.modulate = Color(1.0, 0.95, 0.75, 0.85)
     get_parent().add_child(slash)
