@@ -35,6 +35,14 @@ const STANDOFF_RATIO := 0.78
 const X_SEPARATION_GAP := 44.0
 const X_SEPARATION_RANGE := 70.0
 const CHAPTER_SCALING_START := 3
+## A wave should feel like it is boxing the hero in, not like every grunt is
+## entitled to swing at once. Two committed attackers keeps the fight readable;
+## everyone else circles at a wider radius and takes a flank lane.
+const MAX_SIMULTANEOUS_ATTACKERS := 2
+const FLANK_HOLD_BASE := 46.0
+const FLANK_DEPTH_BIAS := 74.0
+const FLANK_RETRY_MIN := 0.75
+const FLANK_RETRY_MAX := 1.35
 
 const LevelWaves := preload("res://game/scripts/campaign/level_waves.gd")
 
@@ -58,6 +66,12 @@ var _pending_difficulty_tier: int = 0
 var _pending_cycle: int = 0
 var _depth_shadow: Polygon2D = null
 var _attack_windup_left: float = 0.0
+var _attack_windup_total: float = 0.0
+## Stable per-instance flank profile. Hash-based rather than random so an enemy
+## does not jitter between left and right every time it loses the attack slot.
+var _flank_side: int = 1
+var _flank_depth_bias: float = 0.0
+var _hold_flank_timer: float = 0.0
 
 ## Elite affix state. `shield_points` is a real second health pool that absorbs
 ## damage before `current_health`, so a "shielded" elite reads as armoured
@@ -96,6 +110,7 @@ const AFFIX_TINT_BLEND := 0.45
 @export var art_tint: Color = Color(1, 1, 1, 1)
 
 func _ready() -> void:
+    _roll_flank_profile()
     _apply_enemy_art()
     _build_depth_shadow()
     if sprite != null:
@@ -128,6 +143,11 @@ func _ready() -> void:
     if Progression != null:
         Progression.discover_enemy(str(get_meta("enemy_id", scene_file_path.get_file().get_basename())))
     refresh_affix_visual()
+
+func _roll_flank_profile() -> void:
+    var identity := int(get_instance_id())
+    _flank_side = -1 if (identity & 1) == 0 else 1
+    _flank_depth_bias = float((identity >> 1) % 3 - 1)
 
 ## Every actor needs a contact shadow, otherwise the sprite floats above the
 ## painted ground and the whole scene reads as pasted-together layers.
@@ -190,9 +210,9 @@ func _draw_shield_bar() -> void:
 ## Ground line in front of the unit that fills up during the wind-up. It sits at
 ## foot level so it reads as weapon reach, not as a floating UI bar.
 func _draw_attack_windup() -> void:
-    if _attack_windup_left <= 0.0 or attack_windup <= 0.0:
+    if _attack_windup_left <= 0.0 or _attack_windup_total <= 0.0:
         return
-    var progress := clampf(1.0 - _attack_windup_left / attack_windup, 0.0, 1.0)
+    var progress := clampf(1.0 - _attack_windup_left / _attack_windup_total, 0.0, 1.0)
     var direction := 1.0 if facing >= 0 else -1.0
     var reach := attack_range * (0.45 + 0.55 * progress)
     var start := Vector2(direction * 10.0, 36.0)
@@ -248,13 +268,24 @@ func _physics_process(delta: float) -> void:
         _tick_attack_windup(delta)
         return
 
+    _hold_flank_timer = maxf(_hold_flank_timer - delta, 0.0)
+
     if target == null or not is_instance_valid(target):
         target = _find_nearest_player()
         return
 
     var direction_x := target.global_position.x - global_position.x
     var standoff := maxf(attack_range * STANDOFF_RATIO, 24.0)
-    var desired_x := target.global_position.x - signf(direction_x) * standoff
+    var approach_side := signf(global_position.x - target.global_position.x)
+    if absf(approach_side) < 0.5:
+        approach_side = float(_flank_side)
+    var holding_flank := _hold_flank_timer > 0.0
+    var flank_side := float(_flank_side) if holding_flank else approach_side
+    var hold_bonus := 0.0
+    if holding_flank:
+        hold_bonus = FLANK_HOLD_BASE + float(_nearby_attacker_count()) * 7.0 \
+            + float(_current_aggression_tier() - 1) * 4.0
+    var desired_x := target.global_position.x + flank_side * (standoff + hold_bonus)
     desired_x = _x_with_separation(desired_x)
     var x_gap := desired_x - global_position.x
     if absf(x_gap) > 6.0:
@@ -262,15 +293,25 @@ func _physics_process(delta: float) -> void:
     else:
         # Already at the ring: hold the line instead of shoving into the hero.
         velocity.x = move_toward(velocity.x, 0.0, 1600.0 * delta)
-    _update_depth_toward(target, delta)
+    var lane_bias := _flank_depth_bias * FLANK_DEPTH_BIAS if holding_flank else 0.0
+    _update_depth_toward(target, delta, lane_bias)
     if not is_on_floor():
         velocity.y += gravity * delta
 
     attack_timer -= delta
     var in_depth_range := _is_depth_aligned(target)
     if absf(direction_x) <= attack_range and in_depth_range and attack_timer <= 0.0:
-        attack_timer = attack_interval
-        _begin_attack_windup()
+        if _has_attack_slot():
+            attack_timer = maxf(attack_interval * _aggression_interval_scale(), 0.45)
+            _hold_flank_timer = 0.0
+            _begin_attack_windup()
+        else:
+            # No slot: peel off to a wider flank instead of standing shoulder to
+            # shoulder with the two attackers and swinging through their bodies.
+            _hold_flank_timer = maxf(
+                _hold_flank_timer, randf_range(FLANK_RETRY_MIN, FLANK_RETRY_MAX)
+            )
+            attack_timer = randf_range(0.18, 0.32)
 
     if absf(direction_x) > attack_range * 0.5:
         facing = 1 if direction_x > 0 else -1
@@ -323,11 +364,73 @@ func _x_with_separation(desired_x: float) -> float:
         result = other_x + push
     return result
 
+func _current_aggression_tier() -> int:
+    if GameState != null:
+        return clampi(int(GameState.selected_difficulty), 1, 5)
+    return 2
+
+## Difficulty changes pressure, not the stat sheet: higher tiers retry the
+## attack slot sooner and close the ring a little tighter.
+func _aggression_interval_scale() -> float:
+    var steps := float(_current_aggression_tier() - 1)
+    return clampf(1.0 - 0.06 * steps, 0.72, 1.0)
+
+func _effective_windup() -> float:
+    var tier_ratio := clampf(float(_current_aggression_tier() - 1) / 4.0, 0.0, 1.0)
+    return clampf(attack_windup * lerpf(1.18, 0.88, tier_ratio), 0.18, 0.6)
+
+## How many enemies are currently committed to a swing against the same target.
+## Attackers already in wind-up are the only ones that count; waiting grunts can
+## still move and take flank lanes.
+func _active_attacker_count() -> int:
+    var count := 0
+    # This runs only when the attack timer is ready, so the extra group query is
+    # cheap. Using the live list (instead of the once-per-frame movement cache)
+    # guarantees a newly spawned grunt still sees its neighbours on frame one.
+    var tree := get_tree()
+    var candidates: Array = tree.get_nodes_in_group("enemies") if tree != null else _neighbours()
+    for other in candidates:
+        if other == self or not is_instance_valid(other):
+            continue
+        if other.is_queued_for_deletion():
+            continue
+        var other_health = other.get("current_health")
+        if other_health != null and int(other_health) <= 0:
+            continue
+        if other.get("target") != target:
+            continue
+        var windup = other.get("_attack_windup_left")
+        if windup != null and float(windup) > 0.0:
+            count += 1
+    return count
+
+func _has_attack_slot() -> bool:
+    return _active_attacker_count() < MAX_SIMULTANEOUS_ATTACKERS
+
+func _nearby_attacker_count() -> int:
+    var count := 1
+    for other in _neighbours():
+        if other == self or not is_instance_valid(other):
+            continue
+        if other.is_queued_for_deletion():
+            continue
+        if other.get("target") != target:
+            continue
+        if global_position.distance_squared_to(other.global_position) > 520.0 * 520.0:
+            continue
+        count += 1
+    return count
+
+func is_holding_flank() -> bool:
+    return _hold_flank_timer > 0.0
+
 ## Shared depth steering: converge on the target lane, stay a little apart from
 ## neighbours sharing the same X, then write the visual offset once.
-func _update_depth_toward(target_node: Node, delta: float) -> void:
+func _update_depth_toward(target_node: Node, delta: float, lane_bias: float = 0.0) -> void:
     _sync_visual_depth_scale(target_node)
-    var raw_target := clampf(float(target_node.get("depth_offset")), -depth_limit, depth_limit)
+    var raw_target := clampf(
+        float(target_node.get("depth_offset")) + lane_bias, -depth_limit, depth_limit
+    )
     var desired := _depth_with_separation(raw_target)
     depth_offset = move_toward(depth_offset, desired, depth_speed * delta)
     depth_offset = clampf(depth_offset, -depth_limit, depth_limit)
@@ -747,13 +850,15 @@ func _attack() -> void:
 ## a red ground line fills in front of the unit. Damage only lands when the line
 ## completes, and only if the target is still in reach.
 func _begin_attack_windup() -> void:
-    if attack_windup <= 0.0:
+    var windup := _effective_windup()
+    if windup <= 0.0:
         _attack()
         return
-    _attack_windup_left = attack_windup
+    _attack_windup_total = windup
+    _attack_windup_left = windup
     velocity.x = 0.0
     if sprite.has_method("play_attack"):
-        sprite.play_attack(attack_windup + 0.14)
+        sprite.play_attack(windup + 0.14)
     AudioDirector.play_varied("telegraph", -13.0)
     queue_redraw()
 

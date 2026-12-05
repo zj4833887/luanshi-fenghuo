@@ -1,72 +1,104 @@
 extends Node
 
-## 验证程序化场景道具模块：六种类型都能构建、有足够子节点、位置准确、
-## 层级符合地面/中景/前景约定，并且可以重复生成。
+## Contract test for the procedural dressing kit:
+## deterministic silhouettes, preserved occlusion metadata, layered contact
+## shadows, and cloth/flame motion that never grows the node tree.
 
-const PropKitScript := preload("res://game/scripts/environment/prop_kit.gd")
+const PropKit := preload("res://game/scripts/environment/prop_kit.gd")
 
-const KINDS := [
-    "tent",
-    "fence",
-    "banner",
-    "brazier",
-    "crate",
-    "dead_tree",
-]
-
-var _total := 0
-var _failed := 0
+var _failed: int = 0
+var _checks: int = 0
 
 func _ready() -> void:
     await get_tree().process_frame
+    _check_contracts()
+    await _check_motion()
+    _finish()
 
-    var base := Vector2(240.0, 560.0)
-    for index in KINDS.size():
-        var kind: String = KINDS[index]
-        var expected := base + Vector2(float(index) * 190.0, float(index % 2) * 24.0)
-        var prop: Node2D = PropKitScript.build(kind, expected, 1000 + index)
-
-        _check("%s_non_null" % kind, prop != null)
+func _check_contracts() -> void:
+    for kind in ["tent", "stall", "fence", "banner", "brazier", "crate", "dead_tree"]:
+        var prop := PropKit.build(kind, Vector2.ZERO, 4242)
+        _check("%s_builds" % kind, prop != null)
         if prop == null:
             continue
-
-        add_child(prop)
-        _check("%s_is_node2d" % kind, prop is Node2D)
-        _check("%s_child_count" % kind, prop.get_child_count() >= 2)
-        _check("%s_position" % kind, prop.position.is_equal_approx(expected))
-        _check("%s_z_index" % kind, _z_is_reasonable(kind, prop.z_index))
         _check("%s_kind_meta" % kind, str(prop.get_meta("prop_kind", "")) == kind)
-
-        var occluder := prop.get_node_or_null("Occluder") as LightOccluder2D
-        _check("%s_occluder_child" % kind, occluder != null)
+        _check("%s_seed_meta" % kind, int(prop.get_meta("seed", -1)) == 4242)
+        var occluder := prop.get_node_or_null("Occluder")
+        _check("%s_occluder" % kind, occluder is LightOccluder2D)
         _check("%s_occluder_meta" % kind, bool(prop.get_meta("occluder", false)))
-        _check("%s_occluder_shape" % kind,
-            occluder != null and occluder.occluder != null
-            and occluder.occluder.polygon.size() >= 3)
+        _check("%s_layered_shadow" % kind, (
+            prop.get_node_or_null("Shadow") != null
+            and prop.get_node_or_null("ShadowMid") != null
+            and prop.get_node_or_null("ShadowCore") != null
+        ))
+        var expects_animator: bool = kind in ["tent", "banner", "brazier"]
+        _check("%s_animator_contract" % kind,
+            (prop.get_node_or_null("DetailAnimator") != null) == expects_animator)
+        prop.free()
 
-        var repeat_position := expected + Vector2(420.0, 0.0)
-        var again: Node2D = PropKitScript.build(kind, repeat_position, 1000 + index)
-        add_child(again)
-        _check("%s_repeat_position" % kind, again.position.is_equal_approx(repeat_position))
-        _check("%s_repeat_independent" % kind,
-            again != prop and again.get_child_count() >= 2)
+    var tent_a := PropKit.build("tent", Vector2.ZERO, 77)
+    var tent_b := PropKit.build("tent", Vector2.ZERO, 77)
+    var body_a := tent_a.get_node_or_null("TentBody") as Polygon2D
+    var body_b := tent_b.get_node_or_null("TentBody") as Polygon2D
+    var body_a_text := str(body_a.polygon) if body_a != null else ""
+    _check("same_seed_same_silhouette",
+        body_a != null and body_b != null and body_a_text == str(body_b.polygon))
+    _check("tent_has_fold_lines", (
+        tent_a.get_node_or_null("TentFold0") != null
+        and tent_a.get_node_or_null("TentFold2") != null
+    ))
+    _check("tent_has_top_light", _has_prefix(tent_a, "TentBody_Light"))
+    _check("tent_has_contact_shade", _has_prefix(tent_a, "TentBody_Contact"))
+    tent_a.free()
+    tent_b.free()
 
-    print("RESULT total=%d failed=%d" % [_total, _failed])
-    get_tree().quit(1 if _failed > 0 else 0)
+    var tent_c := PropKit.build("tent", Vector2.ZERO, 78)
+    var body_c := tent_c.get_node_or_null("TentBody") as Polygon2D
+    _check("different_seed_changes_edge",
+        not body_a_text.is_empty() and body_c != null and body_a_text != str(body_c.polygon))
+    tent_c.free()
 
-func _z_is_reasonable(kind: String, z_index: int) -> bool:
-    match kind:
-        "crate", "brazier":
-            return z_index >= 0 and z_index <= 10
-        "tent", "fence":
-            return z_index >= 10 and z_index <= 30
-        "banner", "dead_tree":
-            return z_index >= 30
-        _:
-            return z_index >= 0
+    _check("tent_z", PropKit.z_index_for("tent") == 20)
+    _check("banner_z", PropKit.z_index_for("banner") == 42)
+    _check("crate_z", PropKit.z_index_for("crate") == 5)
+
+func _check_motion() -> void:
+    var banner := PropKit.build("banner", Vector2.ZERO, 9001)
+    add_child(banner)
+    var cloth := banner.get_node_or_null("BannerCloth") as Polygon2D
+    var before := str(cloth.polygon) if cloth != null else ""
+    var before_count := banner.get_child_count()
+    await get_tree().create_timer(0.28).timeout
+    var after := str(cloth.polygon) if cloth != null else ""
+    _check("banner_cloth_animates", not before.is_empty() and before != after)
+    _check("banner_no_node_growth", banner.get_child_count() == before_count)
+
+    var brazier := PropKit.build("brazier", Vector2.ZERO, 9002)
+    add_child(brazier)
+    var flame := brazier.get_node_or_null("FlameOuter") as Polygon2D
+    var flame_before := flame.scale if flame != null else Vector2.ZERO
+    var fire_count := brazier.get_child_count()
+    await get_tree().create_timer(0.22).timeout
+    var flame_after := flame.scale if flame != null else Vector2.ZERO
+    _check("brazier_flame_animates", flame != null and not flame_before.is_equal_approx(flame_after))
+    _check("brazier_no_node_growth", brazier.get_child_count() == fire_count)
+    banner.queue_free()
+    brazier.queue_free()
+
+func _has_prefix(node: Node, prefix: String) -> bool:
+    for child in node.get_children():
+        if str(child.name).begins_with(prefix):
+            return true
+    return false
 
 func _check(label: String, ok: bool) -> void:
-    _total += 1
+    _checks += 1
     if not ok:
         _failed += 1
-    print("%s %s" % ["PASS" if ok else "FAIL", label])
+        print("RESULT %s:FAIL" % label)
+    else:
+        print("RESULT %s:PASS" % label)
+
+func _finish() -> void:
+    print("RESULT total=%d failed=%d" % [_checks, _failed])
+    get_tree().quit(0 if _failed == 0 else 1)

@@ -10,6 +10,8 @@ extends RefCounted
 ## 每个模块都带一个名为 "Occluder" 的 LightOccluder2D 子节点，后续接前景
 ## 遮挡时可以直接复用，不需要再根据类型判断尺寸。
 
+const PROP_DETAIL_SCRIPT := preload("res://game/scripts/environment/prop_detail.gd")
+
 const KIND_NAMES := {
     "tent": "Tent",
     "stall": "Stall",
@@ -58,6 +60,9 @@ static func build(kind: String, position: Vector2, seed_value: int = 0) -> Node2
     root.z_index = z_index_for(normalized)
     root.set_meta("prop_kind", normalized)
     root.set_meta("seed", seed_value)
+    # 手绘感来自边缘的不规则；用同一 seed 的确定性抖动，保证每次重建轮廓
+    # 完全一致，也不会让同一块布的两个多边形裂开。
+    root.set_meta("edge_seed", seed_value)
     root.set_meta("foreground", root.z_index >= 30)
 
     var rng := RandomNumberGenerator.new()
@@ -81,9 +86,19 @@ static func build(kind: String, position: Vector2, seed_value: int = 0) -> Node2
         _:
             _build_unknown(root)
 
+    if normalized in ["tent", "banner", "brazier"]:
+        _attach_detail_animator(root, normalized, seed_value)
     root.set_meta("occluder", root.get_node_or_null("Occluder") != null)
     root.set_meta("occluder_node", "Occluder")
     return root
+
+static func _attach_detail_animator(root: Node2D, kind: String, seed_value: int) -> void:
+    var animator := Node.new()
+    animator.name = "DetailAnimator"
+    animator.set_script(PROP_DETAIL_SCRIPT)
+    animator.set("kind", kind)
+    animator.set("seed_value", seed_value)
+    root.add_child(animator)
 
 ## 供关卡或测试查询层级，避免接入时重复硬编码。
 static func z_index_for(kind: String) -> int:
@@ -131,6 +146,16 @@ static func _build_tent(root: Node2D, rng: RandomNumberGenerator) -> void:
         Vector2(0.0, -118.0),
         Vector2(0.0, 0.0),
     ]), TENT_LIT, Color(1.10, 1.06, 1.00, 1.0), SHADE_BOTTOM, 2)
+    # 布面不是一整块梯形：三条深浅不同的褶线把大面切开，远看才有布料的
+    # 垂坠感，而不是一块涂了色的硬纸板。
+    for index in 3:
+        var fold_x := -54.0 + float(index) * 48.0
+        var fold_color := Color(0.055, 0.046, 0.038, 0.20 + 0.04 * float(index % 2))
+        _add_line(root, "TentFold%d" % index, PackedVector2Array([
+            Vector2(fold_x * 0.18, -114.0),
+            Vector2(fold_x * 0.62, -62.0),
+            Vector2(fold_x, -8.0),
+        ]), fold_color, 1.7, 3)
     # Guy ropes: two hairlines leaving the ridge. They give the eye a scale cue
     # and stop the canvas from floating on the dirt.
     for side in [-1.0, 1.0]:
@@ -306,6 +331,11 @@ static func _build_fence(root: Node2D, rng: RandomNumberGenerator) -> void:
             Vector2(x + half_width + lean, -height),
             Vector2(x + half_width, 0.0),
         ]), color, Color.WHITE, SHADE_BOTTOM, 1)
+        _add_line(root, "Grain%d" % index, PackedVector2Array([
+            Vector2(x - half_width * 0.24, -5.0),
+            Vector2(x - half_width * 0.06 + lean * 0.5, -height * 0.52),
+            Vector2(x - half_width * 0.18 + lean, -height * 0.88),
+        ]), Color(0.055, 0.045, 0.036, 0.24), 1.1, 2)
     _add_line(root, "UpperRail", PackedVector2Array([
         Vector2(-78.0, -52.0),
         Vector2(78.0, -50.0),
@@ -428,6 +458,18 @@ static func _build_brazier(root: Node2D, rng: RandomNumberGenerator) -> void:
         Vector2(-3.0 + flicker, -71.0),
         Vector2(-5.0, -58.0),
     ]), FLAME_CORE, 5)
+    for index in 3:
+        var coal_x := -13.0 + float(index) * 13.0
+        _add_polygon(root, "Coal%d" % index, PackedVector2Array([
+            Vector2(coal_x - 4.0, -48.0),
+            Vector2(coal_x, -52.0 - float(index % 2)),
+            Vector2(coal_x + 4.5, -48.5),
+            Vector2(coal_x + 1.0, -45.5),
+        ]), Color(0.20, 0.11, 0.07, 0.95), 3)
+        _add_line(root, "CoalGlow%d" % index, PackedVector2Array([
+            Vector2(coal_x - 2.0, -49.0),
+            Vector2(coal_x + 2.0, -49.5),
+        ]), Color(0.92, 0.36, 0.08, 0.52), 1.1, 4)
     _attach_occluder(root, _rect_points(Vector2(54.0, 54.0), Vector2(0.0, -27.0)), "brazier")
 
 static func _build_crate(root: Node2D, rng: RandomNumberGenerator) -> void:
@@ -465,6 +507,13 @@ static func _build_crate(root: Node2D, rng: RandomNumberGenerator) -> void:
         Vector2(24.0, -4.0),
         Vector2(17.0, -38.0),
     ]), Color(0.30, 0.23, 0.13, 0.9), 2.0, 3)
+    for index in 2:
+        var grain_y := -10.0 - float(index) * 13.0
+        _add_line(root, "CrateGrain%d" % index, PackedVector2Array([
+            Vector2(-25.0, grain_y),
+            Vector2(-8.0, grain_y - 1.4),
+            Vector2(24.0, grain_y + 0.8),
+        ]), Color(0.07, 0.055, 0.042, 0.22), 1.0, 3)
     _attach_occluder(root, _rect_points(Vector2(56.0, 46.0), Vector2(0.0, -23.0)), "crate")
 
 static func _build_dead_tree(root: Node2D, rng: RandomNumberGenerator) -> void:
@@ -498,6 +547,20 @@ static func _build_dead_tree(root: Node2D, rng: RandomNumberGenerator) -> void:
         Vector2(3.0, -68.0),
         Vector2(-1.0, -60.0),
     ]), GOLD_DIM, 3)
+    _add_line(root, "BarkLeft", PackedVector2Array([
+        Vector2(-6.0, -8.0),
+        Vector2(-4.0, -54.0),
+        Vector2(-2.0 + sway, -102.0),
+    ]), Color(0.20, 0.17, 0.14, 0.55), 1.4, 2)
+    _add_line(root, "BarkRight", PackedVector2Array([
+        Vector2(6.0, -12.0),
+        Vector2(4.0, -62.0),
+        Vector2(3.0 + sway, -116.0),
+    ]), Color(0.055, 0.045, 0.038, 0.55), 1.2, 2)
+    _add_line(root, "BrokenStub", PackedVector2Array([
+        Vector2(-5.0, -88.0),
+        Vector2(-20.0, -96.0),
+    ]), INK_LIGHT, 3.0, 2)
     _attach_occluder(root, _rect_points(Vector2(28.0, 140.0), Vector2(0.0, -70.0)), "dead_tree")
 
 static func _build_unknown(root: Node2D) -> void:
@@ -519,11 +582,12 @@ static func _add_polygon(
     node_name: String,
     points: PackedVector2Array,
     color: Color,
-    z: int = 0
+    z: int = 0,
+    edge_wobble: bool = true
 ) -> Polygon2D:
     var polygon := Polygon2D.new()
     polygon.name = node_name
-    polygon.polygon = points
+    polygon.polygon = _wobble_points(points, parent, 1.35) if edge_wobble else points
     polygon.color = color
     polygon.z_index = z
     polygon.antialiased = true
@@ -542,18 +606,19 @@ static func _add_shaded_polygon(
     bottom: Color,
     z: int = 0
 ) -> Polygon2D:
-    var polygon := _add_polygon(parent, node_name, points, color, z)
+    var shaped := _wobble_points(points, parent, 1.55)
+    var polygon := _add_polygon(parent, node_name, shaped, color, z, false)
     var min_y := INF
     var max_y := -INF
     var min_x := INF
     var max_x := -INF
-    for point in points:
+    for point in shaped:
         min_y = minf(min_y, point.y)
         max_y = maxf(max_y, point.y)
         min_x = minf(min_x, point.x)
         max_x = maxf(max_x, point.x)
     var span := maxf(max_y - min_y, 1.0)
-    var band_top := max_y - maxf(span * 0.26, 3.0)
+    var band_top := max_y - maxf(span * 0.24, 3.0)
     var band := PackedVector2Array([
         Vector2(min_x - 2.0, band_top),
         Vector2(max_x + 2.0, band_top),
@@ -567,10 +632,49 @@ static func _add_shaded_polygon(
         color.a * 0.62
     )
     # 用多边形裁剪而不是直接盖一个矩形，暗带才会顺着物件轮廓收边。
-    var clipped := Geometry2D.intersect_polygons(points, band)
+    var clipped := Geometry2D.intersect_polygons(shaped, band)
     for index in clipped.size():
-        _add_polygon(parent, "%s_Contact%d" % [node_name, index], clipped[index], shade, z + 1)
+        _add_polygon(parent, "%s_Contact%d" % [node_name, index], clipped[index], shade, z + 1, false)
+    # 亮面只取上缘一小条。它不是描边，而是把“受光”这件事写进轮廓，
+    # 这样在暖色环境光下不会整块面一起变亮。
+    if span >= 18.0:
+        var light_band := PackedVector2Array([
+            Vector2(min_x - 2.0, min_y - 2.0),
+            Vector2(max_x + 2.0, min_y - 2.0),
+            Vector2(max_x + 2.0, min_y + span * 0.15),
+            Vector2(min_x - 2.0, min_y + span * 0.15),
+        ])
+        var lifted := Color(
+            minf(color.r * _top.r, 1.0),
+            minf(color.g * _top.g, 1.0),
+            minf(color.b * _top.b, 1.0),
+            color.a * 0.14
+        )
+        var light_clipped := Geometry2D.intersect_polygons(shaped, light_band)
+        for index in light_clipped.size():
+            _add_polygon(parent, "%s_Light%d" % [node_name, index], light_clipped[index], lifted, z + 1, false)
     return polygon
+
+## Deterministic edge displacement. Points are quantized before hashing so two
+## polygons that share an edge receive the same offset instead of cracking
+## apart. Ground-contact points keep y=0 so props stay planted.
+static func _wobble_points(points: PackedVector2Array, parent: Node, amount: float) -> PackedVector2Array:
+    var seed_value: int = int(parent.get_meta("edge_seed", 0)) if parent != null else 0
+    if seed_value == 0:
+        seed_value = 1
+    var shaped := PackedVector2Array()
+    for point in points:
+        var key := Vector2i(
+            int(round(point.x * 3.0)),
+            int(round(point.y * 3.0))
+        ) + Vector2i(seed_value * 17, seed_value * 31)
+        var h := absi(hash(key))
+        var dx := (float(h % 1000) / 500.0 - 1.0) * amount
+        var dy := (float(int(h / 1000) % 1000) / 500.0 - 1.0) * amount * 0.45
+        if absf(point.y) < 2.0:
+            dy = 0.0
+        shaped.append(point + Vector2(dx, dy))
+    return shaped
 
 static func _add_line(
     parent: Node2D,
@@ -591,11 +695,25 @@ static func _add_line(
     return line
 
 static func _add_shadow(root: Node2D, radius: Vector2, offset: Vector2) -> void:
+    _add_ellipse(root, "Shadow", radius, offset, Color(SHADOW.r, SHADOW.g, SHADOW.b, 0.12), -4)
+    _add_ellipse(root, "ShadowMid", radius * 0.70, offset + Vector2(0.0, -1.0),
+        Color(SHADOW.r, SHADOW.g, SHADOW.b, 0.14), -3)
+    _add_ellipse(root, "ShadowCore", radius * 0.40, offset + Vector2(0.0, -1.0),
+        Color(SHADOW.r, SHADOW.g, SHADOW.b, 0.17), -2)
+
+static func _add_ellipse(
+    root: Node2D,
+    node_name: String,
+    radius: Vector2,
+    offset: Vector2,
+    color: Color,
+    z: int
+) -> void:
     var points := PackedVector2Array()
     for index in 16:
         var angle := TAU * float(index) / 16.0
         points.append(offset + Vector2(cos(angle) * radius.x, sin(angle) * radius.y))
-    _add_polygon(root, "Shadow", points, SHADOW, -2)
+    _add_polygon(root, node_name, points, color, z, false)
 
 static func _attach_occluder(root: Node2D, points: PackedVector2Array, kind: String) -> void:
     var node := LightOccluder2D.new()
