@@ -1996,6 +1996,8 @@ func _spawn_boss() -> void:
         var boss_id: String = boss_ids[index]
         if boss.has_method("configure"):
             boss.configure(boss_id)
+        if boss.has_method("apply_run_difficulty"):
+            boss.apply_run_difficulty(difficulty)
         add_child(boss)
         boss.global_position = spawn_origin + Vector2(index * 170.0, 0.0)
         if boss.has_method("apply_cycle_scale"):

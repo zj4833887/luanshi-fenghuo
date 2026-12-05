@@ -3,7 +3,11 @@ extends Node
 const SAVE_PATH := "user://progression_save.cfg"
 
 var unlocked_chapters: Array[String] = ["chapter1"]
-var unlocked_difficulty: int = 1
+## 普通难度是基线，不该要求先通关一次才能选；否则新档只能玩「轻松」，
+## 整局都会显得没有压力。
+const BASELINE_DIFFICULTY := 2
+
+var unlocked_difficulty: int = BASELINE_DIFFICULTY
 var unlocked_characters: Array[String] = ["guanyu", "zhaoyun", "zhangfei", "huangzhong", "zhugeliang", "huaxiong"]
 var total_kills: int = 0
 var total_gold: int = 0
@@ -23,7 +27,12 @@ func load_progress() -> void:
     if config.load(SAVE_PATH) != OK:
         return
     unlocked_chapters.assign(config.get_value("progress", "unlocked_chapters", ["chapter1"]))
-    unlocked_difficulty = int(config.get_value("progress", "unlocked_difficulty", 1))
+    # Old saves may still say 1; migrate them to the baseline instead of
+    # leaving the player locked into the tutorial difficulty forever.
+    unlocked_difficulty = maxi(
+        int(config.get_value("progress", "unlocked_difficulty", BASELINE_DIFFICULTY)),
+        BASELINE_DIFFICULTY
+    )
     total_kills = int(config.get_value("stats", "total_kills", 0))
     total_gold = int(config.get_value("stats", "total_gold", 0))
     discovered_items.assign(config.get_value("codex", "items", []))
@@ -121,7 +130,7 @@ func unlock_chapter(chapter_id: String) -> void:
         save_progress()
 
 func unlock_next_difficulty() -> void:
-    unlocked_difficulty += 1
+    unlocked_difficulty = clampi(unlocked_difficulty + 1, BASELINE_DIFFICULTY, 5)
     save_progress()
 
 func is_chapter_unlocked(chapter_id: String) -> bool:

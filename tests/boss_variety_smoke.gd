@@ -15,6 +15,7 @@ func _ready() -> void:
     await get_tree().process_frame
     for boss_id in BossDatabase.get_boss_ids():
         await _check_boss(str(boss_id))
+    await _check_difficulty_scaling()
     await _check_phase_break()
     await _check_every_skill_casts()
     print("RESULT total=%d failed=%d" % [_total, _failed])
@@ -64,6 +65,36 @@ func _check_boss(boss_id: String) -> void:
         if not known.has(str(skill_id)):
             unknown.append(str(skill_id))
     _check("%s:skills_have_handlers" % boss_id, unknown.is_empty())
+    boss.queue_free()
+    await get_tree().process_frame
+
+## The difficulty screen promises boss health and reward scaling. Before this
+## pass only trash waves scaled, so every boss was identical on 轻松 and 炼狱.
+func _check_difficulty_scaling() -> void:
+    var boss := BOSS_SCENE.instantiate()
+    add_child(boss)
+    boss.configure("zhangjiao")
+    await get_tree().process_frame
+    var base_health := int(boss.maximum_health)
+    var base_damage := int(boss.attack_damage)
+    var base_coins := int(boss.coin_count)
+    var base_interval := float(boss.call("get_skill_interval"))
+
+    boss.call("apply_run_difficulty", 1)
+    _check("difficulty1_is_noop", int(boss.maximum_health) == base_health)
+
+    boss.call("apply_run_difficulty", 5)
+    _check(
+        "difficulty5_boss_health",
+        int(boss.maximum_health) == int(round(float(base_health) * 1.48))
+    )
+    _check("difficulty5_boss_current_health", int(boss.current_health) == int(boss.maximum_health))
+    _check("difficulty5_boss_damage", int(boss.attack_damage) > base_damage)
+    _check("difficulty5_boss_coins", int(boss.coin_count) > base_coins)
+    _check(
+        "difficulty5_boss_skill_interval",
+        float(boss.call("get_skill_interval")) < base_interval
+    )
     boss.queue_free()
     await get_tree().process_frame
 

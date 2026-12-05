@@ -147,6 +147,27 @@ func _build_skill_list(configured: Variant, fallback: Dictionary) -> Array[Strin
             result.append(str(entry))
     return result
 
+## Run difficulty is what the player picked on the difficulty screen. It used to
+## only reach the trash-wave director, so bosses stayed identical from 轻松 to
+## 炼狱 while the menu promised +12% boss health per level. Apply it here once,
+## before the boss enters the tree, and keep client copies in sync via the
+## broadcast stats.
+func apply_run_difficulty(tier: int) -> void:
+    var steps := float(clampi(tier, 1, 5) - 1)
+    if steps <= 0.0:
+        return
+    maximum_health = maxi(
+        int(round(float(maximum_health) * (1.0 + 0.12 * steps))), maximum_health
+    )
+    current_health = maximum_health
+    attack_damage = maxi(
+        int(round(float(attack_damage) * (1.0 + 0.06 * steps))), attack_damage
+    )
+    coin_count = maxi(
+        int(round(float(coin_count) * (1.0 + 0.08 * steps))), coin_count
+    )
+    skill_interval = maxf(skill_interval * (1.0 - 0.04 * steps), MIN_SKILL_INTERVAL)
+
 func get_skill_ids() -> Array[String]:
     var copy: Array[String] = []
     for skill_id in ability_ids:

@@ -54,8 +54,10 @@ func _ready() -> void:
         rule.color = Color(0.28, 0.26, 0.20, 0.8)
         box.add_child(rule)
         var info := Label.new()
-        info.text = "敌军强度  %d%%\n首领血量  %d%%\n金币收益  %d%%" % [
-            100 + (difficulty_index - 1) * 15,
+        # 数值必须和 enemy.gd / boss_generic.gd 里的真实倍率一致，否则玩家是在
+        # 按一张假的说明卡做选择。
+        info.text = "敌军血量  %d%%\n首领血量  %d%%\n金币收益  %d%%" % [
+            100 + (difficulty_index - 1) * 30,
             100 + (difficulty_index - 1) * 12,
             100 + (difficulty_index - 1) * 8
         ]
