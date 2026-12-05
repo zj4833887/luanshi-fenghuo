@@ -94,6 +94,7 @@ var _next_coin_id: int = 1
 var _next_prop_id: int = 1
 var _escape_exit: Node2D
 var _defend_gate: Node2D
+var _capture_flag: Node2D
 var _level_choice: Node
 var _choice_options: Array = []
 var _disconnected_player_states: Dictionary = {}
@@ -1738,6 +1739,9 @@ func _setup_room_manager() -> void:
     room_manager = RoomManager.new()
     room_manager.name = "RoomManager"
     add_child(room_manager)
+    if objective_manager != null and is_instance_valid(objective_manager):
+        objective_manager.rooms_mode = true
+        objective_manager.rooms_finale = false
     # Room-driven mode: the manager decides which authored wave plays next, so
     # the map can branch instead of marching through waves 0,1,2,...
     wave_director.call("set_manual_mode", true)
@@ -1766,7 +1770,48 @@ func _start_current_room_wave() -> void:
 func _on_room_started(_index: int, _total: int) -> void:
     _refresh_depth_floor()
     _refresh_depth_dressing()
+    _retarget_objective_actors()
+    if objective_manager != null and is_instance_valid(objective_manager):
+        objective_manager.rooms_finale = bool(room_manager.call("is_last_room"))
     _start_current_room_wave()
+
+## Room mode moves the world 2000px per layer. Objective actors spawned at
+## fixed level coordinates (the 斩将 general, the capture flag, the defend gate,
+## the escape gate) would otherwise be left behind or fall through the shifted
+## floor, which soft-locks the level. Keep them in the room the player is in.
+func _retarget_objective_actors() -> void:
+    if room_manager == null or not is_instance_valid(room_manager):
+        return
+    var bounds: Vector2 = room_manager.call("current_bounds")
+    var floor_y := float(room_manager.call("current_room_y")) + RoomManager.FLOOR_TOP
+    var center_x := bounds.x + RoomManager.ROOM_WIDTH * 0.55
+    if objective_type == "kill_general" and _general_node != null and is_instance_valid(_general_node):
+        _general_node.global_position = Vector2(center_x, floor_y - 60.0)
+    elif objective_type == "capture_flag":
+        var flag_pos := Vector2(center_x, floor_y - 20.0)
+        if _capture_flag != null and is_instance_valid(_capture_flag):
+            _capture_flag.global_position = flag_pos
+        if objective_manager != null and is_instance_valid(objective_manager):
+            objective_manager.capture_position = flag_pos
+    elif objective_type == "defend":
+        var gate_pos := Vector2(bounds.x + RoomManager.ROOM_WIDTH * 0.45, floor_y - 40.0)
+        if _defend_gate != null and is_instance_valid(_defend_gate):
+            _defend_gate.global_position = gate_pos
+        if objective_manager != null and is_instance_valid(objective_manager):
+            objective_manager.defend_gate_position = gate_pos
+    elif objective_type == "escape":
+        if _escape_exit != null and is_instance_valid(_escape_exit):
+            _escape_exit.global_position = Vector2(bounds.x + RoomManager.ROOM_WIDTH * 0.75, floor_y - 20.0)
+
+## Guards the finale finish: an open objective (斩将 target alive, flag not
+## captured, cart not delivered, granary not burnt) must not be skipped.
+func can_complete_level() -> bool:
+    if objective_type == "kill_general":
+        return not _general_alive
+    if objective_type in ["capture_flag", "defend", "escape", "escort", "burn_granary"]:
+        return objective_manager != null and is_instance_valid(objective_manager) \
+            and bool(objective_manager.call("is_completed"))
+    return true
 
 func _setup_chapter_mechanics() -> void:
     var mechanic_ids: Array = ChapterMechanics.CHAPTER_MECHANIC_IDS.get(chapter_id, [])
@@ -2135,9 +2180,11 @@ func _spawn_general_remote(
     _general_node = general
 
 func _spawn_capture_flag() -> void:
-    var flag := CAPTURE_FLAG_SCENE.instantiate()
-    add_child(flag)
-    flag.global_position = CAPTURE_FLAG_POSITION
+    if _capture_flag != null and is_instance_valid(_capture_flag):
+        return
+    _capture_flag = CAPTURE_FLAG_SCENE.instantiate()
+    add_child(_capture_flag)
+    _capture_flag.global_position = CAPTURE_FLAG_POSITION
 
 func _spawn_escape_exit() -> void:
     if _escape_exit != null and is_instance_valid(_escape_exit):

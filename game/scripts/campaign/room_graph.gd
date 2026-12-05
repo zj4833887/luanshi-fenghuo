@@ -57,7 +57,10 @@ static func build(wave_count: int, has_boss: bool, seed_value: int) -> Dictionar
         layers.append(row)
 
     var finale_layer := maxi(waves - 1, 1)
-    var finale_kind := KIND_BOSS if has_boss else KIND_EXIT
+    # A non-boss level still has one authored wave left for its final room. It
+    # used to be spawned as KIND_EXIT, which has no combat, so the last wave was
+    # silently skipped and the room auto-cleared without a victory condition.
+    var finale_kind := KIND_BOSS if has_boss else KIND_BATTLE
     var finale_id := _add_node(nodes, finale_layer, 0, finale_layer, finale_kind, [])
     layers.append([finale_id])
 

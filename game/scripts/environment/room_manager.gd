@@ -93,6 +93,11 @@ func is_room_cleared(node_id: int) -> bool:
 
 ## True once the exit/boss room has been reached and cleared.
 func is_last_room() -> bool:
+    # The finale is identified by id, because a non-boss level's last room is a
+    # normal battle room (it still plays the last authored wave).
+    var finale_id := int(graph.get("finale_id", -1))
+    if finale_id >= 0:
+        return current_node_id == finale_id
     var node := current_node()
     var kind := str(node.get("kind", ""))
     return kind == RoomGraph.KIND_BOSS or kind == RoomGraph.KIND_EXIT
@@ -154,6 +159,15 @@ func _mark_cleared() -> void:
     _grant_room_reward()
     room_cleared.emit(current_room, total_rooms)
     if is_last_room():
+        # Some objectives (斩将/夺旗/护送…) only complete when their own actor
+        # says so. Finishing the level here would set the director to "done"
+        # while the objective is still open, leaving the player in an empty room
+        # with no gates and no result screen. Keep the room open until the
+        # objective is actually satisfied.
+        if controller != null and is_instance_valid(controller) \
+                and controller.has_method("can_complete_level") \
+                and not bool(controller.call("can_complete_level")):
+            return
         # Finale room: hand control back to the director so the normal level
         # completion path (reward, result screen, progression) runs.
         var director: Node = controller.get("wave_director")

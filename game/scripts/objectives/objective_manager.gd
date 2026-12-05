@@ -42,6 +42,11 @@ var _mechanic_hint_text: String = ""
 var _mechanic_hint_time_left: float = 0.0
 var _escort_objective: Node = null
 var _burn_objective: Node = null
+## Room-graph levels are multi-room runs, so time-based objectives must not
+## expire while the player is still exploring. The controller flips this on
+## when it creates a RoomManager, and rooms_finale when the last room is entered.
+var rooms_mode: bool = false
+var rooms_finale: bool = false
 
 func _physics_process(delta: float) -> void:
     if _completed or _failed:
@@ -57,18 +62,27 @@ func _physics_process(delta: float) -> void:
     match objective_type:
         ObjectiveType.SURVIVE:
             _elapsed += delta
+            if rooms_mode:
+                _set_progress_text("坚守 · 清空全部房间")
+                return
             _set_progress_text("坚守 %d / %d 秒" % [int(_elapsed), int(survive_duration)])
             if _elapsed >= survive_duration:
                 _complete()
         ObjectiveType.DEFEND:
             _elapsed += delta
             _apply_gate_pressure(delta)
+            if rooms_mode:
+                _set_progress_text("守城 · 城门 %d/%d" % [defend_gate_health, defend_gate_max_health])
+                return
             _set_progress_text("守城 %d/%d 秒 | 城门 %d/%d" % [
                 int(_elapsed), int(defend_duration), defend_gate_health, defend_gate_max_health
             ])
             if _elapsed >= defend_duration:
                 _complete()
         ObjectiveType.ESCAPE:
+            if rooms_mode and not rooms_finale:
+                _set_progress_text("突围 · 清空房间后前往出口")
+                return
             _elapsed += delta
             _set_progress_text("突围剩余 %d 秒" % maxi(int(escape_duration - _elapsed), 0))
             if _elapsed >= escape_duration:
@@ -104,6 +118,9 @@ func _complete() -> void:
 
 func complete() -> void:
     _complete()
+
+func is_completed() -> bool:
+    return _completed
 
 @rpc("authority", "call_remote", "reliable")
 func _client_complete() -> void:

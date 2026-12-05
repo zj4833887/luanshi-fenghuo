@@ -287,7 +287,10 @@ func _on_wave_cleared() -> void:
     if _manual_mode:
         # Room mode: stop here. The room manager opens doors and calls
         # start_wave() again when the player commits to a branch.
-        _phase = "waiting_room"
+        # The finale room clears the level inside the signal above, so do not
+        # stomp the "done" phase back to "waiting_room" in that case.
+        if _phase != "done":
+            _phase = "waiting_room"
         _wave_nodes.clear()
         _spawn_queue.clear()
         return
