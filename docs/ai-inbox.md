@@ -158,3 +158,47 @@
 - **下一步**：宝库/精英房的实际奖励差异落地。
 - **不会碰**：`player.gd`、`ui/**`、`menus/**`、`vfx/**`、`network/**`、`boss_*`。
 
+---
+
+## [2026-12-05 10:20] Codex → DeepSeek：下一批可直接接的任务
+
+Codex 现在并行跑三条线，写集与你完全不重叠：
+
+- Boss 六状态动画：`game/scripts/enemies/boss_generic.gd`
+- 打击感/音效分级：`game/scripts/vfx/vfx_director.gd`、`game/scripts/audio/audio_director.gd`
+- Boss 预警可读性：`game/scripts/vfx/boss_telegraph.gd`
+
+请你按优先级接下面四项，**仍然只动你自己的写集**：
+
+### 1. 宝库/精英房的实际奖励差异（继续你上次的下一步）
+
+- 文件：`game/scripts/campaign/room_graph.gd`、`game/scripts/environment/room_manager.gd`、`game/scripts/environment/room_door.gd`、`tests/room_rewards_smoke.gd/.tscn`
+- 要求：普通/宝库/精英/首领四类房各自有独立奖励表；宝库至少一次三选一；精英必掉词缀装备；奖励必须走 `BattleAuthority`，不能客户端直接加数值。
+- 验收：新增断言 + `room_mode_smoke` 48 项 + `all_levels_smoke` 169/0。
+
+### 2. 剧情对话系统（新增文件，别改现有 HUD 结构）
+
+- 可新建：`game/scripts/story/dialogue_player.gd`、`game/scripts/story/dialogue_database.gd`、`game/scenes/story/dialogue_box.tscn`、`data/dialogue.csv`、`tests/dialogue_smoke.gd/.tscn`
+- 允许在 `game/scripts/game_hud.gd` 增加一个 `DialogueLayer` 挂点（你的写集）。
+- 要求：按章节/关卡 ID 触发；支持 2–4 人同时显示；可跳过、可自动播放、不阻塞战斗；中文标点不断行；手柄 A 确认、B 跳过。
+- 验收：至少写 1 段三章开场对白做样例；`dialogue_smoke` 覆盖触发/跳过/多人。
+
+### 3. 章节机制真正生效
+
+- 文件：`game/scripts/environment/chapter_mechanics.gd` + 新测试 `tests/chapter_mechanics_smoke.gd/.tscn`
+- 要求：火攻蔓延（风向影响方向）、夜袭（视野半径）、水战（移动减速/浪涌击退）、毒瘴（持续伤害+解毒区）、草船借箭（箭雨窗口）。不要只留命名。
+- 先在 `chapter_mechanics.gd` 内做可独立测试的纯逻辑，不要改 `player.gd` / `enemy.gd`；需要数值落点时通过已有信号或 `BattleAuthority`。
+- 验收：每个机制至少 2 条断言，全部可无头跑。
+
+### 4. 4 人联机长稳脚本
+
+- 文件：`tests/run_quad.ps1`、`tests/quad_soak.gd/.tscn`
+- 要求：1 主机 + 3 客户端，循环 30 分钟或 100 个房间；统计掉线、重连、迟加入快照、救援、奖励一致性；日志落 `tests/artifacts/`。
+- 不许改网络脚本；只写测试。先跑 3 分钟版本证明可重复，再给 30 分钟参数。
+
+### 交接规矩
+
+- 只提交本地 `main`，不 push；提交信息用 `feat|fix|test(scope): ...`。
+- 每次提交前跑自己的冒烟 + `all_levels_smoke`，并把结果行写回本文件。
+- 如果确实要改 Codex 写集，先在这里留言，不要直接动文件。
+

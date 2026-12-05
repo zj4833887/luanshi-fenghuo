@@ -1,6 +1,7 @@
 extends Node
 
 const POOL_SIZE := 18
+const SPATIAL_POOL_SIZE := 12
 
 ## Every key that play() accepts. Keys marked generated are synthesized at
 ## runtime when no real sample exists under res://assets/audio/.
@@ -48,6 +49,8 @@ var _streams: Dictionary = {}
 var _generated: Dictionary = {}
 var _pool: Array[AudioStreamPlayer] = []
 var _index: int = 0
+var _spatial_pool: Array[AudioStreamPlayer2D] = []
+var _spatial_index: int = 0
 var _music: AudioStreamPlayer
 var master_volume_db: float = 0.0
 var sfx_volume_db: float = -4.0
@@ -72,6 +75,17 @@ func _ready() -> void:
         player.bus = "Master"
         add_child(player)
         _pool.append(player)
+    for slot in SPATIAL_POOL_SIZE:
+        var spatial := AudioStreamPlayer2D.new()
+        spatial.name = "SpatialSfx_%d" % slot
+        spatial.bus = "Master"
+        # Panning is driven by the world offset; distance attenuation is
+        # disabled so a hit at the screen edge stays as loud as a centre hit.
+        spatial.attenuation = 0.0
+        spatial.max_distance = 10000.0
+        spatial.panning_strength = 1.0
+        add_child(spatial)
+        _spatial_pool.append(spatial)
     _music = AudioStreamPlayer.new()
     _music.name = "Music"
     _music.bus = "Master"
@@ -209,6 +223,54 @@ func play(sound_name: String, volume_offset: float = 0.0, pitch: float = 1.0) ->
 
 func play_varied(sound_name: String, volume_offset: float = 0.0) -> void:
     play(sound_name, volume_offset, randf_range(0.94, 1.08))
+
+## Positional variant used by impact effects. The player is placed relative to
+## the 2D camera centre so a hit on the left edge pans left and a hit on the
+## right edge pans right, even though AudioDirector itself is a plain Node.
+func play_at(
+    sound_name: String,
+    world_position: Vector2,
+    volume_offset: float = 0.0,
+    pitch: float = 1.0
+) -> void:
+    if not _ready_done or _spatial_pool.is_empty():
+        play(sound_name, volume_offset, pitch)
+        return
+    if not _streams.has(sound_name):
+        var fallback := _synthesize("hit")
+        if fallback == null:
+            return
+        _streams[sound_name] = fallback
+    var guard_key := "spatial:" + sound_name
+    var now := Time.get_ticks_msec()
+    var last: int = int(_last_played.get(guard_key, -1000))
+    if now - last < RETRIGGER_GUARD_MS:
+        return
+    _last_played[guard_key] = now
+    var player := _spatial_pool[_spatial_index]
+    _spatial_index = (_spatial_index + 1) % _spatial_pool.size()
+    player.stream = _streams[sound_name]
+    player.volume_db = sfx_volume_db + volume_offset + float(category_offset_db.get(category_of(sound_name), 0.0))
+    player.pitch_scale = clampf(pitch * randf_range(0.95, 1.06), 0.4, 2.0)
+    var listener := _listener_center()
+    var offset := world_position - listener
+    offset.x = clampf(offset.x, -1600.0, 1600.0)
+    offset.y = clampf(offset.y, -900.0, 900.0)
+    player.global_position = listener + offset
+    player.play()
+
+func _listener_center() -> Vector2:
+    var viewport := get_viewport()
+    if viewport == null:
+        return Vector2.ZERO
+    var camera := viewport.get_camera_2d()
+    if camera != null:
+        return camera.get_screen_center_position()
+    return viewport.get_visible_rect().size * 0.5
+
+## Exposed for smoke tests: the spatial pool must exist and stay bounded.
+func get_spatial_player_count() -> int:
+    return _spatial_pool.size()
 
 ## Sound keys are grouped so the mix can be trimmed per family.
 func category_of(sound_name: String) -> String:
