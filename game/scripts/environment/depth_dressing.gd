@@ -138,12 +138,18 @@ func _process(delta: float) -> void:
     var step := clampf(OCCLUDER_FADE_SPEED * delta, 0.0, 1.0)
     for child in get_children():
         var prop := child as Node2D
-        if prop == null or not prop.has_meta("bounds"):
+        # Room transitions free props while this loop is running; reading
+        # z_index on a freed node raises "previously freed" every frame.
+        if prop == null or not is_instance_valid(prop) or prop.is_queued_for_deletion():
+            continue
+        if not prop.has_meta("bounds"):
             continue
         var occluded := false
         var prop_z := prop.z_index
         var rect: Rect2 = prop.get_meta("bounds")
         for hero in _player_nodes:
+            if not is_instance_valid(hero) or hero.is_queued_for_deletion():
+                continue
             # Only props drawn *in front* of this hero can hide them.
             if prop_z <= hero.z_index:
                 continue
