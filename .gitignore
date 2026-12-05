@@ -33,6 +33,11 @@ art_incoming/*_extracted/
 art_incoming/ingest_report.json
 art_incoming/bg_ingest_report.json
 art_incoming/_bg_backup/
+# 顶层原始散图只是管线输入，入库的是 assets/ 下切好的成品；
+# 不忽略的话，一次 22 张交付就会把 50MB 级原图带进仓库。
+art_incoming/*.png
+art_incoming/*.jpg
+art_incoming/*.import
 # Raw artist drops are duplicated by the sliced assets under assets/; keep the
 # folder + README in git so the pipeline is documented, not the 54MB source zip.
 art_incoming/_v3_pack/
