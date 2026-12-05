@@ -38,6 +38,9 @@ art_incoming/_bg_backup/
 art_incoming/*.png
 art_incoming/*.jpg
 art_incoming/*.import
+# 道具图标原始投放（38 张 1600px，约 80MB）同理：入库的是
+# assets/ui/icon/ 下抠好透明的 256px 成品。
+art_incoming/ui/
 # Raw artist drops are duplicated by the sliced assets under assets/; keep the
 # folder + README in git so the pipeline is documented, not the 54MB source zip.
 art_incoming/_v3_pack/

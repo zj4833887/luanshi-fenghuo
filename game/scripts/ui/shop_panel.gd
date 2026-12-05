@@ -427,6 +427,9 @@ func _rarity_index(rarity: String) -> int:
 
 func _icon_for(item: Dictionary) -> String:
     var item_id := str(item.get("id", ""))
+    var dedicated := ItemDatabase.get_icon(item_id)
+    if dedicated != "":
+        return dedicated
     if ITEM_ICON.has(item_id):
         return str(ITEM_ICON[item_id])
     return str(ELEMENT_ICON.get(str(item.get("element", "无")), "icon_ring_crest"))

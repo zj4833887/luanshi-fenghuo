@@ -455,6 +455,9 @@ func _rarity_of(item: Dictionary) -> Dictionary:
 
 func _icon_for(item: Dictionary) -> String:
     var item_id := str(item.get("id", ""))
+    var dedicated := ItemDatabase.get_icon(item_id)
+    if dedicated != "":
+        return dedicated
     if ITEM_ICON.has(item_id):
         return str(ITEM_ICON[item_id])
     var element := str(item.get("element", "无"))

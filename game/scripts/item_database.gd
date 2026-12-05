@@ -271,6 +271,20 @@ const ITEMS := [
 static func get_random_item() -> Dictionary:
     return ITEMS[randi() % ITEMS.size()]
 
+## Per-item icon file name, without extension. The artist delivered one icon
+## per authored item (icon_<ID>.png under assets/ui/icon/), so any panel that
+## shows an item should ask here first instead of reusing the seven element
+## glyphs. Returns "" when no dedicated art exists, which lets the caller fall
+## back to the element icon for demo/legacy entries.
+static func get_icon(item_id: String) -> String:
+    if item_id == "":
+        return ""
+    var file_name := "icon_%s" % item_id
+    var path := "res://assets/ui/icon/%s.png" % file_name
+    if not ResourceLoader.exists(path):
+        return ""
+    return file_name
+
 static func get_item(item_id: String) -> Dictionary:
     for item in ITEMS:
         if str(item.get("id", "")) == item_id:

@@ -1,5 +1,7 @@
 extends Control
 
+const ItemDatabase := preload("res://game/scripts/item_database.gd")
+
 const RARITY_COLOR := {
     "白": Color(0.76, 0.77, 0.73),
     "绿": Color(0.33, 0.78, 0.44),
@@ -418,6 +420,9 @@ func _on_map() -> void:
 
 func _icon_for(item: Dictionary) -> String:
     var item_id := str(item.get("id", ""))
+    var dedicated := ItemDatabase.get_icon(item_id)
+    if dedicated != "":
+        return dedicated
     if ITEM_ICON.has(item_id):
         return str(ITEM_ICON[item_id])
     return str(ELEMENT_ICON.get(str(item.get("element", "无")), "icon_ring_crest"))
