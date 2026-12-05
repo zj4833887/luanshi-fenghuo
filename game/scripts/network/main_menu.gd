@@ -2,13 +2,19 @@ extends Control
 
 const NETWORK_LOBBY_SCENE := preload("res://game/scenes/network/network_lobby.tscn")
 const SETTINGS_SCENE := preload("res://game/scenes/ui/settings_panel.tscn")
+const SOUL_SCENE := preload("res://game/scenes/ui/soul_tree_panel.tscn")
 
 @onready var host_button: Button = $LeftColumn/MenuBox/HostButton
 @onready var continue_button: Button = $LeftColumn/MenuBox/ContinueButton
 @onready var single_player_button: Button = $LeftColumn/MenuBox/SinglePlayerButton
+@onready var share_panel: PanelContainer = $LeftColumn/MenuBox/SharePanel
+@onready var share_address: LineEdit = $LeftColumn/MenuBox/SharePanel/ShareBox/ShareAddress
+@onready var share_hint: Label = $LeftColumn/MenuBox/SharePanel/ShareBox/ShareHint
+@onready var scan_button: Button = $LeftColumn/MenuBox/ScanButton
 @onready var address_input: LineEdit = $LeftColumn/MenuBox/AddressInput
 @onready var join_button: Button = $LeftColumn/MenuBox/JoinButton
 @onready var codex_button: Button = $LeftColumn/MenuBox/CodexButton
+@onready var soul_button: Button = $LeftColumn/MenuBox/SoulButton
 @onready var settings_button: Button = $LeftColumn/MenuBox/SettingsButton
 @onready var quit_button: Button = $LeftColumn/MenuBox/QuitButton
 @onready var status_label: Label = $LeftColumn/MenuBox/StatusLabel
@@ -16,14 +22,17 @@ const SETTINGS_SCENE := preload("res://game/scenes/ui/settings_panel.tscn")
 
 var last_address: String = "127.0.0.1"
 var _settings_panel: Control = null
+var _soul_panel: Control = null
 
 func _ready() -> void:
 	UIFactory.style_screen(self, "res://assets/backgrounds/chapter2.png")
 	UIFactory.prepare_button(single_player_button)
 	UIFactory.prepare_button(continue_button)
 	UIFactory.prepare_button(host_button)
+	UIFactory.prepare_button(scan_button)
 	UIFactory.prepare_button(join_button)
 	UIFactory.prepare_button(codex_button)
+	UIFactory.prepare_button(soul_button)
 	UIFactory.prepare_button(settings_button)
 	UIFactory.prepare_button(quit_button)
 	_refresh_continue_button()
@@ -31,15 +40,17 @@ func _ready() -> void:
 	if continue_button.visible:
 		focus_chain.append(continue_button)
 	focus_chain.append_array([
-		single_player_button, host_button, address_input,
-		join_button, codex_button, settings_button, quit_button,
+		single_player_button, host_button, scan_button, address_input,
+		join_button, codex_button, soul_button, settings_button, quit_button,
 	])
 	UIFactory.link_focus_vertical(focus_chain)
 	continue_button.pressed.connect(_on_continue_pressed)
 	host_button.pressed.connect(_on_host_pressed)
+	scan_button.pressed.connect(_on_scan_pressed)
 	single_player_button.pressed.connect(_on_single_player_pressed)
 	join_button.pressed.connect(_on_join_pressed)
 	codex_button.pressed.connect(_on_codex_pressed)
+	soul_button.pressed.connect(_on_soul_pressed)
 	settings_button.pressed.connect(_on_settings_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
 	version_label.text = "VERSION %s" % str(ProjectSettings.get_setting("application/config/version", "0.0.0"))
@@ -50,6 +61,12 @@ func _ready() -> void:
 	NetworkManager.reconnect_succeeded.connect(_on_reconnect_succeeded)
 	NetworkManager.reconnect_failed.connect(_on_reconnect_failed)
 	NetworkManager.room_full.connect(_on_room_full)
+	NetworkManager.public_address_ready.connect(_on_public_address_ready)
+	NetworkManager.port_mapping_changed.connect(_on_port_mapping_changed)
+	NetworkManager.lan_room_found.connect(_on_lan_room_found)
+	NetworkManager.lan_scan_finished.connect(_on_lan_scan_finished)
+	share_panel.visible = false
+	share_address.gui_input.connect(_on_share_address_input)
 	AudioDirector.play_music("menu")
 	if continue_button.visible:
 		continue_button.grab_focus()
@@ -58,6 +75,8 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _settings_panel != null and is_instance_valid(_settings_panel) and _settings_panel.visible:
+		return
+	if _soul_panel != null and is_instance_valid(_soul_panel) and _soul_panel.visible:
 		return
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
@@ -103,7 +122,53 @@ func _on_host_pressed() -> void:
 	if result != OK:
 		status_label.text = "创建房间失败: %d" % result
 	else:
-		status_label.text = "房间已创建，等待玩家加入..."
+		status_label.text = "房间已创建，正在生成可分享地址…"
+		share_panel.visible = true
+		share_address.text = ""
+		share_address.placeholder_text = "正在为你的房间开洞…"
+		share_hint.text = "同一 WiFi 的朋友可以直接点「自动找房间」"
+
+func _on_port_mapping_changed(mapped: bool, detail: String) -> void:
+	if not NetworkManager.is_host:
+		return
+	if not mapped and NetworkManager.transport != null \
+			and NetworkManager.transport.stage == 0:
+		return
+	share_hint.text = detail
+
+func _on_public_address_ready(address: String) -> void:
+	if not NetworkManager.is_host or address.is_empty():
+		return
+	share_address.text = address
+	share_address.placeholder_text = ""
+	share_hint.text = "外网朋友填这串；同一 WiFi 也可用「自动找房间」"
+	status_label.text = "房间已就绪，把地址发给朋友就能开局"
+
+func _on_share_address_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and share_address.text != "":
+		DisplayServer.clipboard_set(share_address.text)
+		share_hint.text = "已复制到剪贴板：%s" % share_address.text
+
+func _on_scan_pressed() -> void:
+	status_label.text = "正在同一 WiFi 内搜索房间…"
+	scan_button.disabled = true
+	NetworkManager.scan_lan_rooms()
+
+func _on_lan_room_found(address: String, _port: int, room_name: String) -> void:
+	address_input.text = address
+	status_label.text = "找到房间「%s」：%s，点「加入房间」即可" % [room_name, address]
+
+func _on_lan_scan_finished(rooms: Array) -> void:
+	scan_button.disabled = false
+	if rooms.is_empty():
+		status_label.text = "同一 WiFi 内没找到房间，请让房主把地址发你，粘贴后加入"
+		return
+	if rooms.size() == 1:
+		address_input.text = str(rooms[0].get("address", ""))
+		status_label.text = "找到 1 个房间，点「加入房间」进入"
+		return
+	status_label.text = "找到 %d 个房间，地址框里是第一个，可手动改" % rooms.size()
+	address_input.text = str(rooms[0].get("address", ""))
 
 func _on_single_player_pressed() -> void:
 	get_tree().change_scene_to_file("res://game/scenes/menus/difficulty_select.tscn")
@@ -113,7 +178,7 @@ func _on_join_pressed() -> void:
 	if address.is_empty():
 		address = "127.0.0.1"
 	last_address = address
-	var result := NetworkManager.join_game(address)
+	var result := NetworkManager.join_game_address(address)
 	if result != OK:
 		status_label.text = "加入失败: %d" % result
 	else:
@@ -149,6 +214,16 @@ func _on_connected() -> void:
 
 func _on_codex_pressed() -> void:
 	get_tree().change_scene_to_file("res://game/scenes/menus/codex_screen.tscn")
+
+func _on_soul_pressed() -> void:
+	if _soul_panel == null or not is_instance_valid(_soul_panel):
+		_soul_panel = SOUL_SCENE.instantiate()
+		add_child(_soul_panel)
+		_soul_panel.closed.connect(_on_soul_closed)
+	_soul_panel.open()
+
+func _on_soul_closed() -> void:
+	soul_button.grab_focus()
 
 func _on_settings_pressed() -> void:
 	if _settings_panel == null or not is_instance_valid(_settings_panel):

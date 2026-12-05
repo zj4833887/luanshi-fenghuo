@@ -19,6 +19,7 @@ InputSetup="*res://game/scripts/input_setup.gd"
 AudioDirector="*res://game/scripts/audio/audio_director.gd"
 GameSettings="*res://game/scripts/meta/game_settings.gd"
 RunState="*res://game/scripts/meta/run_state.gd"
+MetaProgression="*res://game/scripts/meta/meta_progression.gd"
 
 [display]
 window/size/viewport_width=1920

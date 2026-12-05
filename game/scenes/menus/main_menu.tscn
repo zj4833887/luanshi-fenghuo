@@ -66,12 +66,42 @@ text = "单人出征"
 
 [node name="HostButton" type="Button" parent="LeftColumn/MenuBox"]
 layout_mode = 2
-text = "创建房间（房主）"
+text = "一键建房（当房主）"
+
+[node name="SharePanel" type="PanelContainer" parent="LeftColumn/MenuBox"]
+visible = false
+layout_mode = 2
+
+[node name="ShareBox" type="VBoxContainer" parent="LeftColumn/MenuBox/SharePanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ShareTitle" type="Label" parent="LeftColumn/MenuBox/SharePanel/ShareBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.68, 0.27, 1)
+theme_override_font_sizes/font_size = 17
+text = "把下面这串发给朋友，他打开游戏点「加入房间」粘贴即可"
+
+[node name="ShareAddress" type="LineEdit" parent="LeftColumn/MenuBox/SharePanel/ShareBox"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 44)
+editable = false
+placeholder_text = "正在为你的房间开洞…"
+
+[node name="ShareHint" type="Label" parent="LeftColumn/MenuBox/SharePanel/ShareBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.58, 0.65, 0.67, 1)
+theme_override_font_sizes/font_size = 14
+text = ""
+
+[node name="ScanButton" type="Button" parent="LeftColumn/MenuBox"]
+layout_mode = 2
+text = "自动找房间（同一 WiFi）"
 
 [node name="AddressInput" type="LineEdit" parent="LeftColumn/MenuBox"]
 layout_mode = 2
 custom_minimum_size = Vector2(0, 48)
-placeholder_text = "主机地址，默认 127.0.0.1"
+placeholder_text = "粘贴房主给的地址，例如 1.2.3.4:24565"
 
 [node name="JoinButton" type="Button" parent="LeftColumn/MenuBox"]
 layout_mode = 2
@@ -80,6 +110,10 @@ text = "加入房间"
 [node name="CodexButton" type="Button" parent="LeftColumn/MenuBox"]
 layout_mode = 2
 text = "图鉴与战绩"
+
+[node name="SoulButton" type="Button" parent="LeftColumn/MenuBox"]
+layout_mode = 2
+text = "魂火天赋（永久强化）"
 
 [node name="SettingsButton" type="Button" parent="LeftColumn/MenuBox"]
 layout_mode = 2

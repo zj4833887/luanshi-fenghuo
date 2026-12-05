@@ -133,6 +133,9 @@ var can_skill: bool = true
 var is_ultimate_active: bool = false
 var rage: int = 0
 var facing: int = 1
+## 局外天赋带来的局内经济/怒气倍率，默认 1.0 表示未加成。
+var meta_gold_multiplier: float = 1.0
+var meta_rage_multiplier: float = 1.0
 var gravity: float = ProjectSettings.get_setting("physics/2d/default_gravity")
 
 @onready var animation_player: AnimationPlayer = $AnimationPlayer
@@ -353,7 +356,6 @@ func apply_character_data(character: Dictionary) -> void:
     character_name = character.get("name", character_name)
     character_role = character.get("role", character_role)
     maximum_health = int(character.get("health", maximum_health))
-    current_health = maximum_health
     attack_damage = int(character.get("damage", attack_damage))
     move_speed = float(character.get("speed", move_speed))
     skill_damage = int(character.get("skill_damage", skill_damage))
@@ -362,10 +364,29 @@ func apply_character_data(character: Dictionary) -> void:
     skill_range_y = float(character.get("skill_range_y", skill_range_y))
     ultimate_damage = int(character.get("ultimate_damage", ultimate_damage))
     ultimate_radius = float(character.get("ultimate_radius", ultimate_radius))
+    _apply_meta_progression()
+    current_health = maximum_health
     _slot_durations = _skill_cooldowns_for_character()
     _slot_cooldowns = [0.0, 0.0, 0.0, 0.0]
     _apply_character_art()
     health_changed.emit(current_health, maximum_health)
+
+
+## 把局外天赋（魂火）的倍率乘到基础属性上。局外成长只影响开局数值，
+## 不改变角色本身的定位，所以这里全部走乘法而不是加法。
+func _apply_meta_progression() -> void:
+    var meta_node: Node = get_node_or_null("/root/MetaProgression")
+    if meta_node == null or not meta_node.has_method("get_run_modifiers"):
+        return
+    var modifiers: Dictionary = meta_node.get_run_modifiers()
+    maximum_health = int(round(maximum_health * float(modifiers.get("max_health_pct", 1.0))))
+    attack_damage = int(round(attack_damage * float(modifiers.get("attack_pct", 1.0))))
+    skill_damage = int(round(skill_damage * float(modifiers.get("attack_pct", 1.0))))
+    ultimate_damage = int(round(ultimate_damage * float(modifiers.get("attack_pct", 1.0))))
+    move_speed *= float(modifiers.get("move_speed_pct", 1.0))
+    skill_cooldown *= float(modifiers.get("cooldown_pct", 1.0))
+    meta_gold_multiplier = float(modifiers.get("gold_pct", 1.0))
+    meta_rage_multiplier = float(modifiers.get("rage_pct", 1.0))
 
 func _skill_cooldowns_for_character() -> Array[float]:
     var character := CharacterDatabase.get_character(character_id)
@@ -887,7 +908,8 @@ func _emit_hit_event(target: Node, amount: int, attack_kind: String) -> void:
         )
 
 func add_rage(amount: int) -> void:
-    rage = clampi(rage + amount, 0, 100)
+    var scaled := int(round(float(amount) * meta_rage_multiplier))
+    rage = clampi(rage + scaled, 0, 100)
     rage_changed.emit(rage, 100)
 
 func _spawn_hit_effect(position: Vector2) -> void:
@@ -1217,7 +1239,8 @@ func receive_authority_shield(current: int) -> void:
     shield_changed.emit(shield_points)
 
 func add_gold(amount: int) -> void:
-    BattleAuthority.request_gold(network_owner_id, amount)
+    var scaled := int(round(float(amount) * meta_gold_multiplier))
+    BattleAuthority.request_gold(network_owner_id, scaled)
 
 func receive_authority_gold(amount: int) -> void:
     gold += amount

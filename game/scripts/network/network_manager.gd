@@ -22,12 +22,18 @@ signal battle_ready_timeout(peer_ids: Array)
 signal session_reconnected(old_peer_id: int, new_peer_id: int)
 signal room_full
 signal peer_rejected(peer_id: int, reason: String)
+signal public_address_ready(address: String)
+signal port_mapping_changed(mapped: bool, detail: String)
+signal lan_room_found(address: String, port: int, room_name: String)
+signal lan_scan_finished(rooms: Array)
 
 const DEFAULT_PORT := 24565
 const MAX_PLAYERS := 4
 const RECONNECT_MAX_ATTEMPTS := 5
 const RECONNECT_DELAY_SECONDS := 2.0
 const BATTLE_READY_GRACE_SECONDS := 10.0
+const TRANSPORT_SCRIPT := preload("res://game/scripts/network/network_transport.gd")
+const DISCOVERY_SCRIPT := preload("res://game/scripts/network/lan_discovery.gd")
 
 var is_host: bool = false
 var connected_players: Array[int] = []
@@ -49,6 +55,38 @@ var _battle_ready_timeout_warned: bool = false
 var _last_peer_for_session: Dictionary = {}
 var _overflow_peers: Dictionary = {}
 var local_room_rejected: bool = false
+
+var transport: Node = null
+var discovery: Node = null
+
+
+func _ready() -> void:
+    transport = TRANSPORT_SCRIPT.new()
+    transport.name = "NetworkTransport"
+    add_child(transport)
+    transport.public_address_ready.connect(_on_public_address_ready)
+    transport.port_mapping_changed.connect(_on_port_mapping_changed)
+    discovery = DISCOVERY_SCRIPT.new()
+    discovery.name = "LanDiscovery"
+    add_child(discovery)
+    discovery.room_found.connect(_on_lan_room_found)
+    discovery.scan_finished.connect(_on_lan_scan_finished)
+
+
+func _on_public_address_ready(address: String) -> void:
+    public_address_ready.emit(address)
+
+
+func _on_port_mapping_changed(mapped: bool, detail: String) -> void:
+    port_mapping_changed.emit(mapped, detail)
+
+
+func _on_lan_room_found(address: String, port: int, room_name: String) -> void:
+    lan_room_found.emit(address, port, room_name)
+
+
+func _on_lan_scan_finished(rooms: Array) -> void:
+    lan_scan_finished.emit(rooms)
 
 func _trace(message: String) -> void:
     if OS.get_environment("KAPIAO_NET_TRACE") == "1":
@@ -79,6 +117,10 @@ func host_game(port: int = DEFAULT_PORT) -> Error:
         multiplayer.peer_disconnected.connect(_on_peer_disconnected)
     _trace("host port=%d" % port)
     connected.emit()
+    if transport != null:
+        transport.open_room(port)
+    if discovery != null:
+        discovery.start_hosting("乱世烽火 · 房主房间", port)
     return OK
 
 func join_game(address: String = "127.0.0.1", port: int = DEFAULT_PORT) -> Error:
@@ -107,9 +149,45 @@ func join_game(address: String = "127.0.0.1", port: int = DEFAULT_PORT) -> Error
     _trace("join address=%s port=%d" % [address, port])
     return OK
 
+
+## 允许玩家直接粘贴 "100.117.80.123:24565" 或纯 IP，端口缺省用默认端口。
+func join_game_address(raw: String) -> Error:
+    var parsed := parse_join_address(raw)
+    return join_game(str(parsed.get("address", "127.0.0.1")), int(parsed.get("port", DEFAULT_PORT)))
+
+
+## 把 "ip:port" / "ip" / 空串统一解析成 {address, port}。
+static func parse_join_address(raw: String) -> Dictionary:
+    var address := raw.strip_edges()
+    var port := DEFAULT_PORT
+    if address.contains(":"):
+        var pieces := address.rsplit(":", true, 1)
+        if pieces.size() == 2 and pieces[1].is_valid_int():
+            port = int(pieces[1])
+            address = pieces[0]
+    if address.is_empty():
+        address = "127.0.0.1"
+    return {"address": address, "port": port}
+
+
+## 客户端开始在同一局域网里找房间。
+func scan_lan_rooms() -> void:
+    if discovery == null:
+        return
+    discovery.start_scan()
+
+
+func stop_lan_scan() -> void:
+    if discovery != null and not discovery.is_hosting():
+        discovery.stop()
+
 func leave_game() -> void:
     _trace("leave_game")
     _cancel_reconnect()
+    if transport != null:
+        transport.close_room()
+    if discovery != null:
+        discovery.stop()
     if is_host and is_network_active() and multiplayer.is_server() \
             and not multiplayer.get_peers().is_empty():
         _notify_host_leaving.rpc()

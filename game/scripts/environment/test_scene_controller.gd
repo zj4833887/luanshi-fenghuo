@@ -2301,6 +2301,7 @@ func _on_boss_defeated() -> void:
         Progression.total_kills += _get_hud().kill_count
         Progression.total_gold += _get_hud().player_gold
         Progression.record_boss_clear(chapter_id, cycle_count, _get_hud().kill_count)
+        _settle_soul_for_run()
         if map_layer >= 0:
             Progression.chapter_layer_progress.erase(chapter_id)
         Progression.save_progress()
@@ -2332,7 +2333,21 @@ func _on_player_died() -> void:
     _finished = true
     if RunState != null:
         RunState.end_run()
+    _settle_soul_for_run(false)
     result_screen.show_result(false, _get_hud().get_result_summary())
+
+
+## 一局结束（胜或败）都把战绩折算成魂火。失败也有收益，
+## 否则新手连输两把就不想再开，肉鸽的"下一局更强"循环会断掉。
+func _settle_soul_for_run(victory: bool = true) -> void:
+    if MetaProgression == null:
+        return
+    if NetworkManager.is_network_active() and not multiplayer.is_server():
+        return
+    var kills: int = _get_hud().kill_count
+    var chapters_cleared := 1 if victory else 0
+    var bosses_killed := 1 if victory and chapter_id != "" else 0
+    MetaProgression.settle_run(kills, chapters_cleared, bosses_killed)
     if NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(self, "_client_show_result", [false, _get_hud().get_result_summary()])
 
