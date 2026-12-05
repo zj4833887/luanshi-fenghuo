@@ -17,18 +17,21 @@ const GAMEPLAY_ACTIONS := [
 ]
 
 ## Face buttons and shoulders. Each action may list several buttons.
+##
+## One physical button may only belong to ONE action. The previous table bound
+## A to both attack and jump, LB to both talisman and skill_1, and RB to both
+## dash and skill_2, so a single press fired two behaviours and the pad felt
+## broken. The layout below is the standard action-game split:
+##   A jump · X attack · B roll · Y ultimate · LB/RB/L3/R3 skill 1-4
 const PAD_BUTTONS := {
-    # Face buttons: A attack / jump, B dash, X skill, Y ultimate.
-    "attack": [JOY_BUTTON_A],
-    "dash": [JOY_BUTTON_B, JOY_BUTTON_RIGHT_SHOULDER],
-    "skill": [JOY_BUTTON_X],
+    "attack": [JOY_BUTTON_X],
+    "dash": [JOY_BUTTON_B],
     "ultimate": [JOY_BUTTON_Y],
     "jump": [JOY_BUTTON_A],
     # Hold-to-revive on a face button that nothing else uses.
     "revive": [JOY_BUTTON_BACK],
-    # 面键已经排满（A 攻击/跳、B 冲刺、X 技能、Y 大招），交互放在十字键上，
-    # 符箓只保留 LB，避免「按上开商店」和「按上扔符」互相抢。
-    "talisman": [JOY_BUTTON_LEFT_SHOULDER],
+    # 符箓放在 LT，交互放在十字键上；LB/RB 留给技能槽。
+    "talisman": [],
     "interact": [JOY_BUTTON_DPAD_UP],
     # D-pad drives the 8-way move axes; right stick mirrors it.
     "move_left": [JOY_BUTTON_DPAD_LEFT],
@@ -62,8 +65,6 @@ const PAD_AXES := {
     "move_down": [JOY_AXIS_LEFT_Y, 1.0],
     "talisman": [JOY_AXIS_TRIGGER_LEFT, 1.0],
     "attack": [JOY_AXIS_TRIGGER_RIGHT, 1.0],
-    "skill": [JOY_AXIS_TRIGGER_LEFT, 1.0],
-    "jump": [JOY_AXIS_TRIGGER_RIGHT, 1.0],
 }
 
 ## Extra axis bindings for actions that already own a primary stick axis. The
