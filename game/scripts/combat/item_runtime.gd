@@ -36,6 +36,9 @@ const SYNERGIES := {
     "bulwark": {"elements": ["木", "土"], "name": "壁垒"},
     "frost_armor": {"elements": ["水", "土"], "name": "霜甲"},
     "shatter": {"elements": ["金", "水"], "name": "碎冰"},
+    "wildfire": {"elements": ["火", "木"], "name": "燎原"},
+    "thorn": {"elements": ["金", "木"], "name": "荆棘"},
+    "avalanche": {"elements": ["土", "金"], "name": "崩山"},
 }
 
 var _counts: Dictionary = {}
@@ -201,6 +204,23 @@ func _apply_synergy_bonus(synergy_id: String) -> void:
             _owner_player.move_speed += 22.0
         "shatter":
             _owner_player.attack_cooldown = maxf(_owner_player.attack_cooldown * 0.94, 0.16)
+        "wildfire":
+            # Fire + Wood: damage-over-time builds get a flat damage lift so a
+            # burn build keeps pace with a burst build.
+            _owner_player.attack_damage = int(_owner_player.attack_damage * 1.05) + 2
+            if "skill_damage" in _owner_player:
+                _owner_player.skill_damage = int(_owner_player.skill_damage * 1.08) + 4
+        "thorn":
+            # Metal + Wood: trading hits is now part of the plan.
+            var thorn_health := maxi(int(_owner_player.maximum_health * 0.06), 25)
+            _owner_player.maximum_health += thorn_health
+            _owner_player.current_health += thorn_health
+            _owner_player.health_changed.emit(
+                _owner_player.current_health, _owner_player.maximum_health
+            )
+        "avalanche":
+            # Earth + Metal: heavy hits that break armour and shove the line.
+            _owner_player.attack_damage = int(_owner_player.attack_damage * 1.07) + 3
 
 func _apply_element_set_bonus(element: String) -> void:
     if _owner_player == null or not is_instance_valid(_owner_player):
@@ -279,6 +299,16 @@ func _apply_synergy_on_hit(
     if has_synergy("shatter") and _is_slowed(target):
         var shatter := maxi(int(_owner_player.attack_damage * 0.28), 1)
         _damage_target(target, shatter)
+    if has_synergy("wildfire") and _is_burning_id(target_id) and _try_set_proc(attack_id, target_id, proc):
+        var wildfire := maxi(int(_owner_player.attack_damage * 0.22), 1)
+        _aoe_damage(position, 120.0, wildfire, target_id)
+    if has_synergy("thorn") and _try_set_proc(attack_id, target_id, proc):
+        var thorn := maxi(int(_owner_player.maximum_health * 0.03), 4)
+        BattleAuthority.request_heal(_owner_player.network_owner_id, thorn)
+    if has_synergy("avalanche") and _try_set_proc(attack_id, target_id, proc):
+        var avalanche := maxi(int(_owner_player.attack_damage * 0.26), 1)
+        _damage_target(target, avalanche)
+        _slow_target(target, 0.25, 1.2)
 
 func _on_kill(event: Dictionary) -> void:
     var target_id: int = int(event.get("target_id", 0))

@@ -6,13 +6,19 @@ extends Node
 
 const ItemRuntime := preload("res://game/scripts/combat/item_runtime.gd")
 
-const SYNERGY_IDS := ["steam", "melt", "bulwark", "frost_armor", "shatter"]
+const SYNERGY_IDS := [
+    "steam", "melt", "bulwark", "frost_armor", "shatter",
+    "wildfire", "thorn", "avalanche",
+]
 const SYNERGY_NAMES := {
     "steam": "蒸云",
     "melt": "熔甲",
     "bulwark": "壁垒",
     "frost_armor": "霜甲",
     "shatter": "碎冰",
+    "wildfire": "燎原",
+    "thorn": "荆棘",
+    "avalanche": "崩山",
 }
 
 class FakePlayer extends Node2D:
@@ -36,6 +42,9 @@ func _ready() -> void:
     _test_bulwark()
     _test_frost_armor()
     _test_shatter()
+    _test_wildfire()
+    _test_thorn()
+    _test_avalanche()
     _test_bonus_applied_once()
     _test_all_synergies_and_clear()
     print("RESULT total=%d failed=%d" % [_total, _failed])
@@ -100,6 +109,44 @@ func _test_shatter() -> void:
     _check("shatter_name", _has_only_name(runtime, "碎冰"))
     _check("shatter_cooldown_bonus", is_equal_approx(player.attack_cooldown, 0.47))
     _check_other_synergies_inactive(runtime, "shatter")
+    _free_case(case)
+
+func _test_wildfire() -> void:
+    var case := _make_case()
+    var runtime: ItemRuntime = case[0]
+    var player: FakePlayer = case[1]
+    _add_copies(runtime, "F01", 2)
+    _add_copies(runtime, "W01", 2)
+    _check("wildfire_active", runtime.has_synergy("wildfire"))
+    _check("wildfire_name", _has_only_name(runtime, "燎原"))
+    _check("wildfire_attack_bonus", player.attack_damage == 107)
+    _check("wildfire_skill_bonus", player.skill_damage == 58)
+    _check_other_synergies_inactive(runtime, "wildfire")
+    _free_case(case)
+
+func _test_thorn() -> void:
+    var case := _make_case()
+    var runtime: ItemRuntime = case[0]
+    var player: FakePlayer = case[1]
+    _add_copies(runtime, "G01", 2)
+    _add_copies(runtime, "W01", 2)
+    _check("thorn_active", runtime.has_synergy("thorn"))
+    _check("thorn_name", _has_only_name(runtime, "荆棘"))
+    _check("thorn_health_bonus", player.maximum_health == 1060)
+    _check("thorn_current_health", player.current_health == 1060)
+    _check_other_synergies_inactive(runtime, "thorn")
+    _free_case(case)
+
+func _test_avalanche() -> void:
+    var case := _make_case()
+    var runtime: ItemRuntime = case[0]
+    var player: FakePlayer = case[1]
+    _add_copies(runtime, "E01", 2)
+    _add_copies(runtime, "G01", 2)
+    _check("avalanche_active", runtime.has_synergy("avalanche"))
+    _check("avalanche_name", _has_only_name(runtime, "崩山"))
+    _check("avalanche_attack_bonus", player.attack_damage == 110)
+    _check_other_synergies_inactive(runtime, "avalanche")
     _free_case(case)
 
 func _test_bonus_applied_once() -> void:

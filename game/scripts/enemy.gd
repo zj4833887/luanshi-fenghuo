@@ -59,6 +59,20 @@ var _pending_cycle: int = 0
 var _depth_shadow: Polygon2D = null
 var _attack_windup_left: float = 0.0
 
+## Elite affix state. `shield_points` is a real second health pool that absorbs
+## damage before `current_health`, so a "shielded" elite reads as armoured
+## instead of merely having a longer bar. `_frenzy_threshold` is the health
+## ratio at which a "frenzied" elite flips into its faster, shorter-interval
+## attack pattern.
+var shield_points: int = 0
+var shield_maximum: int = 0
+var _shield_ratio: float = 0.0
+var _frenzy_threshold: float = 0.0
+var _frenzy_active: bool = false
+var _frenzy_base_speed: float = 0.0
+var _frenzy_base_interval: float = 0.0
+var _shield_flash: float = 0.0
+
 const DEATH_EFFECT_SCENE := preload("res://game/scenes/vfx/death_effect.tscn")
 const COIN_SCENE := preload("res://game/scenes/objects/coin.tscn")
 
@@ -101,6 +115,14 @@ func _ready() -> void:
     if pending_cycle > 0:
         _apply_cycle_scaling(pending_cycle)
     current_health = maximum_health
+    # Affixes are applied before the node enters the tree, so the shield and
+    # the frenzy baseline have to be re-derived from the final scaled stats.
+    if _shield_ratio > 0.0:
+        shield_maximum = maxi(int(round(float(maximum_health) * _shield_ratio)), 1)
+        shield_points = shield_maximum
+    if _frenzy_threshold > 0.0:
+        _frenzy_base_speed = move_speed
+        _frenzy_base_interval = attack_interval
     if depth_spawn_spread > 0.0:
         depth_offset = randf_range(-depth_spawn_spread, depth_spawn_spread)
     if Progression != null:
@@ -141,12 +163,29 @@ func _apply_enemy_art() -> void:
 
 func _draw() -> void:
     _draw_affix_marker()
+    _draw_shield_bar()
     _draw_attack_windup()
     if current_health <= 0 or current_health >= maximum_health:
         return
     var health_ratio := float(current_health) / float(maximum_health)
     draw_rect(Rect2(-20, -58, 40, 6), Color(0.0, 0.0, 0.0, 0.5))
     draw_rect(Rect2(-20, -58, 40.0 * health_ratio, 6), Color(0.753, 0.224, 0.224))
+
+## A shielded elite carries a real second pool, so it needs its own bar above
+## the health bar. Without this the player cannot tell a shield absorbing hits
+## from a hit that simply failed to register.
+func _draw_shield_bar() -> void:
+    if shield_maximum <= 0 or shield_points <= 0:
+        return
+    var ratio := clampf(float(shield_points) / float(shield_maximum), 0.0, 1.0)
+    draw_rect(Rect2(-20, -68, 40, 5), Color(0.0, 0.0, 0.0, 0.55))
+    draw_rect(Rect2(-20, -68, 40.0 * ratio, 5), Color(0.42, 0.72, 1.0, 0.95))
+    if _shield_flash > 0.0:
+        var flash := clampf(_shield_flash / 0.35, 0.0, 1.0)
+        draw_arc(
+            Vector2(0.0, -24.0), 34.0, PI, TAU, 20,
+            Color(0.55, 0.82, 1.0, 0.55 * flash), 3.0
+        )
 
 ## Ground line in front of the unit that fills up during the wind-up. It sits at
 ## foot level so it reads as weapon reach, not as a floating UI bar.
@@ -193,6 +232,7 @@ func _draw_affix_marker() -> void:
 func _physics_process(delta: float) -> void:
     if not BattleAuthority.is_authority:
         return
+    _tick_affix_state(delta)
     if _stun_timer > 0.0:
         _stun_timer -= delta
         velocity.x = move_toward(velocity.x, 0.0, 1400.0 * delta)
@@ -355,6 +395,26 @@ func take_damage(amount: int, source_position: Vector2 = global_position) -> voi
 func receive_authority_damage(amount: int, source_position: Vector2) -> void:
     if current_health <= 0:
         return
+    if shield_points > 0 and amount > 0:
+        var absorbed := mini(shield_points, amount)
+        shield_points -= absorbed
+        amount -= absorbed
+        _shield_flash = 0.35
+        AudioDirector.play_varied("shield_block", -6.0)
+        queue_redraw()
+        if shield_points <= 0:
+            _break_shield()
+        if amount <= 0:
+            # Fully absorbed: still sell the block so the hit does not read as
+            # a whiff, but never touch the health pool.
+            var block_direction := signf(global_position.x - source_position.x)
+            velocity.x += block_direction * 90.0
+            _stun_timer = 0.08
+            _attack_windup_left = 0.0
+            if sprite != null:
+                _play_hit_recoil(block_direction)
+            _sync_health_to_clients()
+            return
     current_health = maxi(current_health - amount, 0)
     health_changed.emit(current_health, maximum_health)
     queue_redraw()
@@ -434,9 +494,15 @@ func _emit_kill_event(event_payload: Dictionary) -> void:
     if CombatEventBus != null:
         CombatEventBus.emit_event("kill", _last_hit_attacker, event_payload)
 
-func apply_remote_health(current: int, maximum: int) -> void:
+func apply_remote_health(
+    current: int, maximum: int, remote_shield: int = -1, remote_shield_max: int = -1
+) -> void:
     maximum_health = maximum
     current_health = current
+    if remote_shield >= 0:
+        shield_points = remote_shield
+    if remote_shield_max >= 0:
+        shield_maximum = remote_shield_max
     health_changed.emit(current_health, maximum_health)
     queue_redraw()
 
@@ -449,7 +515,9 @@ func _sync_health_to_clients() -> void:
         return
     var sync_host := get_parent()
     if sync_host != null and sync_host.has_method("broadcast_enemy_health"):
-        sync_host.broadcast_enemy_health(name, current_health, maximum_health)
+        sync_host.broadcast_enemy_health(
+            name, current_health, maximum_health, shield_points, shield_maximum
+        )
 
 func _sync_death_to_clients() -> void:
     if not BattleAuthority.is_authority or not NetworkManager.is_network_active():
@@ -498,6 +566,7 @@ func _apply_difficulty_scaling(tier: int) -> void:
     # crowd stops being viable.
     attack_interval = maxf(attack_interval * (1.0 - 0.06 * steps), 0.5)
     move_speed *= 1.0 + 0.06 * steps
+    _refresh_affix_baselines()
 
 func apply_cycle_scale(cycle: int) -> void:
     if cycle <= 0:
@@ -516,6 +585,7 @@ func _apply_cycle_scaling(cycle: int) -> void:
     attack_interval = maxf(attack_interval * (1.0 - 0.07 * float(cycle)), 0.45)
     move_speed *= 1.0 + 0.04 * float(cycle)
     coin_count += cycle
+    _refresh_affix_baselines()
 
 ## Normal waves also climb with the chapter, independent of the director's
 ## budget. Chapter 1-2 keep their authored numbers so onboarding stays fair.
@@ -527,6 +597,7 @@ func apply_chapter_scale(chapter: int) -> void:
     attack_damage = maxi(int(round(float(attack_damage) * (1.0 + 0.07 * steps))), attack_damage)
     move_speed *= 1.0 + 0.03 * steps
     current_health = maximum_health
+    _refresh_affix_baselines()
 
 ## The wave director owns a level_id and is the usual parent of spawned enemies;
 ## fall back to the campaign selection when the spawner created the enemy.
@@ -564,6 +635,68 @@ func refresh_affix_visual() -> void:
     _refresh_art_modulate()
     if is_inside_tree():
         queue_redraw()
+
+## Called by EnemyAffix once the elite's health has been scaled. The shield is a
+## share of the final health pool so it stays meaningful across chapter tiers
+## instead of being a flat number that late enemies chew through instantly.
+func grant_elite_shield(ratio: float = 0.45) -> void:
+    _shield_ratio = clampf(ratio, 0.05, 1.5)
+    shield_maximum = maxi(int(round(float(maximum_health) * ratio)), 1)
+    shield_points = shield_maximum
+    queue_redraw()
+
+## Keeps the shield proportional and the frenzy baseline current whenever a
+## scaling pass rewrites health, speed or attack interval.
+func _refresh_affix_baselines() -> void:
+    if _shield_ratio > 0.0:
+        shield_maximum = maxi(int(round(float(maximum_health) * _shield_ratio)), 1)
+        shield_points = shield_maximum
+    if _frenzy_threshold > 0.0 and not _frenzy_active:
+        _frenzy_base_speed = move_speed
+        _frenzy_base_interval = attack_interval
+    queue_redraw()
+
+func begin_frenzy(threshold: float = 0.4) -> void:
+    _frenzy_threshold = clampf(threshold, 0.05, 0.95)
+    _frenzy_base_speed = move_speed
+    _frenzy_base_interval = attack_interval
+    _frenzy_active = false
+
+func is_frenzied() -> bool:
+    return _frenzy_active
+
+## Runs on the host only. The frenzy flip is a one-way state change: once an
+## elite drops under the threshold it stays enraged, so the fight has a visible
+## "second phase" instead of flapping on and off around the boundary.
+func _tick_affix_state(delta: float) -> void:
+    if _shield_flash > 0.0:
+        _shield_flash = maxf(_shield_flash - delta, 0.0)
+        queue_redraw()
+    if _frenzy_threshold <= 0.0 or _frenzy_active or current_health <= 0:
+        return
+    if float(current_health) / maxf(float(maximum_health), 1.0) > _frenzy_threshold:
+        return
+    _frenzy_active = true
+    move_speed = _frenzy_base_speed * 1.25
+    attack_interval = maxf(_frenzy_base_interval * 0.75, 0.35)
+    AudioDirector.play_varied("boss_phase", -8.0)
+    if sprite != null:
+        var rage := create_tween()
+        rage.tween_property(sprite, "modulate", Color(1.5, 0.55, 0.45), 0.10)
+        rage.tween_property(sprite, "modulate", _base_modulate, 0.28)
+    queue_redraw()
+
+func _break_shield() -> void:
+    shield_points = 0
+    AudioDirector.play_varied("parry", -4.0)
+    VfxDirector.spawn_hit_flash(get_parent(), global_position)
+    VfxDirector.spawn_crit_shockwave(get_parent(), global_position)
+    InputSetup.vibrate(0.18, 0.3, 0.08)
+    if sprite != null:
+        var burst := create_tween()
+        burst.tween_property(sprite, "modulate", Color(0.72, 0.92, 1.6), 0.06)
+        burst.tween_property(sprite, "modulate", _base_modulate, 0.22)
+    queue_redraw()
 
 ## Recomputes the resting sprite colour from the per-unit tint plus the affix
 ## layer. _base_modulate is updated too so the hit-flash tween always returns

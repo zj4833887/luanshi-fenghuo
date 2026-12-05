@@ -16,6 +16,8 @@ func _ready() -> void:
     await get_tree().process_frame
     await _check_summoner()
     await _check_fire_arrows()
+    await _check_shielded()
+    await _check_frenzied()
     print("RESULT total=%d failed=%d" % [_total, _failed])
     get_tree().quit(1 if _failed > 0 else 0)
 
@@ -77,3 +79,51 @@ func _check(label: String, ok: bool) -> void:
     if not ok:
         _failed += 1
         print("FAIL " + label)
+
+## A shielded elite must eat damage on a real shield pool before its health
+## moves, and breaking the shield must hand the next hit straight to health.
+func _check_shielded() -> void:
+    var host := Node2D.new()
+    add_child(host)
+    var enemy: Node2D = ENEMY_SCENE.instantiate()
+    host.add_child(enemy)
+    EnemyAffix.apply(enemy, {"id": "shielded", "name": "护盾"})
+    var shield_max := int(enemy.get("shield_maximum"))
+    _check("shielded_has_shield", shield_max > 0)
+    _check("shielded_shield_full", int(enemy.get("shield_points")) == shield_max)
+    var health_before := int(enemy.get("current_health"))
+    var absorbed := maxi(shield_max - 1, 1)
+    enemy.call("receive_authority_damage", absorbed, enemy.global_position + Vector2(-60, 0))
+    _check("shielded_absorbs_damage", int(enemy.get("current_health")) == health_before)
+    _check("shielded_pool_drops", int(enemy.get("shield_points")) == shield_max - absorbed)
+    enemy.call("receive_authority_damage", 40, enemy.global_position + Vector2(-60, 0))
+    _check("shielded_breaks_to_zero", int(enemy.get("shield_points")) == 0)
+    _check("shielded_then_hurts_health", int(enemy.get("current_health")) < health_before)
+    host.queue_free()
+    await get_tree().process_frame
+
+## A frenzied elite must actually change behaviour at the threshold: faster
+## movement and a shorter swing interval, not just a red tint.
+func _check_frenzied() -> void:
+    var host := Node2D.new()
+    add_child(host)
+    var enemy: Node2D = ENEMY_SCENE.instantiate()
+    host.add_child(enemy)
+    EnemyAffix.apply(enemy, {"id": "frenzied", "name": "狂暴"})
+    var speed_before := float(enemy.get("move_speed"))
+    var interval_before := float(enemy.get("attack_interval"))
+    _check("frenzied_not_active_at_full", not bool(enemy.call("is_frenzied")))
+
+    var max_health := int(enemy.get("maximum_health"))
+    enemy.call("receive_authority_damage", int(float(max_health) * 0.7), enemy.global_position + Vector2(-60, 0))
+    enemy.call("_tick_affix_state", 0.016)
+    _check("frenzied_triggers_below_40", bool(enemy.call("is_frenzied")))
+    _check("frenzied_moves_faster", float(enemy.get("move_speed")) > speed_before)
+    _check("frenzied_swings_faster", float(enemy.get("attack_interval")) < interval_before)
+
+    enemy.call("_tick_affix_state", 0.016)
+    var speed_after := float(enemy.get("move_speed"))
+    enemy.call("_tick_affix_state", 0.016)
+    _check("frenzied_does_not_compound", is_equal_approx(float(enemy.get("move_speed")), speed_after))
+    host.queue_free()
+    await get_tree().process_frame

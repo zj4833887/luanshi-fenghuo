@@ -1455,16 +1455,22 @@ func _remote_enemy_position(enemy_name: String, position_value: Vector2) -> void
     if enemy != null:
         enemy.global_position = position_value
 
-func broadcast_enemy_health(enemy_name: String, current: int, maximum: int) -> void:
+func broadcast_enemy_health(
+    enemy_name: String, current: int, maximum: int, shield: int = -1, shield_max: int = -1
+) -> void:
     if not multiplayer.is_server() or not NetworkManager.is_network_active():
         return
-    NetworkManager.broadcast_to_ready(self, "_remote_enemy_health", [enemy_name, current, maximum])
+    NetworkManager.broadcast_to_ready(
+        self, "_remote_enemy_health", [enemy_name, current, maximum, shield, shield_max]
+    )
 
 @rpc("authority", "call_remote", "reliable")
-func _remote_enemy_health(enemy_name: String, current: int, maximum: int) -> void:
+func _remote_enemy_health(
+    enemy_name: String, current: int, maximum: int, shield: int = -1, shield_max: int = -1
+) -> void:
     var enemy := get_node_or_null(NodePath(enemy_name))
     if enemy != null and enemy.has_method("apply_remote_health"):
-        enemy.apply_remote_health(current, maximum)
+        enemy.apply_remote_health(current, maximum, shield, shield_max)
 
 func broadcast_enemy_death(enemy_name: String) -> void:
     if not multiplayer.is_server() or not NetworkManager.is_network_active():

@@ -267,6 +267,7 @@ func _spawn_enemy(enemy_type: String) -> void:
             difficulty_tier,
             str(enemy.get_meta("affix_id", "")),
             str(enemy.get_meta("affix_name", "")),
+            int(enemy.get("shield_maximum")),
         ])
 
 func _apply_affix(enemy: Node, affix_id: String) -> void:

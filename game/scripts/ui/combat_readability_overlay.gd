@@ -42,6 +42,9 @@ const SYNERGY_COLORS := {
     "壁垒": Color(0.62, 0.86, 0.52),
     "霜甲": Color(0.70, 0.90, 1.0),
     "碎冰": Color(0.78, 0.84, 1.0),
+    "燎原": Color(1.0, 0.48, 0.24),
+    "荆棘": Color(0.55, 0.88, 0.62),
+    "崩山": Color(0.92, 0.78, 0.45),
 }
 var synergy_row: HBoxContainer = null
 var _synergy_chips: Dictionary = {}
