@@ -1733,6 +1733,12 @@ func _setup_room_manager() -> void:
     var wave_total: int = wave_director.call("total_waves")
     if wave_total <= 1:
         return
+    # Escort carts and granaries are authored against one continuous stretch of
+    # ground; rebasing their paths per room is not implemented yet. Keeping
+    # these two level types on the linear wave flow avoids stranding the
+    # objective actor in a room the player has already left.
+    if objective_type in ["escort", "burn_granary"]:
+        return
     var has_boss: bool = bool(LevelWaves.has_boss_wave(level_id))
     var graph_seed: int = run_seed + cycle_count * 104729 + hash(level_id)
     var graph: Dictionary = RoomGraph.build(wave_total, has_boss, graph_seed)
