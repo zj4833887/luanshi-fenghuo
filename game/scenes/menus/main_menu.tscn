@@ -78,9 +78,10 @@ theme_override_constants/separation = 4
 
 [node name="ShareTitle" type="Label" parent="LeftColumn/MenuBox/SharePanel/ShareBox"]
 layout_mode = 2
+autowrap_mode = 3
 theme_override_colors/font_color = Color(0.86, 0.68, 0.27, 1)
 theme_override_font_sizes/font_size = 17
-text = "把下面这串发给朋友，他打开游戏点「加入房间」粘贴即可"
+text = "把有内容的那行发给朋友，他点「加入房间」粘贴即可"
 
 [node name="ShareAddress" type="LineEdit" parent="LeftColumn/MenuBox/SharePanel/ShareBox"]
 layout_mode = 2
@@ -88,8 +89,15 @@ custom_minimum_size = Vector2(0, 44)
 editable = false
 placeholder_text = "正在为你的房间开洞…"
 
+[node name="ShareAddressV6" type="LineEdit" parent="LeftColumn/MenuBox/SharePanel/ShareBox"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 44)
+editable = false
+placeholder_text = "正在检测公网 IPv6…"
+
 [node name="ShareHint" type="Label" parent="LeftColumn/MenuBox/SharePanel/ShareBox"]
 layout_mode = 2
+autowrap_mode = 3
 theme_override_colors/font_color = Color(0.58, 0.65, 0.67, 1)
 theme_override_font_sizes/font_size = 14
 text = ""

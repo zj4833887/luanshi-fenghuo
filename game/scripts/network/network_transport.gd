@@ -7,6 +7,9 @@ extends Node
 
 signal public_address_ready(address: String)
 signal port_mapping_changed(mapped: bool, detail: String)
+## 公网 IPv6 直连地址。它不经过路由器端口映射，也不受本机代理影响，
+## 是"不同网络"场景下最省事的一条路：只要双方都有公网 IPv6 就能直连。
+signal ipv6_address_ready(address: String)
 
 ## 探测路由器的超时。太短在慢路由器上会误判成"没有 UPnP"。
 const DISCOVER_TIMEOUT_MSEC := 2500
@@ -26,6 +29,8 @@ enum Stage { IDLE, DISCOVERING, MAPPING, PROBED, READY, FAILED }
 var stage: Stage = Stage.IDLE
 var mapped_port: int = 0
 var public_ip: String = ""
+var public_ipv6: String = ""
+var game_port: int = 0
 var detail: String = ""
 ## 关掉后行为退回"纯局域网直连"，用于测试与低配网络环境。
 var upnp_enabled: bool = true
@@ -49,6 +54,8 @@ func _ready() -> void:
 ## 房主建房成功后调用。异步推进，不阻塞主线程。
 func open_room(port: int) -> void:
 	close_room()
+	game_port = port
+	_probe_ipv6(port)
 	if not upnp_enabled:
 		stage = Stage.IDLE
 		detail = "已跳过自动开洞"
@@ -59,6 +66,41 @@ func open_room(port: int) -> void:
 	detail = "正在寻找路由器..."
 	port_mapping_changed.emit(false, detail)
 	_start_discover.call_deferred(port)
+
+
+## 从本机网卡里挑一个可全球路由的 IPv6（2000::/3）。
+## 跳过 Tailscale / Meta(Clash TUN) / 回环 / 链路本地，
+## 这些地址要么对方连不到，要么是代理伪造的。
+func _probe_ipv6(port: int) -> void:
+	public_ipv6 = ""
+	for entry in IP.get_local_interfaces():
+		if not (entry is Dictionary):
+			continue
+		var friendly := str(entry.get("friendly", ""))
+		if friendly.begins_with("Loopback") or friendly == "Tailscale" or friendly == "Meta":
+			continue
+		for raw in entry.get("addresses", []):
+			var ip := str(raw).split("%")[0]
+			if not ip.is_valid_ip_address() or not ip.contains(":"):
+				continue
+			if not _is_global_ipv6(ip):
+				continue
+			public_ipv6 = ip
+			break
+		if public_ipv6 != "":
+			break
+	if public_ipv6 != "":
+		ipv6_address_ready.emit(can_join_address_v6())
+
+
+## 2000::/3 才是可全球路由的单播地址；fd/fc 是内网，fe80 是链路本地。
+func _is_global_ipv6(ip: String) -> bool:
+	var first := ip.substr(0, 1).to_lower()
+	if first != "2" and first != "3":
+		return false
+	if ip.begins_with("2001:db8"):
+		return false
+	return true
 
 
 func _start_discover(port: int) -> void:
@@ -173,6 +215,13 @@ func can_join_address() -> String:
 	return "%s:%d" % [public_ip, mapped_port]
 
 
+## IPv6 必须写成 [地址]:端口，否则 ENet 无法区分地址和端口。
+func can_join_address_v6() -> String:
+	if public_ipv6 == "" or game_port <= 0:
+		return ""
+	return "[%s]:%d" % [public_ipv6, game_port]
+
+
 func is_public_ready() -> bool:
 	return stage == Stage.READY and can_join_address() != ""
 
@@ -181,6 +230,8 @@ func is_public_ready() -> bool:
 func close_room() -> void:
 	_mapping_active = false
 	_request_pending = false
+	public_ipv6 = ""
+	game_port = 0
 	if _http != null and _http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		_http.cancel_request()
 	if _upnp != null and mapped_port > 0:

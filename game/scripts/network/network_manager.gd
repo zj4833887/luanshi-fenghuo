@@ -24,6 +24,7 @@ signal room_full
 signal peer_rejected(peer_id: int, reason: String)
 signal public_address_ready(address: String)
 signal port_mapping_changed(mapped: bool, detail: String)
+signal ipv6_address_ready(address: String)
 signal lan_room_found(address: String, port: int, room_name: String)
 signal lan_scan_finished(rooms: Array)
 
@@ -66,6 +67,7 @@ func _ready() -> void:
     add_child(transport)
     transport.public_address_ready.connect(_on_public_address_ready)
     transport.port_mapping_changed.connect(_on_port_mapping_changed)
+    transport.ipv6_address_ready.connect(_on_ipv6_address_ready)
     discovery = DISCOVERY_SCRIPT.new()
     discovery.name = "LanDiscovery"
     add_child(discovery)
@@ -79,6 +81,10 @@ func _on_public_address_ready(address: String) -> void:
 
 func _on_port_mapping_changed(mapped: bool, detail: String) -> void:
     port_mapping_changed.emit(mapped, detail)
+
+
+func _on_ipv6_address_ready(address: String) -> void:
+    ipv6_address_ready.emit(address)
 
 
 func _on_lan_room_found(address: String, port: int, room_name: String) -> void:
@@ -160,9 +166,21 @@ func join_game_address(raw: String) -> Error:
 static func parse_join_address(raw: String) -> Dictionary:
     var address := raw.strip_edges()
     var port := DEFAULT_PORT
+    # [2409:xxxx::1]:24565 这种 IPv6 写法必须先把方括号剥掉，
+    # 否则按冒号切分会把地址切碎。
+    if address.begins_with("["):
+        var close := address.find("]")
+        if close > 0:
+            var host := address.substr(1, close - 1)
+            var rest := address.substr(close + 1)
+            if rest.begins_with(":") and rest.substr(1).is_valid_int():
+                port = int(rest.substr(1))
+            return {"address": host, "port": port}
     if address.contains(":"):
+        # 裸 IPv6（未加方括号）至少有两个冒号，不能当成 host:port 切。
+        var colons := address.count(":")
         var pieces := address.rsplit(":", true, 1)
-        if pieces.size() == 2 and pieces[1].is_valid_int():
+        if colons == 1 and pieces.size() == 2 and pieces[1].is_valid_int():
             port = int(pieces[1])
             address = pieces[0]
     if address.is_empty():

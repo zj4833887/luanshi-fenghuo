@@ -41,6 +41,7 @@ func _test_transport_state() -> void:
 		transport.can_join_address() == "203.0.113.7:24565",
 		transport.can_join_address()
 	)
+	_check("transport_ipv6_absent_by_default", transport.can_join_address_v6() == "")
 
 	transport.close_room()
 	_check("transport_reset_after_close", transport.stage == 0)
@@ -66,6 +67,26 @@ func _test_join_address_parsing() -> void:
 	_check("parse_empty_fallback", empty.get("address") == "127.0.0.1", str(empty))
 	var bad_port: Dictionary = NetworkManagerScript.parse_join_address("10.0.0.5:abc")
 	_check("parse_bad_port_falls_back", bad_port.get("address") == "10.0.0.5:abc", str(bad_port))
+	var v6: Dictionary = NetworkManagerScript.parse_join_address("[2409:8d00:1074:676::1]:24565")
+	_check(
+		"parse_bracket_ipv6",
+		v6.get("address") == "2409:8d00:1074:676::1" and int(v6.get("port", 0)) == 24565,
+		str(v6)
+	)
+	var v6_plain: Dictionary = NetworkManagerScript.parse_join_address("[2409:8d00:1074:676::1]")
+	_check(
+		"parse_bracket_ipv6_default_port",
+		v6_plain.get("address") == "2409:8d00:1074:676::1"
+			and int(v6_plain.get("port", 0)) == 24565,
+		str(v6_plain)
+	)
+	var bare_v6: Dictionary = NetworkManagerScript.parse_join_address("2409:8d00:1074:676::1")
+	_check(
+		"parse_bare_ipv6_keeps_address",
+		bare_v6.get("address") == "2409:8d00:1074:676::1"
+			and int(bare_v6.get("port", 0)) == 24565,
+		str(bare_v6)
+	)
 
 	_check("transport_child_present", NetworkManager.transport != null)
 	_check("discovery_child_present", NetworkManager.discovery != null)

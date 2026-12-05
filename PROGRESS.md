@@ -1,6 +1,6 @@
 # PROGRESS — 乱世烽火
 
-> 最后更新：2026-12-05，代码提交 `af8b370` 之后。
+> 最后更新：2026-12-05，代码提交 `7864002` 之后（本次改动待提交）。
 > 本文件记录**当前真实状态**；细节以代码和 `tests/` 里的冒烟结果为准。
 > `docs/` 下部分旧文档（如 `docs/status-report.md` 的“主要缺口”章节）已滞后，
 > 提到“倒地救援未实现”“2.5D 未接主线”的地方不要再照做。
@@ -122,8 +122,15 @@ DY/luanshi-fenghuo/
 
 - 道具定义 `game/scripts/item_database.gd`，数据表 `data/items.csv`
   （五行 / 遗物 / 诅咒 / 锦囊）。
+- **道具总数 53 件**：五行每系 8 件（G01–G08 / W01–W08 / H01–H08 /
+  F01–F08 / E01–E08），遗物 R01–R05，诅咒 C01–C05，锦囊 T01–T03。
+  53 件全部有专属 `icon_<ID>.png`（`tests/item_icons_smoke.tscn` 427/0）。
+  新增 12 件的图标由 `tools/make_item_icons.py` 生成（扁平矢量风，
+  画师专属图同名覆盖即可）。
 - 运行时效果与协同：`game/scripts/combat/item_runtime.gd`，
-  8 组五行协同，测试 `synergy_smoke.tscn`、`relic_smoke.tscn`。
+  8 组五行协同，测试 `synergy_smoke.tscn`（115/0）、`relic_smoke.tscn`（15/0）。
+  新道具的堆叠上限/衰减规则在 `item_runtime.gd` 的 `STACK_CAPS` /
+  `STACK_KINDS` 里，白 5 层、绿/红 1 层。
 - 商店 / 背包 / 宝箱 / 祭坛：`ui/shop_panel.gd`、`ui/inventory_panel.gd`、
   `chest.gd`、`objectives/curse_altar.gd`。
 
@@ -144,6 +151,22 @@ DY/luanshi-fenghuo/
   `apply_squad_size()` 按 `1 + 0.75 × (人数-1)` 放大血量（上限 3.6×），
   技能间隔最多收紧 32%；血量随主机广播同步。此前 4 人局 DPS 翻 4 倍
   而 Boss 血量不变。测试 `tests/boss_squad_smoke.tscn` 15/0。
+- **零安装联机（同 WiFi）**：`network/lan_discovery.gd` 走 UDP 广播
+  （24566，`LSFH_PROBE_V1`/`LSFH_ROOM_V1`），主菜单「自动找房间」。
+- **不同网络（公网）**：
+  - IPv6 直连：`network/network_transport.gd` 自动挑本机可全球路由的
+    IPv6（跳过 Tailscale / Clash `Meta` TUN / 链路本地），房主面板显示
+    `[2409:...]:24565`，对方粘贴即可。本机已用真实帧循环跨进程验证
+    `::1` 与公网 IPv6 地址均能连上（ENet 4.2.2 支持 IPv6）。
+  - IPv4 UPnP 自动开洞：`network_transport.gd` 调 `UPNP.discover` +
+    `add_port_mapping`。**本机路由器实测不支持**（1900 无响应、
+    `discover` 返回 27 / devices=0），所以对本人这条会失败并回退。
+  - 失败时的兜底提示：面板会说明"路由器没开 UPnP / 需手动转发 UDP 24565"，
+    不会假装成功。
+  - 加入框支持 `1.2.3.4:24565`、`[2409::1]:24565`、裸 IPv6 三种写法，
+    解析测试在 `net_transport_smoke.tscn`（27/0）。
+  - 注意：本机装了 Clash 类代理（`Meta` TUN 抢默认路由），公网 IP 探测
+    会返回代理出口 IP；IPv6 地址来自本机网卡，不受此影响。
 
 ### 4.7 表现、UI 与音频
 
@@ -205,34 +228,43 @@ DY/luanshi-fenghuo/
 - `chapter6.png` / `chapter7.png` 已入库，但**没有对应章节数据引用**
   （当前只有 chapter1–5 + hidden_nazhong / hidden_beimang）。
 - 部分 Boss 仍共用/占位图集，需逐 Boss 替换。
-- 道具图标尚未做到 38 个全部有专属图（`docs/art-request-v8.md` 为最新需求）。
+- 道具图标 53 件已全部有专属图；但新增 12 件是脚本生成的扁平图标，
+  若画师出正式图，按 `icon_<ID>.png` 同名覆盖即可。
+- `docs/art-request-v8.md` 仍是给画师的最新需求文档。
 
 ## 6. 最后正在做的事
 
-1. 接入 Strider 交付的 v4 素材共 22 张：
+1. 扩充道具池到 53 件（五行各 8 件），补齐 12 件新道具的专属图标，
+   并把堆叠规则补进 `item_runtime.gd`。
+2. 把"不同网络"联机做成可用的 IPv6 直连 + UPnP 兜底，并在主菜单
+   同时展示 IPv4 / IPv6 两个可分享地址。
+3. 接入 Strider 交付的 v4 素材共 22 张：
    - 13 张序列帧（10 名角色 + 新杂兵 `shield_yellow` / `sorcerer_yellow` /
      `cavalry_yellow`），全部经 `tools/slice_actor_sheets.py` 切片；
    - 4 张头像 → `assets/portraits/`；
    - 2 张背景 → `assets/backgrounds/chapter6.png`、`chapter7.png`；
    - 3 张图标白底抠透明 → `assets/ui/icon/`。
-2. 修复切图脚本三处问题：行高误用整图高、双峰行漏拆、死亡帧缩放过小；
+4. 修复切图脚本三处问题：行高误用整图高、双峰行漏拆、死亡帧缩放过小；
    新增 `--enemy` 输出 4608×420 单行 18 格。
-3. 接线：`shieldman.gd` / `warlock.gd` / `cavalry.gd` 的 `art_id`，
+5. 接线：`shieldman.gd` / `warlock.gd` / `cavalry.gd` 的 `art_id`，
    `game_hud.gd` 的四个新头像，`boss_generic.gd` 的 `menghuo_zhurong` 映射。
-4. 回归：`heavy_units_smoke` 47/0、`boss_art_smoke` 36/0、
+6. 回归：`heavy_units_smoke` 47/0、`boss_art_smoke` 36/0、
    `all_levels_smoke` 169/0，其余套件此前全绿。
-5. 用隐藏窗口启动游戏本体实测，`run_game.err.log` 无脚本报错，进程已关闭。
-6. 提交并推送：`af8b370 art: add all v4 art assets from Strider`。
+7. 用隐藏窗口启动游戏本体实测，`run_game.err.log` 无脚本报错，进程已关闭。
+8. 已推送：`af8b370 art: add all v4 art assets from Strider`、
+   `7864002 feat(coop,meta): zero-install room discovery and soul-fire meta progression`。
 
 ## 7. 下一步建议
 
-1. **先验证可分发**：把 `build/windows/LuanshiFenghuo.exe` 拷到没装 Godot
+1. **验证跨网络联机**：找一位有公网 IPv6 的朋友实测 IPv6 直连；
+   没有 IPv6 的话，只能让房主在路由器手动转发 UDP 24565（或换路由器）。
+2. **先验证可分发**：把 `build/windows/LuanshiFenghuo.exe` 拷到没装 Godot
    的电脑双击，确认能进主菜单、能开一局；再打成 zip 发给朋友。
-2. **4 人真机跑一局**：局域网 4 台机器，重点看迟加入、掉线重连、倒地救援。
-3. **做一个 Boss 的专属战场 + 专属阶段**（建议吕布或张角），验证模板后再铺开。
-4. **挑 1–2 个章节机制做透**（火攻蔓延最有表现力），其余保持现状。
-5. **UI Theme 统一**：把 `ui_skin.gd` 扩成完整 Theme + 九宫格，替换默认控件。
-6. 最后再做 Steam 传输层、成就、云存档、多语言。
+3. **4 人真机跑一局**：局域网 4 台机器，重点看迟加入、掉线重连、倒地救援。
+4. **做一个 Boss 的专属战场 + 专属阶段**（建议吕布或张角），验证模板后再铺开。
+5. **挑 1–2 个章节机制做透**（火攻蔓延最有表现力），其余保持现状。
+6. **UI Theme 统一**：把 `ui_skin.gd` 扩成完整 Theme + 九宫格，替换默认控件。
+7. 最后再做 Steam 传输层、成就、云存档、多语言。
 
 ## 8. 本机环境速查
 

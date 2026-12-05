@@ -9,6 +9,7 @@ const SOUL_SCENE := preload("res://game/scenes/ui/soul_tree_panel.tscn")
 @onready var single_player_button: Button = $LeftColumn/MenuBox/SinglePlayerButton
 @onready var share_panel: PanelContainer = $LeftColumn/MenuBox/SharePanel
 @onready var share_address: LineEdit = $LeftColumn/MenuBox/SharePanel/ShareBox/ShareAddress
+@onready var share_address_v6: LineEdit = $LeftColumn/MenuBox/SharePanel/ShareBox/ShareAddressV6
 @onready var share_hint: Label = $LeftColumn/MenuBox/SharePanel/ShareBox/ShareHint
 @onready var scan_button: Button = $LeftColumn/MenuBox/ScanButton
 @onready var address_input: LineEdit = $LeftColumn/MenuBox/AddressInput
@@ -63,10 +64,12 @@ func _ready() -> void:
 	NetworkManager.room_full.connect(_on_room_full)
 	NetworkManager.public_address_ready.connect(_on_public_address_ready)
 	NetworkManager.port_mapping_changed.connect(_on_port_mapping_changed)
+	NetworkManager.ipv6_address_ready.connect(_on_ipv6_address_ready)
 	NetworkManager.lan_room_found.connect(_on_lan_room_found)
 	NetworkManager.lan_scan_finished.connect(_on_lan_scan_finished)
 	share_panel.visible = false
 	share_address.gui_input.connect(_on_share_address_input)
+	share_address_v6.gui_input.connect(_on_share_address_v6_input)
 	AudioDirector.play_music("menu")
 	if continue_button.visible:
 		continue_button.grab_focus()
@@ -126,7 +129,9 @@ func _on_host_pressed() -> void:
 		share_panel.visible = true
 		share_address.text = ""
 		share_address.placeholder_text = "正在为你的房间开洞…"
-		share_hint.text = "同一 WiFi 的朋友可以直接点「自动找房间」"
+		share_address_v6.text = ""
+		share_address_v6.placeholder_text = "本机没有公网 IPv6（这一行可忽略）"
+		share_hint.text = "同一 WiFi 的朋友点「自动找房间」；不同网络需要 IPv6 或路由器转发"
 
 func _on_port_mapping_changed(mapped: bool, detail: String) -> void:
 	if not NetworkManager.is_host:
@@ -134,20 +139,44 @@ func _on_port_mapping_changed(mapped: bool, detail: String) -> void:
 	if not mapped and NetworkManager.transport != null \
 			and NetworkManager.transport.stage == 0:
 		return
-	share_hint.text = detail
+	if mapped:
+		share_hint.text = detail
+	elif share_address_v6.text != "":
+		share_hint.text = "路由器没开 UPnP；不同网络请用上面的 IPv6 地址"
+	else:
+		share_hint.text = "%s（不同网络需在路由器把 UDP %d 转发到本机）" % [
+			detail, NetworkManager.DEFAULT_PORT
+		]
 
 func _on_public_address_ready(address: String) -> void:
 	if not NetworkManager.is_host or address.is_empty():
 		return
 	share_address.text = address
 	share_address.placeholder_text = ""
-	share_hint.text = "外网朋友填这串；同一 WiFi 也可用「自动找房间」"
+	if share_address_v6.text != "":
+		share_hint.text = "不同网络优先发 IPv6 那行；同一 WiFi 也可用「自动找房间」"
+	else:
+		share_hint.text = "外网朋友填这串；同一 WiFi 也可用「自动找房间」"
 	status_label.text = "房间已就绪，把地址发给朋友就能开局"
 
 func _on_share_address_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and share_address.text != "":
 		DisplayServer.clipboard_set(share_address.text)
 		share_hint.text = "已复制到剪贴板：%s" % share_address.text
+
+
+func _on_share_address_v6_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and share_address_v6.text != "":
+		DisplayServer.clipboard_set(share_address_v6.text)
+		share_hint.text = "已复制 IPv6 地址：%s" % share_address_v6.text
+
+
+func _on_ipv6_address_ready(address: String) -> void:
+	if not NetworkManager.is_host or address.is_empty():
+		return
+	share_address_v6.text = address
+	share_address_v6.placeholder_text = ""
+	share_hint.text = "不同网络优先用 IPv6 那行（点一下复制）；对方也要有 IPv6"
 
 func _on_scan_pressed() -> void:
 	status_label.text = "正在同一 WiFi 内搜索房间…"
