@@ -36,6 +36,33 @@ const REWARDS := {
     "b1_mix": {"gold": 160, "items": ["C04", "G05", "H05"]},
     "b1_boss": {"gold": 260, "items": ["C05", "R04", "R05"]},
 
+    "c1_road": {"gold": 30, "items": ["G06", "W06", "E06"]},
+    "c1_river": {"gold": 35, "items": ["H06", "F06", "G07"]},
+    "c1_supply": {"gold": 40, "items": ["W07", "E07", "H07"]},
+
+    "c2_gate": {"gold": 60, "items": ["F07", "G08", "W08"]},
+    "c2_ferry": {"gold": 65, "items": ["H08", "E08", "G05"]},
+    "c2_night": {"gold": 70, "items": ["F08", "R03", "W05"]},
+
+    "c3_patrol": {"gold": 80, "items": ["G07", "W07", "H07"]},
+    "c3_night": {"gold": 85, "items": ["F07", "E07", "G08"]},
+    "c3_ambush": {"gold": 95, "items": ["H08", "W08", "F08"]},
+
+    "c4_fog": {"gold": 100, "items": ["G08", "W08", "E08"]},
+    "c4_chain": {"gold": 105, "items": ["H08", "F08", "G06"]},
+    "c4_last_stand": {"gold": 115, "items": ["R01", "E08", "W07"]},
+
+    "c5_cliff": {"gold": 125, "items": ["G08", "H08", "F08"]},
+    "c5_supply": {"gold": 130, "items": ["E08", "W08", "G07"]},
+    "c5_camp": {"gold": 135, "items": ["R02", "F08", "H08"]},
+    "c5_final": {"gold": 140, "items": ["R03", "G08", "E08"]},
+
+    "n1_swamp": {"gold": 150, "items": ["C03", "G08", "W08"]},
+    "n1_hunt": {"gold": 160, "items": ["R04", "H08", "F08"]},
+
+    "b1_ghost": {"gold": 170, "items": ["C04", "E08", "G08"]},
+    "b1_ritual": {"gold": 180, "items": ["R05", "W08", "H08"]},
+
     "c1_event": {"gold": 20, "items": ["T01"]},
     "c1_rest": {"gold": 10, "items": ["T01"]},
     "c5_jieting": {"gold": 25, "items": ["T02"]},

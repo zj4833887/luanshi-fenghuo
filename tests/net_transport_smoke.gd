@@ -87,6 +87,18 @@ func _test_join_address_parsing() -> void:
 			and int(bare_v6.get("port", 0)) == 24565,
 		str(bare_v6)
 	)
+	var decimal_ip: Dictionary = NetworkManagerScript.parse_join_address("1796481857")
+	_check(
+		"parse_decimal_ipv4",
+		decimal_ip.get("address") == "107.20.35.65"
+			and int(decimal_ip.get("port", 0)) == 24565,
+		str(decimal_ip)
+	)
+	_check(
+		"join_error_hint_cant_connect",
+		NetworkManagerScript.describe_join_error(20).contains("连不上"),
+		NetworkManagerScript.describe_join_error(20)
+	)
 
 	_check("transport_child_present", NetworkManager.transport != null)
 	_check("discovery_child_present", NetworkManager.discovery != null)

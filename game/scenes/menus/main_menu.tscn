@@ -163,7 +163,7 @@ text = "战况简报"
 layout_mode = 2
 theme_override_colors/font_color = Color(0.78, 0.80, 0.78, 1)
 theme_override_font_sizes/font_size = 17
-text = "7 章 · 25 关完整路线\n手柄：X 普攻 / A 跳跃 / B 冲刺 / Y 技能\nRB 大招 / LB 锦囊 / Start 暂停"
+text = "7 章 · 45 关完整路线\n手柄：X 普攻 / A 跳跃 / B 冲刺 / Y 技能\nRB 大招 / LB 锦囊 / Start 暂停"
 
 [node name="VersionLabel" type="Label" parent="."]
 layout_mode = 1

@@ -187,6 +187,118 @@ const WAVE_TABLE := {
         {"delay": 3.0, "interval": 0.0, "spawns": [], "boss": true},
     ]},
 
+    # --- Expansion stages · 章节内新增支线 ---
+    "c1_road": {"waves": [
+        {"delay": 0.0, "interval": 0.9, "spawns": [["infantry", 2], ["archer", 1]]},
+        {"delay": 2.0, "interval": 0.8, "spawns": [["infantry", 2], ["spearman", 1]], "elite": true},
+        {"delay": 2.0, "interval": 0.8, "spawns": [["archer", 2], ["infantry", 1]], "elite": true},
+    ]},
+    "c1_river": {"waves": [
+        {"delay": 0.0, "interval": 0.9, "spawns": [["infantry", 3]]},
+        {"delay": 2.0, "interval": 0.8, "spawns": [["archer", 3]], "elite": true},
+        {"delay": 2.0, "interval": 0.8, "spawns": [["spearman", 3]], "elite": true},
+    ]},
+    "c1_supply": {"waves": [
+        {"delay": 0.0, "interval": 0.8, "spawns": [["infantry", 3]]},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["archer", 3]], "elite": true},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["infantry", 2], ["archer", 1]], "elite": true},
+    ]},
+
+    "c2_gate": {"waves": [
+        {"delay": 0.0, "interval": 0.8, "spawns": [["spearman", 3]]},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["spearman", 2], ["archer", 2]], "elite": true},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["infantry", 2], ["archer", 2]], "elite": true},
+    ]},
+    "c2_ferry": {"waves": [
+        {"delay": 0.0, "interval": 0.8, "spawns": [["infantry", 3]]},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["spearman", 2], ["archer", 2]], "elite": true},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["infantry", 2], ["archer", 2]], "elite": true},
+    ]},
+    "c2_night": {"waves": [
+        {"delay": 0.0, "interval": 0.8, "spawns": [["spearman", 3]]},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["infantry", 2], ["archer", 2]], "elite": true},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["spearman", 2], ["archer", 2]], "elite": true},
+    ]},
+
+    "c3_patrol": {"waves": [
+        {"delay": 0.0, "interval": 0.8, "spawns": [["infantry", 3], ["archer", 1]]},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["infantry", 3], ["archer", 2]], "elite": true},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["shieldman", 2], ["archer", 1]], "elite": true},
+    ]},
+    "c3_night": {"waves": [
+        {"delay": 0.0, "interval": 0.8, "spawns": [["infantry", 4]]},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["archer", 4]], "elite": true},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["spearman", 4]], "elite": true},
+    ]},
+    "c3_ambush": {"waves": [
+        {"delay": 0.0, "interval": 0.8, "spawns": [["spearman", 4], ["archer", 1]]},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["shieldman", 3], ["archer", 2]], "elite": true},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["infantry", 2], ["archer", 1]], "elite": true},
+    ]},
+
+    "c4_fog": {"waves": [
+        {"delay": 0.0, "interval": 0.8, "spawns": [["infantry", 4], ["archer", 1]]},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["spearman", 4], ["archer", 1]], "elite": true},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["warlock", 2], ["cavalry", 2]], "elite": true},
+    ]},
+    "c4_chain": {"waves": [
+        {"delay": 0.0, "interval": 0.8, "spawns": [["spearman", 4], ["archer", 1]]},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["infantry", 4], ["warlock", 1]], "elite": true},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["cavalry", 2], ["archer", 2]], "elite": true},
+    ]},
+    "c4_last_stand": {"waves": [
+        {"delay": 0.0, "interval": 0.8, "spawns": [["infantry", 5]]},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["spearman", 4], ["warlock", 1]], "elite": true},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["shieldman", 2], ["cavalry", 2]], "elite": true},
+    ]},
+
+    "c5_cliff": {"waves": [
+        {"delay": 0.0, "interval": 0.8, "spawns": [["spearman", 5], ["archer", 1]]},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["infantry", 4], ["archer", 1]], "elite": true},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["shieldman", 2], ["catapult", 2]], "elite": true},
+    ]},
+    "c5_supply": {"waves": [
+        {"delay": 0.0, "interval": 0.8, "spawns": [["infantry", 4], ["archer", 2]]},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["spearman", 4], ["warlock", 1]], "elite": true},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["cavalry", 2], ["catapult", 2]], "elite": true},
+    ]},
+    "c5_camp": {"waves": [
+        {"delay": 0.0, "interval": 0.8, "spawns": [["spearman", 4], ["archer", 2]]},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["shieldman", 3], ["warlock", 2]], "elite": true},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["infantry", 3], ["catapult", 2]], "elite": true},
+    ]},
+    "c5_final": {"waves": [
+        {"delay": 0.0, "interval": 0.8, "spawns": [["infantry", 4], ["archer", 2]]},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["spearman", 3], ["cavalry", 2]], "elite": true},
+        {"delay": 2.0, "interval": 0.7, "spawns": [["shieldman", 3], ["warlock", 2]], "elite": true},
+    ]},
+
+    "n1_swamp": {"waves": [
+        {"delay": 0.0, "interval": 0.7, "spawns": [["infantry", 8], ["beast", 2]]},
+        {"delay": 2.0, "interval": 0.6, "spawns": [["spearman", 8], ["archer", 6], ["rattan", 2]], "elite": true},
+        {"delay": 2.0, "interval": 0.6, "spawns": [["shieldman", 4], ["warlock", 4], ["beast", 3]], "elite": true},
+        {"delay": 2.0, "interval": 0.6, "spawns": [["infantry", 6], ["rattan", 2]], "elite": true},
+    ]},
+    "n1_hunt": {"waves": [
+        {"delay": 0.0, "interval": 0.7, "spawns": [["infantry", 8], ["beast", 2]]},
+        {"delay": 2.0, "interval": 0.6, "spawns": [["spearman", 8], ["archer", 6], ["rattan", 2]], "elite": true},
+        {"delay": 2.0, "interval": 0.6, "spawns": [["shieldman", 4], ["cavalry", 4], ["beast", 4]], "elite": true},
+        {"delay": 2.0, "interval": 0.6, "spawns": [["infantry", 6], ["rattan", 2]], "elite": true},
+    ]},
+
+    "b1_ghost": {"waves": [
+        {"delay": 0.0, "interval": 0.6, "spawns": [["infantry", 10], ["cavalry", 5]]},
+        {"delay": 2.0, "interval": 0.6, "spawns": [["archer", 10], ["spearman", 6]], "elite": true},
+        {"delay": 2.0, "interval": 0.6, "spawns": [["shieldman", 6], ["warlock", 5], ["beast", 5]], "elite": true},
+        {"delay": 2.0, "interval": 0.6, "spawns": [["infantry", 6], ["spearman", 5], ["archer", 5]], "elite": true},
+    ]},
+    "b1_ritual": {"waves": [
+        {"delay": 0.0, "interval": 0.6, "spawns": [["infantry", 9], ["cavalry", 4], ["rattan", 3]]},
+        {"delay": 2.0, "interval": 0.6, "spawns": [["archer", 10], ["spearman", 6]], "elite": true},
+        {"delay": 2.0, "interval": 0.6, "spawns": [["shieldman", 6], ["warlock", 5], ["beast", 5]], "elite": true},
+        {"delay": 2.0, "interval": 0.6, "spawns": [["infantry", 6], ["spearman", 5], ["archer", 5]], "elite": true},
+    ]},
+
     # --- Non-combat stages ---
     "c1_event": {"non_combat": true, "waves": []},
     "c1_rest": {"non_combat": true, "waves": []},

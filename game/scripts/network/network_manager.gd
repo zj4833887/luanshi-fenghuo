@@ -166,6 +166,15 @@ func join_game_address(raw: String) -> Error:
 static func parse_join_address(raw: String) -> Dictionary:
     var address := raw.strip_edges()
     var port := DEFAULT_PORT
+    # 有些路由器/工具会把 IPv4 显示成十进制整数（107.20.35.65 等价于
+    # 1796481857）。玩家直接粘贴这种数时也认，省得来回换算。
+    if address.is_valid_int() and not address.contains(":") and address.length() <= 10:
+        var packed := int(address)
+        if packed > 0 and packed <= 4294967295:
+            address = "%d.%d.%d.%d" % [
+                (packed >> 24) & 255, (packed >> 16) & 255,
+                (packed >> 8) & 255, packed & 255,
+            ]
     # [2409:xxxx::1]:24565 这种 IPv6 写法必须先把方括号剥掉，
     # 否则按冒号切分会把地址切碎。
     if address.begins_with("["):
@@ -186,6 +195,21 @@ static func parse_join_address(raw: String) -> Dictionary:
     if address.is_empty():
         address = "127.0.0.1"
     return {"address": address, "port": port}
+
+
+## 把 ENet 的错误码翻成玩家看得懂的一句话。
+static func describe_join_error(code: int) -> String:
+    match code:
+        19:
+            return "地址解析失败：请确认复制的是完整 IP 或 [IPv6]:端口"
+        20:
+            return "连不上：对方没建房、地址/端口不对，或防火墙挡住了"
+        21:
+            return "连接被断开：网络不稳定或对方关闭了房间"
+        22:
+            return "本地端口被占用：关掉多余的游戏进程再试"
+        _:
+            return "加入失败（错误码 %d）" % code
 
 
 ## 客户端开始在同一局域网里找房间。

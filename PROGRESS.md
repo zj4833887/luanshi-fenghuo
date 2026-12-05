@@ -10,7 +10,7 @@
 三国题材的 **2D 横版 + 纵深走位（2.5D）合作肉鸽动作游戏**。
 
 - 1–4 人局域网联机，ENet 主机权威（Host 模拟敌人与结算，客户端只发输入）。
-- 7 章 25 关：5 章主线 + 2 章隐藏支线，分支选关。
+- 7 章 45 关：5 章主线 + 2 章隐藏支线，分支选关。
 - 6 名可选武将（关羽/赵云/张飞/黄忠/诸葛亮/华佗），每人一套技能表。
 - 10 个 Boss（含双人 Boss 拆分为颜良、文丑、孟获、祝融）。
 - 局内金币、商店、宝箱、赌坊、丹炉、神龛、血祭祭坛；局外章节解锁与难度。
@@ -94,7 +94,10 @@ DY/luanshi-fenghuo/
 
 ### 4.3 关卡、房间与目标
 
-- 7 章 25 关：`game/scripts/campaign/level_database.gd`。
+- 7 章 45 关：`game/scripts/campaign/level_database.gd`。本轮在原有 25 关
+  基础上补了 20 个战斗关卡（每章 +2～4 关），波次表
+  `campaign/level_waves.gd` 与奖励表 `campaign/level_rewards.gd` 同步扩充；
+  每章敌人总量仍严格递增（88 → 110 → 150 → 195 → 250 → 300 → 360）。
 - **房间制**（一张图一个房间、门与房间切换）：`room_graph.gd`、
   `game/scripts/environment/room_manager.gd`、`room_door.gd`、`room_map_panel.gd`，
   测试 `room_mode_smoke.tscn`、`room_route_smoke.tscn`、`room_rewards_smoke.tscn`。
@@ -164,7 +167,10 @@ DY/luanshi-fenghuo/
   - 失败时的兜底提示：面板会说明"路由器没开 UPnP / 需手动转发 UDP 24565"，
     不会假装成功。
   - 加入框支持 `1.2.3.4:24565`、`[2409::1]:24565`、裸 IPv6 三种写法，
-    解析测试在 `net_transport_smoke.tscn`（27/0）。
+    以及路由器常见的十进制 IPv4（如 1796481857 → 107.20.35.65）；
+    解析与错误码翻译测试在 `net_transport_smoke.tscn`（29/0）。
+  - 连接错误不再只显示数字：错误码 19/20/21/22 会翻成
+    “地址解析失败 / 连不上 / 连接被断开 / 端口被占用”的具体提示。
   - 注意：本机装了 Clash 类代理（`Meta` TUN 抢默认路由），公网 IP 探测
     会返回代理出口 IP；IPv6 地址来自本机网卡，不受此影响。
 

@@ -1,6 +1,6 @@
 extends Node
 
-## Guards wave pacing and clear rewards for all 25 stages: every combat stage
+## Guards wave pacing and clear rewards for all 45 stages: every combat stage
 ## has a readable wave curve, chapter enemy totals climb, boss stages end on a
 ## boss wave, elite rolls are deterministic, and every clear pays out.
 
@@ -39,7 +39,7 @@ func _run() -> void:
                 _check_level(level_id, level_type)
         chapter_totals[chapter_id] = chapter_total
 
-    _check("level_count_is_25", level_ids.size() == 25)
+    _check("level_count_is_45", level_ids.size() == 45)
     var previous_total := -1
     for chapter_id in CHAPTER_ORDER:
         var total := int(chapter_totals.get(chapter_id, 0))

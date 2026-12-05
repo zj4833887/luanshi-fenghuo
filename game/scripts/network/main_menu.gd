@@ -205,13 +205,31 @@ func _on_single_player_pressed() -> void:
 func _on_join_pressed() -> void:
 	var address := address_input.text.strip_edges()
 	if address.is_empty():
-		address = "127.0.0.1"
+		status_label.text = "先粘贴房主发的地址，再点加入"
+		address_input.grab_focus()
+		return
+	if not _looks_like_address(address):
+		status_label.text = "这不像地址：要填 1.2.3.4 或 [2409:...]:24565"
+		address_input.grab_focus()
+		return
 	last_address = address
 	var result := NetworkManager.join_game_address(address)
 	if result != OK:
-		status_label.text = "加入失败: %d" % result
+		status_label.text = NetworkManager.describe_join_error(result)
 	else:
-		status_label.text = "正在连接 %s ..." % address
+		status_label.text = "正在连接 %s …（对方要已经建好房）" % address
+
+
+func _looks_like_address(raw: String) -> bool:
+	var value := raw.strip_edges()
+	if value.is_valid_ip_address():
+		return true
+	if value.is_valid_int():
+		return true
+	if value.begins_with("[") and value.contains("]"):
+		return true
+	# 允许域名形式；至少得有一个点。
+	return value.contains(".")
 
 func _on_connection_failed() -> void:
 	if NetworkManager.is_reconnecting:

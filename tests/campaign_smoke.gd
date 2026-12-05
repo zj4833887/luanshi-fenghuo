@@ -23,7 +23,7 @@ func _ready() -> void:
                 await _run_level(chapter_id, layer_index, level)
 
     await _run_altar_reward_flow()
-    _check("total_levels_25", _level_count == 25)
+    _check("total_levels_45", _level_count == 45)
     var fail_text := " ".join(checks)
     print("RESULT " + fail_text)
     get_tree().quit(1 if "FAIL" in fail_text else 0)
