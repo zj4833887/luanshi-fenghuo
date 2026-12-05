@@ -28,6 +28,10 @@ const PAD_BUTTONS := {
     "dash": [JOY_BUTTON_B],
     "ultimate": [JOY_BUTTON_Y],
     "jump": [JOY_BUTTON_A],
+    # Legacy "skill" is an alias for skill slot 1: player.gd checks "skill"
+    # first and only falls through to skill_1..4 when it did not fire, so the
+    # shared LB press can never double-cast.
+    "skill": [JOY_BUTTON_LEFT_SHOULDER],
     # Hold-to-revive on a face button that nothing else uses.
     "revive": [JOY_BUTTON_BACK],
     # 符箓放在 LT，交互放在十字键上；LB/RB 留给技能槽。
