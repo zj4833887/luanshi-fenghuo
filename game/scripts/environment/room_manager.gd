@@ -378,7 +378,12 @@ func _ensure_floor_highlight() -> void:
     ])
     # Warm dust kicked up along the walk line, not a glowing UI strip. Keep it
     # dim enough that the painted ground tile still reads as the surface.
-    glow.color = Color(0.62, 0.47, 0.29, 0.09)
+    # Flat alpha on a 52px quad still starts on a hard row, which reads as a
+    # ruled line the moment the camera looks at flat sky. Ramp it out instead.
+    glow.color = Color.WHITE
+    glow.texture = _make_vertical_fade_texture(
+        Color(0.62, 0.47, 0.29, 0.11), Color(0.62, 0.47, 0.29, 0.0)
+    )
     var highlight := ground.get_node_or_null("SurfaceHighlight") as Polygon2D
     if highlight == null:
         highlight = Polygon2D.new()
