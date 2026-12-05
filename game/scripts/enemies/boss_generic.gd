@@ -7,6 +7,7 @@ const BossDatabase := preload("res://game/scripts/campaign/boss_database.gd")
 const ARROW_SCENE := preload("res://game/scenes/enemies/arrow.tscn")
 const ENEMY_SCENE := preload("res://game/scenes/enemies/enemy.tscn")
 const ARCHER_SCENE := preload("res://game/scenes/enemies/archer.tscn")
+const SHIELDMAN_SCENE := preload("res://game/scenes/enemies/shieldman.tscn")
 const CRIT_SHOCKWAVE := preload("res://game/scenes/vfx/crit_shockwave.tscn")
 const TELEGRAPH_SCRIPT := preload("res://game/scripts/vfx/boss_telegraph.gd")
 const ItemDatabase := preload("res://game/scripts/item_database.gd")
@@ -72,29 +73,29 @@ const BOSS_ART_FALLBACK := {
 # The skills each boss cycles through. Every entry has a matching branch in
 # _cast_skill(); the database can override these lists per encounter.
 const BOSS_SKILLS := {
-    "zhangjiao": ["summon_yellow_turban", "thunder_strike", "meteor_barrage"],
-    "lvbu": ["charge", "shockwave", "grab_lunge"],
-    "yanliang_wenchou": ["pincer_charge", "arrow_storm", "crossfire"],
-    "zhouyu": ["fire_volley", "ignite_ground", "pillar_ring"],
-    "simayi": ["blink_strike", "formation_slow", "sweep_beam"],
-    "menghuo": ["summon_beasts", "shockwave", "grab_lunge"],
-    "zuoci": ["illusion_volley", "mirror_blink", "crossfire"],
-    "yanliang": ["charge", "shockwave", "grab_lunge"],
-    "wenchou": ["fire_volley", "summon_archers", "crossfire"],
-    "zhurong": ["fire_volley", "ignite_ground", "meteor_barrage"],
+    "zhangjiao": ["summon_yellow_turban", "thunder_strike", "meteor_barrage", "chain_bolt", "blood_mark"],
+    "lvbu": ["charge", "shockwave", "grab_lunge", "quake_split", "pounce_slam"],
+    "yanliang_wenchou": ["pincer_charge", "arrow_storm", "crossfire", "summon_guardians", "quake_split"],
+    "zhouyu": ["fire_volley", "ignite_ground", "pillar_ring", "tidal_sweep", "chain_bolt"],
+    "simayi": ["blink_strike", "formation_slow", "sweep_beam", "blood_mark", "chain_bolt"],
+    "menghuo": ["summon_beasts", "shockwave", "grab_lunge", "pounce_slam", "summon_guardians"],
+    "zuoci": ["illusion_volley", "mirror_blink", "crossfire", "blood_mark", "chain_bolt"],
+    "yanliang": ["charge", "shockwave", "grab_lunge", "quake_split", "summon_guardians"],
+    "wenchou": ["fire_volley", "summon_archers", "crossfire", "summon_guardians", "tidal_sweep"],
+    "zhurong": ["fire_volley", "ignite_ground", "meteor_barrage", "pounce_slam", "chain_bolt"],
 }
 
 const BOSS_PHASE_SKILLS := {
-    "zhangjiao": ["summon_yellow_turban", "thunder_storm", "pillar_ring"],
-    "lvbu": ["chain_charge", "shockwave", "sweep_beam"],
-    "yanliang_wenchou": ["pincer_charge", "pincer_volley", "crossfire"],
-    "zhouyu": ["fire_volley", "fire_sea", "meteor_barrage"],
-    "simayi": ["multi_blink", "formation_slow", "sweep_beam"],
-    "menghuo": ["beast_fury", "shockwave", "pillar_ring"],
-    "zuoci": ["double_illusions", "mirror_blink", "crossfire"],
-    "yanliang": ["chain_charge", "shockwave", "sweep_beam"],
-    "wenchou": ["arrow_storm", "summon_archers", "crossfire"],
-    "zhurong": ["fire_sea", "fire_volley", "meteor_barrage"],
+    "zhangjiao": ["summon_yellow_turban", "thunder_storm", "pillar_ring", "chain_bolt", "blood_mark"],
+    "lvbu": ["chain_charge", "shockwave", "sweep_beam", "quake_split", "pounce_slam"],
+    "yanliang_wenchou": ["pincer_charge", "pincer_volley", "crossfire", "summon_guardians", "quake_split"],
+    "zhouyu": ["fire_volley", "fire_sea", "meteor_barrage", "tidal_sweep", "chain_bolt"],
+    "simayi": ["multi_blink", "formation_slow", "sweep_beam", "blood_mark", "chain_bolt"],
+    "menghuo": ["beast_fury", "shockwave", "pillar_ring", "pounce_slam", "summon_guardians"],
+    "zuoci": ["double_illusions", "mirror_blink", "crossfire", "blood_mark", "chain_bolt"],
+    "yanliang": ["chain_charge", "shockwave", "sweep_beam", "quake_split", "summon_guardians"],
+    "wenchou": ["arrow_storm", "summon_archers", "crossfire", "summon_guardians", "tidal_sweep"],
+    "zhurong": ["fire_sea", "fire_volley", "meteor_barrage", "pounce_slam", "chain_bolt"],
 }
 
 func configure(id_value: String) -> void:
@@ -363,6 +364,18 @@ func _cast_skill(skill_id: String) -> void:
             _skill_sweep_beam()
         "grab_lunge":
             _skill_grab_lunge()
+        "chain_bolt":
+            _skill_chain_bolt()
+        "pounce_slam":
+            _skill_pounce_slam()
+        "quake_split":
+            _skill_quake_split()
+        "tidal_sweep":
+            _skill_tidal_sweep()
+        "blood_mark":
+            _skill_blood_mark()
+        "summon_guardians":
+            _skill_summon_guardians()
         _:
             _skill_shockwave(220.0, 0.8, 0.7, Color(1.0, 0.82, 0.3, 0.55))
 
@@ -1261,6 +1274,205 @@ func _fire_pincer_arrows(direction: Vector2) -> void:
             damage
         )
 
+## Zhangjiao / Zuoci: a bolt that hops between the nearest players. Four
+## travellers have to spread out instead of stacking behind one shield, and the
+## damage is low enough per hop that it reads as "move apart", not "wipe".
+func _skill_chain_bolt() -> void:
+    if not _ensure_target():
+        return
+    _prepare_skill(0.75)
+    var origin := global_position + Vector2(0.0, -18.0)
+    _spawn_line_telegraph(
+        origin,
+        Vector2(_direction_to_target(), 0.0),
+        520.0,
+        90.0,
+        0.75,
+        Color(0.6, 0.9, 1.0, 0.55),
+        Callable(self, "_fire_chain_bolt").bind(origin)
+    )
+    AudioDirector.play_varied("telegraph", -5.0)
+
+func _fire_chain_bolt(origin: Vector2) -> void:
+    if not BattleAuthority.is_authority or current_health <= 0:
+        return
+    var damage := maxi(int(attack_damage * 0.4), 5)
+    var victims: Array = []
+    for player_node in get_tree().get_nodes_in_group("players"):
+        if _player_alive(player_node):
+            victims.append(player_node)
+    if victims.is_empty():
+        return
+    var from := origin
+    var hops := mini(victims.size(), 3 if _phase < 2 else 4)
+    var used := {}
+    for _hop in hops:
+        var best: Node = null
+        var best_distance := INF
+        for player_node in victims:
+            if used.has(player_node):
+                continue
+            var distance: float = from.distance_to(player_node.global_position)
+            if distance < best_distance and distance <= 460.0:
+                best = player_node
+                best_distance = distance
+        if best == null:
+            break
+        used[best] = true
+        _spawn_arrow(
+            from,
+            (best.global_position - from).normalized(),
+            damage
+        )
+        _impact_hit(best.global_position, "crit")
+        from = best.global_position
+    AudioDirector.play_varied("telegraph", -2.0)
+
+## Menghuo / Zhurong: leap onto the target with a small landing shockwave. The
+## jump is telegraphed at the destination, so backing off or rolling through the
+## boss both work; standing still does not.
+func _skill_pounce_slam() -> void:
+    if not _ensure_target():
+        return
+    _prepare_skill(0.75)
+    var destination := target.global_position + Vector2(0.0, -12.0)
+    var damage := maxi(int(attack_damage * 0.9), 8)
+    _spawn_circle_telegraph(
+        destination,
+        120.0,
+        0.75,
+        Color(1.0, 0.5, 0.22, 0.58),
+        Callable(self, "_finish_pounce_slam").bind(destination, damage)
+    )
+    AudioDirector.play_varied("boss_roar", -8.0)
+
+func _finish_pounce_slam(destination: Vector2, damage: int) -> void:
+    if not BattleAuthority.is_authority or current_health <= 0:
+        return
+    _spawn_afterimage(global_position)
+    global_position = destination + Vector2(0.0, -6.0)
+    _spawn_afterimage(global_position)
+    _apply_circle_damage(destination, 135.0, damage)
+    var parent := get_parent()
+    if parent != null:
+        VfxDirector.impact(parent, destination, "crit")
+    _shake_players(11.0)
+    AudioDirector.play_varied("stagger", -3.0)
+
+## Lvbu / Yanliang: slam that cracks the ground into two half-rings, leaving the
+## near side and the far side safe for one beat. Punishes the obvious "back up
+## from the first ring" reflex.
+func _skill_quake_split() -> void:
+    _prepare_skill(0.9)
+    var damage := maxi(int(attack_damage * 0.65), 7)
+    var front := global_position + Vector2(facing * 175.0, 30.0)
+    var back := global_position - Vector2(facing * 175.0, -30.0)
+    _spawn_circle_telegraph(
+        front,
+        105.0,
+        0.9,
+        Color(0.95, 0.78, 0.35, 0.58),
+        Callable(self, "_apply_circle_damage").bind(front, 105.0, damage, 0, 0.0)
+    )
+    _spawn_circle_telegraph(
+        back,
+        105.0,
+        1.05,
+        Color(0.95, 0.78, 0.35, 0.58),
+        Callable(self, "_apply_circle_damage").bind(back, 105.0, damage, 0, 0.0)
+    )
+    AudioDirector.play_varied("boss_roar", -9.0)
+
+## Zhouyu: a wall of water that travels across the arena in one direction. It
+## is slow but tall, so the answer is to roll through it or jump the timing, not
+## to outrun it.
+func _skill_tidal_sweep() -> void:
+    _prepare_skill(0.85)
+    var direction := Vector2(facing, 0.0)
+    var damage := maxi(int(attack_damage * 0.7), 7)
+    _spawn_line_telegraph(
+        global_position + Vector2(0.0, -10.0),
+        direction,
+        900.0,
+        150.0,
+        0.85,
+        Color(0.35, 0.72, 1.0, 0.55),
+        Callable(self, "_finish_tidal_sweep").bind(direction, damage)
+    )
+    AudioDirector.play_varied("telegraph", -4.0)
+
+func _finish_tidal_sweep(direction: Vector2, damage: int) -> void:
+    if not BattleAuthority.is_authority or current_health <= 0:
+        return
+    var start := global_position + Vector2(0.0, -10.0)
+    _apply_line_damage(start, direction, 900.0, 150.0, damage, 0.45, 2.0)
+    var parent := get_parent()
+    if parent == null:
+        return
+    for index in 4:
+        var splash := start + direction * (110.0 + float(index) * 210.0)
+        VfxDirector.impact(parent, splash, "hit")
+
+## Simayi / Zuoci: brands the ground under every player, then detonates all of
+## it a beat later. The mark follows the player only while it is being placed,
+## so moving after the cast is the counter.
+func _skill_blood_mark() -> void:
+    if not _ensure_target():
+        return
+    _prepare_skill(1.1)
+    var damage := maxi(int(attack_damage * 0.6), 7)
+    var count := 0
+    for player_node in get_tree().get_nodes_in_group("players"):
+        if not _player_alive(player_node):
+            continue
+        count += 1
+        var mark: Vector2 = player_node.global_position
+        _spawn_circle_telegraph(
+            mark,
+            95.0,
+            1.1,
+            Color(0.85, 0.18, 0.3, 0.6),
+            Callable(self, "_apply_circle_damage").bind(mark, 95.0, damage, 0, 0.0)
+        )
+    if count == 0:
+        _spawn_circle_telegraph(
+            global_position + Vector2(facing * 130.0, 20.0),
+            95.0,
+            1.1,
+            Color(0.85, 0.18, 0.3, 0.6),
+            Callable(self, "_apply_circle_damage").bind(
+                global_position + Vector2(facing * 130.0, 20.0), 95.0, damage, 0, 0.0
+            )
+        )
+    AudioDirector.play_varied("boss_roar", -9.0)
+
+## Yanliang Wenchou / Menghuo: calls two shield bearers that body-block the lane
+## while the boss keeps pressure. Killing the boss is faster than clearing them,
+## so it is a tempo tax rather than a wall.
+func _skill_summon_guardians() -> void:
+    _prepare_skill(0.85)
+    var count := 2 if _phase < 2 else 3
+    _spawn_circle_telegraph(
+        global_position,
+        165.0,
+        0.85,
+        Color(0.6, 0.72, 0.95, 0.55),
+        Callable(self, "_spawn_guardians").bind(count)
+    )
+    AudioDirector.play_varied("telegraph", -6.0)
+
+func _spawn_guardians(count: int) -> void:
+    for index in count:
+        var side := -1.0 if index % 2 == 0 else 1.0
+        _spawn_boss_minion(
+            "shieldman",
+            Vector2(side * (110.0 + float(index) * 40.0), 0.0),
+            maxi(int(maximum_health * 0.16), 80),
+            maxi(int(attack_damage * 0.45), 6),
+            "shield_guardian",
+            Color(0.78, 0.86, 1.0, 1.0)
+        )
+
 func _spawn_boss_minion(
     kind: String,
     offset: Vector2,
@@ -1323,6 +1535,8 @@ func _create_minion(
 func _resolve_minion_scene(kind: String) -> PackedScene:
     if kind == "archer":
         return ARCHER_SCENE
+    if kind == "shieldman":
+        return SHIELDMAN_SCENE
     if kind == "beast" and ResourceLoader.exists(BEAST_SCENE_PATH):
         var beast_scene := load(BEAST_SCENE_PATH)
         if beast_scene is PackedScene:

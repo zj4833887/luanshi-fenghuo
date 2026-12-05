@@ -30,7 +30,9 @@ func _check_boss(boss_id: String) -> void:
     var unique_skills := {}
     for skill_id in skills:
         unique_skills[str(skill_id)] = true
-    _check("%s:five_skills" % boss_id, unique_skills.size() >= 5)
+    # The V3 pass moved every boss from five to seven distinct skills; keep the
+    # floor at seven so a future edit cannot quietly drop variety again.
+    _check("%s:seven_skills" % boss_id, unique_skills.size() >= 7)
     _check(
         "%s:phase_threshold" % boss_id,
         is_equal_approx(float(boss.call("get_phase_threshold")), 0.5)
@@ -39,18 +41,18 @@ func _check_boss(boss_id: String) -> void:
         "%s:skill_interval" % boss_id,
         float(boss.call("get_skill_interval")) >= 1.2
     )
-    _check("%s:ability_list" % boss_id, boss.call("get_ability_ids").size() >= 5)
+    _check("%s:ability_list" % boss_id, boss.call("get_ability_ids").size() >= 7)
     _check(
         "%s:phase_skills" % boss_id,
-        boss.call("get_phase_skill_ids").size() >= 5
+        boss.call("get_phase_skill_ids").size() >= 7
     )
     var config: Dictionary = BossDatabase.get_boss(boss_id)
-    _check("%s:config_skills" % boss_id, config.has("skills") and config["skills"].size() >= 5)
+    _check("%s:config_skills" % boss_id, config.has("skills") and config["skills"].size() >= 7)
     var phase_skills: Array = config.get("phase_skills", [])
     var phase_unique := {}
     for skill_id in phase_skills:
         phase_unique[str(skill_id)] = true
-    _check("%s:phase_skills_distinct" % boss_id, phase_unique.size() >= 5)
+    _check("%s:phase_skills_distinct" % boss_id, phase_unique.size() >= 7)
     # Every id in the config must have a real branch in _cast_skill(); a typo
     # used to silently fall through to the generic shockwave.
     var known := _known_skill_ids()
@@ -124,9 +126,15 @@ func _check_every_skill_casts() -> void:
                 cast_count += 1
                 boss.queue_free()
                 await get_tree().process_frame
-    _check("every_skill_cast_without_error", cast_count >= 20)
+    # 28 legacy ids + 6 V3 ids = 34 distinct skills across the roster.
+    _check("every_skill_cast_without_error", cast_count >= 34)
     _check("skill_catalogue_covers_new_moves",
         seen.has("spike_wave") and seen.has("ring_barrage"))
+    # The V3 additions must stay reachable from the database, not just exist as
+    # dead branches in _cast_skill().
+    _check("v3_moves_wired_up",
+        seen.has("chain_bolt") and seen.has("pounce_slam") and seen.has("quake_split")
+        and seen.has("tidal_sweep") and seen.has("blood_mark") and seen.has("summon_guardians"))
     player.queue_free()
     await get_tree().process_frame
 

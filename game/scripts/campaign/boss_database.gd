@@ -17,8 +17,8 @@ const BOSSES := {
         "ability_power": 2,
         "skill_interval": 4.2,
         "phase_threshold": 0.5,
-        "skills": ["summon_yellow_turban", "thunder_strike", "spike_wave", "meteor_barrage", "pillar_ring"],
-        "phase_skills": ["summon_yellow_turban", "thunder_storm", "spike_wave", "pillar_ring", "ring_barrage"]
+        "skills": ["summon_yellow_turban", "thunder_strike", "spike_wave", "meteor_barrage", "pillar_ring", "chain_bolt", "blood_mark"],
+        "phase_skills": ["summon_yellow_turban", "thunder_storm", "spike_wave", "pillar_ring", "ring_barrage", "chain_bolt", "blood_mark"]
     },
     "lvbu": {
         "name": "吕布",
@@ -36,8 +36,8 @@ const BOSSES := {
         "ability_power": 260,
         "skill_interval": 4.6,
         "phase_threshold": 0.5,
-        "skills": ["charge", "shockwave", "grab_lunge", "spike_wave", "sweep_beam"],
-        "phase_skills": ["chain_charge", "shockwave", "sweep_beam", "spike_wave", "ring_barrage"]
+        "skills": ["charge", "shockwave", "grab_lunge", "spike_wave", "sweep_beam", "quake_split", "pounce_slam"],
+        "phase_skills": ["chain_charge", "shockwave", "sweep_beam", "spike_wave", "ring_barrage", "quake_split", "pounce_slam"]
     },
     "yanliang_wenchou": {
         "name": "颜良文丑",
@@ -55,8 +55,8 @@ const BOSSES := {
         "ability_power": 3,
         "skill_interval": 4.8,
         "phase_threshold": 0.5,
-        "skills": ["pincer_charge", "pincer_volley", "crossfire", "spike_wave", "ring_barrage"],
-        "phase_skills": ["pincer_charge", "arrow_storm", "crossfire", "spike_wave", "ring_barrage"]
+        "skills": ["pincer_charge", "pincer_volley", "crossfire", "spike_wave", "ring_barrage", "summon_guardians", "quake_split"],
+        "phase_skills": ["pincer_charge", "arrow_storm", "crossfire", "spike_wave", "ring_barrage", "summon_guardians", "quake_split"]
     },
     "zhouyu": {
         "name": "周瑜",
@@ -74,8 +74,8 @@ const BOSSES := {
         "ability_power": 3,
         "skill_interval": 4.5,
         "phase_threshold": 0.5,
-        "skills": ["fire_volley", "ignite_ground", "pillar_ring", "ring_barrage", "meteor_barrage"],
-        "phase_skills": ["fire_volley", "fire_sea", "meteor_barrage", "ring_barrage", "pillar_ring"]
+        "skills": ["fire_volley", "ignite_ground", "pillar_ring", "ring_barrage", "meteor_barrage", "tidal_sweep", "chain_bolt"],
+        "phase_skills": ["fire_volley", "fire_sea", "meteor_barrage", "ring_barrage", "pillar_ring", "tidal_sweep", "chain_bolt"]
     },
     "simayi": {
         "name": "司马懿",
@@ -93,8 +93,8 @@ const BOSSES := {
         "ability_power": 260,
         "skill_interval": 4.2,
         "phase_threshold": 0.5,
-        "skills": ["blink_strike", "formation_slow", "sweep_beam", "ring_barrage", "spike_wave"],
-        "phase_skills": ["multi_blink", "formation_slow", "sweep_beam", "ring_barrage", "spike_wave"]
+        "skills": ["blink_strike", "formation_slow", "sweep_beam", "ring_barrage", "spike_wave", "blood_mark", "chain_bolt"],
+        "phase_skills": ["multi_blink", "formation_slow", "sweep_beam", "ring_barrage", "spike_wave", "blood_mark", "chain_bolt"]
     },
     "menghuo": {
         "name": "孟获",
@@ -112,8 +112,8 @@ const BOSSES := {
         "ability_power": 3,
         "skill_interval": 4.6,
         "phase_threshold": 0.5,
-        "skills": ["summon_beasts", "shockwave", "grab_lunge", "spike_wave", "pillar_ring"],
-        "phase_skills": ["beast_fury", "shockwave", "pillar_ring", "spike_wave", "ring_barrage"]
+        "skills": ["summon_beasts", "shockwave", "grab_lunge", "spike_wave", "pillar_ring", "pounce_slam", "summon_guardians"],
+        "phase_skills": ["beast_fury", "shockwave", "pillar_ring", "spike_wave", "ring_barrage", "pounce_slam", "summon_guardians"]
     },
     "zuoci": {
         "name": "左慈",
@@ -131,8 +131,8 @@ const BOSSES := {
         "ability_power": 5,
         "skill_interval": 4.0,
         "phase_threshold": 0.5,
-        "skills": ["illusion_volley", "mirror_blink", "crossfire", "ring_barrage", "spike_wave"],
-        "phase_skills": ["double_illusions", "mirror_blink", "crossfire", "ring_barrage", "spike_wave"]
+        "skills": ["illusion_volley", "mirror_blink", "crossfire", "ring_barrage", "spike_wave", "blood_mark", "chain_bolt"],
+        "phase_skills": ["double_illusions", "mirror_blink", "crossfire", "ring_barrage", "spike_wave", "blood_mark", "chain_bolt"]
     },
     # Split halves of the duo encounters. Each pair spawns together so the
     # fight matches the "河北双雄" / "南蛮夫妇" brief instead of one stand-in.
@@ -152,8 +152,8 @@ const BOSSES := {
         "ability_power": 220,
         "skill_interval": 4.8,
         "phase_threshold": 0.5,
-        "skills": ["charge", "shockwave", "grab_lunge", "spike_wave", "sweep_beam"],
-        "phase_skills": ["chain_charge", "shockwave", "sweep_beam", "spike_wave", "ring_barrage"]
+        "skills": ["charge", "shockwave", "grab_lunge", "spike_wave", "sweep_beam", "quake_split", "summon_guardians"],
+        "phase_skills": ["chain_charge", "shockwave", "sweep_beam", "spike_wave", "ring_barrage", "quake_split", "summon_guardians"]
     },
     "wenchou": {
         "name": "文丑",
@@ -171,8 +171,8 @@ const BOSSES := {
         "ability_power": 3,
         "skill_interval": 4.8,
         "phase_threshold": 0.5,
-        "skills": ["fire_volley", "summon_archers", "crossfire", "ring_barrage", "spike_wave"],
-        "phase_skills": ["arrow_storm", "summon_archers", "crossfire", "ring_barrage", "spike_wave"]
+        "skills": ["fire_volley", "summon_archers", "crossfire", "ring_barrage", "spike_wave", "summon_guardians", "tidal_sweep"],
+        "phase_skills": ["arrow_storm", "summon_archers", "crossfire", "ring_barrage", "spike_wave", "summon_guardians", "tidal_sweep"]
     },
     "zhurong": {
         "name": "祝融",
@@ -190,8 +190,8 @@ const BOSSES := {
         "ability_power": 3,
         "skill_interval": 4.4,
         "phase_threshold": 0.5,
-        "skills": ["fire_volley", "ignite_ground", "meteor_barrage", "ring_barrage", "spike_wave"],
-        "phase_skills": ["fire_sea", "fire_volley", "meteor_barrage", "ring_barrage", "spike_wave"]
+        "skills": ["fire_volley", "ignite_ground", "meteor_barrage", "ring_barrage", "spike_wave", "pounce_slam", "chain_bolt"],
+        "phase_skills": ["fire_sea", "fire_volley", "meteor_barrage", "ring_barrage", "spike_wave", "pounce_slam", "chain_bolt"]
     }
 }
 
