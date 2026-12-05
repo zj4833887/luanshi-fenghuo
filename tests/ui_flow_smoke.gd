@@ -156,8 +156,20 @@ func _check_settings() -> void:
     await get_tree().process_frame
     var sliders := panel.find_children("Slider_*", "HSlider", true, false)
     var toggles := panel.find_children("Check_*", "CheckButton", true, false)
-    _check("settings_sliders_3", sliders.size() == 3)
-    _check("settings_toggles_2", toggles.size() == 2)
+    # Assert the options that must exist rather than a hard-coded count, so adding
+    # a setting does not break this test. The specific rows are checked by name.
+    _check("settings_has_sliders", sliders.size() >= 3)
+    _check("settings_has_toggles", toggles.size() >= 2)
+    _check("settings_has_volume_rows",
+        panel.find_child("Slider_Master", true, false) != null
+        and panel.find_child("Slider_Music", true, false) != null
+        and panel.find_child("Slider_SFX", true, false) != null)
+    _check("settings_has_display_options",
+        panel.find_child("Option_Resolution", true, false) != null
+        and panel.find_child("Option_Quality", true, false) != null
+        and panel.find_child("Option_FrameCap", true, false) != null)
+    _check("settings_has_rebind_entry",
+        panel.find_child("RebindButton", true, false) != null)
     var hint := _find_hint(panel)
     _check("settings_control_hint", hint != null and hint.text.contains("确认"))
     var master := panel.get("_master_slider") as HSlider
