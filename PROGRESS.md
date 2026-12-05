@@ -140,6 +140,10 @@ DY/luanshi-fenghuo/
   `1 + 0.45 × (人数-1)` 放大编写数量（上限 2.6×），并同步收紧出怪间隔。
   此前房间制波次是写死数量，4 人局反而比单人轻松。
   测试 `tests/squad_scaling_smoke.tscn` 18/0。
+- Boss 人数缩放：`game/scripts/enemies/boss_generic.gd` 的
+  `apply_squad_size()` 按 `1 + 0.75 × (人数-1)` 放大血量（上限 3.6×），
+  技能间隔最多收紧 32%；血量随主机广播同步。此前 4 人局 DPS 翻 4 倍
+  而 Boss 血量不变。测试 `tests/boss_squad_smoke.tscn` 15/0。
 
 ### 4.7 表现、UI 与音频
 
