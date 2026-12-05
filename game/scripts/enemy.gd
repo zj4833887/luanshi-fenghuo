@@ -209,7 +209,9 @@ func _draw_affix_marker() -> void:
     if not AFFIX_TINTS.has(affix_id):
         return
     var marker_color: Color = AFFIX_TINTS[affix_id]
-    var center := Vector2(0.0, -72.0)
+    # Sits above the shield bar (-68..-63) so an elite's shield never slices
+    # through its own affix diamond.
+    var center := Vector2(0.0, -82.0)
     draw_colored_polygon(
         PackedVector2Array([
             center + Vector2(0.0, -8.0),
