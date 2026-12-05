@@ -3,9 +3,9 @@ extends Control
 const ItemDatabase := preload("res://game/scripts/item_database.gd")
 
 const CATALOG := [
-    {"id": "G05", "price": 180},
-    {"id": "H05", "price": 220},
-    {"id": "F05", "price": 260},
+    {"id": "G05", "price": 140},
+    {"id": "H05", "price": 170},
+    {"id": "R06", "price": 200},
 ]
 
 const RARITY_COLOR := {
@@ -32,6 +32,7 @@ const ITEM_ICON := {
     "F05": "icon_flag_red",
     "R01": "icon_sword_1",
     "R03": "icon_sword_3",
+    "R06": "icon_ring_crest",
     "T03": "icon_scroll",
     "C02": "icon_helmet_face",
 }

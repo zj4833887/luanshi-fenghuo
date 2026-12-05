@@ -21,11 +21,11 @@ func _ready() -> void:
 
 func _check_relic_list() -> void:
     var relics: Array = ItemDatabase.get_relics()
-    _check("relic_count_is_five", relics.size() == 5)
+    _check("relic_count_is_eight", relics.size() == 8)
     var ids := []
     for r in relics:
         ids.append(str(r.get("id", "")))
-    for expected in ["R01", "R02", "R03", "R04", "R05"]:
+    for expected in ["R01", "R02", "R03", "R04", "R05", "R06", "R07", "R08"]:
         _check("relic_%s_present" % expected, ids.has(expected))
     _check("relics_are_gold_rarity", str(relics[0].get("rarity", "")) == "金")
 
@@ -43,13 +43,13 @@ func _check_unclaimed_skips_owned() -> void:
     _check("unclaimed_returns_relic_when_none_owned", not relic.is_empty())
     _check("unclaimed_is_relic", ItemDatabase.is_relic(relic))
 
-    # 已持有 4 个，必须只返回剩下那个
-    var owned := ["R01", "R02", "R03", "R04"]
+    # 已持有 7 个，必须只返回剩下那个
+    var owned := ["R01", "R02", "R03", "R04", "R05", "R06", "R07"]
     var last: Dictionary = ItemDatabase.get_unclaimed_relic(owned)
-    _check("unclaimed_returns_the_remaining", str(last.get("id", "")) == "R05")
+    _check("unclaimed_returns_the_remaining", str(last.get("id", "")) == "R08")
 
 func _check_unclaimed_exhausted() -> void:
-    var owned := ["R01", "R02", "R03", "R04", "R05"]
+    var owned := ["R01", "R02", "R03", "R04", "R05", "R06", "R07", "R08"]
     var none: Dictionary = ItemDatabase.get_unclaimed_relic(owned)
     _check("unclaimed_empty_when_all_owned", none.is_empty())
 

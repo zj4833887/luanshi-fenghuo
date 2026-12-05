@@ -24,6 +24,7 @@ COLORS = {
     "H": (79, 134, 168, 255),
     "F": (192, 85, 58, 255),
     "E": (168, 132, 90, 255),
+    "R": (226, 178, 58, 255),
 }
 
 
@@ -234,6 +235,50 @@ def cauldron(c):
     return img
 
 
+def tome(c):
+    """R06 太平要术：摊开的经卷 + 黄天符。"""
+    img, d = canvas()
+    left = [(56, 70), (128, 86), (128, 186), (56, 170)]
+    right = [(200, 70), (128, 86), (128, 186), (200, 170)]
+    poly(d, left, (238, 228, 200, 255))
+    poly(d, right, (226, 214, 182, 255))
+    poly(d, [(104, 92), (152, 92), (152, 164), (104, 164)], c)
+    line(d, [(118, 100), (138, 100)], fill=INK, width=5)
+    line(d, [(128, 108), (128, 156)], fill=INK, width=5)
+    line(d, [(56, 70), (128, 86), (200, 70)], fill=INK, width=7)
+    line(d, [(56, 170), (128, 186), (200, 170)], fill=INK, width=7)
+    return img
+
+
+def halberd(c):
+    """R07 霸王戟：月牙刃 + 长杆。"""
+    img, d = canvas()
+    line(d, [(128, 176), (128, 40)], fill=INK, width=12)
+    blade = [(128, 46), (166, 62), (128, 84), (100, 66)]
+    poly(d, blade, c)
+    moon = [(166, 84), (196, 104), (164, 104), (188, 126), (156, 118)]
+    poly(d, moon, c)
+    poly(d, [(116, 176), (140, 176), (140, 214), (116, 214)], (250, 236, 200, 255),
+          outline=INK, width=6)
+    return img
+
+
+def qingnang(c):
+    """R08 青囊天书：医书 + 十字。"""
+    img, d = canvas()
+    body = [(60, 70), (196, 70), (206, 104), (196, 186), (60, 186), (50, 104)]
+    poly(d, body, c)
+    line(d, [(60, 70), (196, 70), (206, 104), (196, 186), (60, 186), (50, 104)],
+         fill=INK, width=6)
+    line(d, [(74, 108), (182, 108)], fill=(238, 232, 206, 255), width=6)
+    line(d, [(74, 136), (182, 136)], fill=(238, 232, 206, 255), width=6)
+    cross = [(104, 96), (152, 96), (152, 144), (104, 144)]
+    poly(d, cross, (224, 238, 224, 255))
+    line(d, [(128, 102), (128, 138)], fill=INK, width=7)
+    line(d, [(110, 120), (146, 120)], fill=INK, width=7)
+    return img
+
+
 ICONS = {
     "G06": ("bowstring", "G"),
     "G07": ("tally", "G"),
@@ -250,6 +295,9 @@ ICONS = {
     "E06": ("rammed_earth", "E"),
     "E07": ("mountain_seal", "E"),
     "E08": ("cauldron", "E"),
+    "R06": ("tome", "R"),
+    "R07": ("halberd", "R"),
+    "R08": ("qingnang", "R"),
 }
 
 PAINTERS = {
@@ -268,6 +316,9 @@ PAINTERS = {
     "rammed_earth": rammed_earth,
     "mountain_seal": mountain_seal,
     "cauldron": cauldron,
+    "tome": tome,
+    "halberd": halberd,
+    "qingnang": qingnang,
 }
 
 

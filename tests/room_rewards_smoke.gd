@@ -31,9 +31,9 @@ func _ready() -> void:
     # --- item counts ---
     var rng := RandomNumberGenerator.new()
     rng.seed = 99
-    _check("elite_always_drops_an_item", RoomRewards.item_count_for("elite", rng) == 1)
-    _check("treasure_drops_two_items",
-        RoomRewards.item_count_for("treasure", rng) == 2)
+    _check("elite_always_drops_two_items", RoomRewards.item_count_for("elite", rng) == 2)
+    _check("treasure_drops_three_items",
+        RoomRewards.item_count_for("treasure", rng) == 3)
 
     # Battle rooms are probabilistic; over many rolls it must sometimes pay and
     # sometimes not, otherwise the "occasional drop" is a lie.

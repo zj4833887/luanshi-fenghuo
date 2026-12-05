@@ -323,6 +323,27 @@ const ITEMS := [
         "flavor": "风是借的，火是还的。"
     },
     {
+        "id": "R06", "name": "太平要术", "element": "无", "rarity": "金",
+        "keyword": "黄天", "trigger": "skill", "effect": "skill_aoe",
+        "value": 220, "radius": 320, "cooldown": 3.0, "effect_type": "none",
+        "description": "释放技能时黄天当立，对 320 范围造成 220% 攻击力伤害。",
+        "flavor": "苍天已死，黄天替你把战场清一遍。"
+    },
+    {
+        "id": "R07", "name": "霸王戟", "element": "无", "rarity": "金",
+        "keyword": "破军", "trigger": "hit", "effect": "execute",
+        "every_n": 2, "value": 300, "threshold": 45, "effect_type": "none",
+        "description": "每第 2 次命中追加 300% 攻击力斩击；目标生命低于 45% 时伤害翻倍。",
+        "flavor": "戟尖扫过之处，只剩一个答案。"
+    },
+    {
+        "id": "R08", "name": "青囊天书", "element": "无", "rarity": "金",
+        "keyword": "活死人", "trigger": "skill", "effect": "team_heal",
+        "value": 12, "radius": 400, "cooldown": 4.0, "effect_type": "none",
+        "description": "释放技能时，自己与 400 范围内队友回复 12% 最大生命。",
+        "flavor": "书页一翻，满地的血都往回走。"
+    },
+    {
         "id": "C01", "name": "嗜血蛊", "element": "诅咒", "rarity": "诅咒",
         "keyword": "血债", "effect_type": "curse_attack_for_health", "value": 30,
         "description": "攻击 +30；最大生命 -150。",

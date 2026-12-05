@@ -5,10 +5,10 @@ extends RefCounted
 ## treasure rooms were pure decoration: the door choice carried no risk/reward.
 ##
 ## Reward by room kind:
-##   battle   -- small gold, occasional common item
-##   elite    -- already harder from double affixes; pays guaranteed gold plus an
-##               item rolled with a rare-tier bias
-##   treasure -- no fight at all, pays the richest gold and two items
+##   battle   -- small gold, common item more often than it used to
+##   elite    -- already harder from double affixes; pays guaranteed gold plus
+##               two items rolled with a rare-tier bias
+##   treasure -- no fight at all, pays the richest gold and three items
 ##   boss     -- handled by the existing boss relic path, not here
 ##
 ## Gold scales with the room's depth so late rooms are worth more, and the whole
@@ -27,20 +27,19 @@ const GOLD_PER_DEPTH := {
     "elite": 6,
     "treasure": 9,
 }
-## Chance an item drops, by kind. Elite and treasure always pay one.
+## Chance an item drops, by kind. Elite and treasure pay a fixed count.
 const ITEM_CHANCE := {
-    "battle": 0.35,
-    "elite": 1.0,
-    "treasure": 1.0,
+    "battle": 0.55,
 }
-const TREASURE_ITEM_COUNT := 2
+const ELITE_ITEM_COUNT := 2
+const TREASURE_ITEM_COUNT := 3
 
 ## Rarity weights per kind. Treasure and elite bias upward, which is exactly the
 ## payoff the player is choosing when they walk through that door.
 const RARITY_WEIGHTS := {
-    "battle": {"白": 70.0, "绿": 25.0, "红": 5.0},
-    "elite": {"白": 30.0, "绿": 45.0, "红": 25.0},
-    "treasure": {"白": 10.0, "绿": 40.0, "红": 50.0},
+    "battle": {"白": 55.0, "绿": 32.0, "红": 13.0},
+    "elite": {"白": 15.0, "绿": 45.0, "红": 40.0},
+    "treasure": {"白": 5.0, "绿": 35.0, "红": 60.0},
 }
 
 static func gold_for(kind: String, depth: int) -> int:
@@ -53,6 +52,8 @@ static func gold_for(kind: String, depth: int) -> int:
 static func item_count_for(kind: String, rng: RandomNumberGenerator) -> int:
     if kind == "treasure":
         return TREASURE_ITEM_COUNT
+    if kind == "elite":
+        return ELITE_ITEM_COUNT
     var chance := float(ITEM_CHANCE.get(kind, 0.0))
     if chance <= 0.0:
         return 0

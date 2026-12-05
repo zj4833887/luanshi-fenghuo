@@ -12,7 +12,7 @@ const STACK_CAPS := {
     "H01": 5, "H02": 1, "H03": 1, "H04": 5, "H05": 1, "H06": 5, "H07": 1, "H08": 1,
     "F01": 5, "F02": 5, "F03": 1, "F04": 5, "F05": 1, "F06": 5, "F07": 1, "F08": 1,
     "E01": 5, "E02": 5, "E03": 1, "E04": 5, "E05": 1, "E06": 5, "E07": 1, "E08": 1,
-    "R01": 1, "R02": 1, "R03": 1, "R04": 1, "R05": 1,
+    "R01": 1, "R02": 1, "R03": 1, "R04": 1, "R05": 1, "R06": 1, "R07": 1, "R08": 1,
     "C01": 1, "C02": 1, "C03": 1, "C04": 1, "C05": 1
 }
 
@@ -22,7 +22,8 @@ const STACK_KINDS := {
     "H01": "diminishing", "H02": "linear", "H04": "linear", "H05": "linear", "H06": "diminishing",
     "F01": "diminishing", "F02": "linear", "F04": "linear", "F06": "diminishing",
     "E01": "linear", "E02": "linear", "E04": "linear", "E06": "linear",
-    "R01": "linear", "R02": "linear", "R03": "linear", "R04": "linear", "R05": "linear"
+    "R01": "linear", "R02": "linear", "R03": "linear", "R04": "linear", "R05": "linear",
+    "R06": "linear", "R07": "linear", "R08": "linear"
 }
 
 ## Cross-element synergies. The five 3-piece sets are vertical (stack one
