@@ -219,8 +219,13 @@ func _update_edge_fade(
         texture.gradient = gradient
 
     if is_back:
-        gradient.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+        # The back edge used to start at full alpha on its first row, which drew
+        # a hard horizontal rule across the whole frame. Starting from zero and
+        # peaking in the middle keeps the cool haze that separates the lane from
+        # the painted horizon without any visible line.
+        gradient.offsets = PackedFloat32Array([0.0, 0.22, 0.55, 1.0])
         gradient.colors = PackedColorArray([
+            Color(BACK_EDGE_COLOR.r, BACK_EDGE_COLOR.g, BACK_EDGE_COLOR.b, 0.0),
             Color(BACK_EDGE_COLOR.r, BACK_EDGE_COLOR.g, BACK_EDGE_COLOR.b, BACK_EDGE_COLOR.a),
             Color(HAZE_COLOR.r, HAZE_COLOR.g, HAZE_COLOR.b, 0.10),
             Color(HAZE_COLOR.r, HAZE_COLOR.g, HAZE_COLOR.b, 0.0),

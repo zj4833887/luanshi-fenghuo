@@ -110,13 +110,13 @@ signal roll_finished
 ## Walkable depth half-band, measured toward the back of the room. 150 put only
 ## ~246px of vertical travel on a 1080p screen, which still read as a single
 ## line; 230 gives ~377px so the hero can visibly stand behind a tent.
-@export var depth_limit: float = 230.0
+@export var depth_limit: float = 300.0
 ## The front half is shorter on purpose. Walking toward the camera is what the
 ## player does to read as "in front of the fight", but past ~120 the hero drops
 ## behind the bottom-left HUD card and the skill dock, which is exactly the
 ## "I moved down and disappeared" report. Clamping the front lane keeps the
 ## silhouette above the HUD while still giving a full body-length of travel.
-@export var depth_front_limit: float = 120.0
+@export var depth_front_limit: float = 170.0
 @export var depth_dodge_threshold: float = 40.0
 
 var current_health: int

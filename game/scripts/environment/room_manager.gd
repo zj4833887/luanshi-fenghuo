@@ -391,7 +391,13 @@ func _ensure_floor_highlight() -> void:
     ])
     # A hairline of bounced light on the lip, not a gold band. Anything thicker
     # than a couple of pixels reads as a UI rule drawn over the art.
-    highlight.color = Color(0.86, 0.72, 0.50, 0.10)
+    # Even at 0.10 the top row of this quad was a straight 1400px line, which is
+    # exactly what the eye reads as a seam. Fade it with a vertical gradient so
+    # the bounce light has no edge at all.
+    highlight.color = Color.WHITE
+    highlight.texture = _make_vertical_fade_texture(
+        Color(0.86, 0.72, 0.50, 0.13), Color(0.86, 0.72, 0.50, 0.0)
+    )
     var lip := ground.get_node_or_null("SurfaceLip") as Polygon2D
     if lip == null:
         lip = Polygon2D.new()
@@ -404,12 +410,30 @@ func _ensure_floor_highlight() -> void:
     ])
     # Contact shadow under the lip so the walkable edge stays legible without
     # being outlined in gold.
-    lip.color = Color(0.12, 0.08, 0.05, 0.40)
+    lip.color = Color.WHITE
+    lip.texture = _make_vertical_fade_texture(
+        Color(0.12, 0.08, 0.05, 0.30), Color(0.12, 0.08, 0.05, 0.0)
+    )
     # The ground slab blocks the key light from reaching the dirt below the walk
     # line, which is what makes the surface read as a lit plane.
     var ground_occluder := LightOccluders.ground(ROOM_WIDTH + 400.0, FLOOR_BOTTOM - FLOOR_TOP)
     LightOccluders.attach(ground, ground_occluder, "GroundOccluder",
         Vector2(0.0, top_local))
+
+## One-pixel-wide vertical ramp used by the walk-line decorations. A flat quad
+## of constant alpha has a hard first row; a ramp has none.
+func _make_vertical_fade_texture(from: Color, to: Color) -> GradientTexture2D:
+    var gradient := Gradient.new()
+    gradient.offsets = PackedFloat32Array([0.0, 1.0])
+    gradient.colors = PackedColorArray([from, to])
+    var texture := GradientTexture2D.new()
+    texture.gradient = gradient
+    texture.fill = GradientTexture2D.FILL_LINEAR
+    texture.fill_from = Vector2(0.0, 0.0)
+    texture.fill_to = Vector2(0.0, 1.0)
+    texture.width = 4
+    texture.height = 64
+    return texture
 
 ## Moves floor, walls, players, spawner and props onto the given room's origin.
 func _place_room_geometry(node_id: int) -> void:

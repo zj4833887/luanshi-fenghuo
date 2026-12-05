@@ -50,12 +50,18 @@ void fragment() {
     // black, and multiplying them again turns the whole chapter into a void.
     // Bright plates (dusk camp, river) get the full scrim; dark plates are
     // protected so their silhouettes survive.
+    // Every one of these curves used to start or stop at a hard SCREEN_UV.y
+    // breakpoint, and the slope change at that row drew a visible horizontal
+    // line straight across the frame (most obvious over the flat sky plate).
+    // smoothstep already has zero slope at both ends, so widening the ramps and
+    // squaring them keeps the same value structure without a seam.
     float protect = smoothstep(0.04, 0.42, luma);
-    float sky_fall = 1.0 - smoothstep(0.0, 0.52, SCREEN_UV.y);
-    float floor_fall = smoothstep(0.58, 1.0, SCREEN_UV.y);
+    float sky_fall = 1.0 - smoothstep(0.0, 0.62, SCREEN_UV.y);
+    float floor_fall = smoothstep(0.50, 1.10, SCREEN_UV.y);
     col *= 1.0 - sky_fall * sky_darken * protect;
     col *= 1.0 - floor_fall * floor_darken * mix(0.45, 1.0, protect);
-    float band = 1.0 - smoothstep(0.0, band_width, abs(SCREEN_UV.y - band_center));
+    float band = 1.0 - smoothstep(0.0, band_width * 1.8, abs(SCREEN_UV.y - band_center));
+    band *= band;
     col *= 1.0 + band * band_lift;
 
     if (shadow_lift > 0.0001) {
@@ -66,7 +72,11 @@ void fragment() {
     }
 
     vec2 centered = SCREEN_UV - vec2(0.5);
-    float vignette = 1.0 - smoothstep(0.28, 0.78, length(centered));
+    // The vignette is radial, but with an aspect-uncorrected length its
+    // iso-lines cut the frame nearly horizontally near the top and bottom,
+    // which reads as another seam. Correcting for aspect keeps it round.
+    vec2 aspect = vec2(centered.x * 1.7778, centered.y);
+    float vignette = 1.0 - smoothstep(0.34, 0.95, length(aspect));
     col *= mix(1.0, vignette, vignette_strength);
 
     float noise = hash(SCREEN_UV * vec2(1920.0, 1080.0) + vec2(TIME * 41.0, TIME * 23.0));

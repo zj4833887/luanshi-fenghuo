@@ -17,16 +17,23 @@ void fragment() {
     vec4 col = texture(TEXTURE, UV);
     if (blur_radius > 0.01) {
         vec2 px = TEXTURE_PIXEL_SIZE * blur_radius;
-        vec3 acc = col.rgb * 0.28;
-        acc += texture(TEXTURE, UV + vec2(px.x, 0.0)).rgb * 0.12;
-        acc += texture(TEXTURE, UV - vec2(px.x, 0.0)).rgb * 0.12;
-        acc += texture(TEXTURE, UV + vec2(0.0, px.y)).rgb * 0.12;
-        acc += texture(TEXTURE, UV - vec2(0.0, px.y)).rgb * 0.12;
-        acc += texture(TEXTURE, UV + px * 0.7).rgb * 0.06;
-        acc += texture(TEXTURE, UV - px * 0.7).rgb * 0.06;
-        acc += texture(TEXTURE, UV + vec2(px.x, -px.y) * 0.7).rgb * 0.06;
-        acc += texture(TEXTURE, UV + vec2(-px.x, px.y) * 0.7).rgb * 0.06;
-        col.rgb = acc;
+        // Blur has to be alpha-weighted. These plates are mostly transparent
+        // above their top edge, and transparent texels carry RGB 0; averaging
+        // them in unweighted drags the whole fringe toward black and leaves a
+        // hard dark rule exactly where the plate starts. Accumulating
+        // colour*alpha and dividing by the accumulated alpha keeps the fringe
+        // the same colour as the plate, so the top edge has no line.
+        vec4 acc = col * 0.28;
+        acc += texture(TEXTURE, UV + vec2(px.x, 0.0)) * 0.12;
+        acc += texture(TEXTURE, UV - vec2(px.x, 0.0)) * 0.12;
+        acc += texture(TEXTURE, UV + vec2(0.0, px.y)) * 0.12;
+        acc += texture(TEXTURE, UV - vec2(0.0, px.y)) * 0.12;
+        acc += texture(TEXTURE, UV + px * 0.7) * 0.06;
+        acc += texture(TEXTURE, UV - px * 0.7) * 0.06;
+        acc += texture(TEXTURE, UV + vec2(px.x, -px.y) * 0.7) * 0.06;
+        acc += texture(TEXTURE, UV + vec2(-px.x, px.y) * 0.7) * 0.06;
+        float a = max(acc.a, 0.0001);
+        col = vec4(acc.rgb / a, acc.a);
     }
     float luma = dot(col.rgb, vec3(0.299, 0.587, 0.114));
     col.rgb = mix(col.rgb, vec3(luma), desaturate);

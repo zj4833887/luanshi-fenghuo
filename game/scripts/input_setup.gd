@@ -55,12 +55,23 @@ const PAD_BUTTONS := {
 const PAD_AXES := {
     "move_left": [JOY_AXIS_LEFT_X, -1.0],
     "move_right": [JOY_AXIS_LEFT_X, 1.0],
-    "move_up": [JOY_AXIS_RIGHT_Y, -1.0],
-    "move_down": [JOY_AXIS_RIGHT_Y, 1.0],
+    # Both sticks drive the depth axis. The left stick is what a player reaches
+    # for by default; only mapping the right stick made the hero feel locked to
+    # a single line on a pad even though the code supported 8-way movement.
+    "move_up": [JOY_AXIS_LEFT_Y, -1.0],
+    "move_down": [JOY_AXIS_LEFT_Y, 1.0],
     "talisman": [JOY_AXIS_TRIGGER_LEFT, 1.0],
     "attack": [JOY_AXIS_TRIGGER_RIGHT, 1.0],
     "skill": [JOY_AXIS_TRIGGER_LEFT, 1.0],
     "jump": [JOY_AXIS_TRIGGER_RIGHT, 1.0],
+}
+
+## Extra axis bindings for actions that already own a primary stick axis. The
+## right stick still works as a secondary depth control, which is what twin-stick
+## players expect.
+const PAD_EXTRA_AXES := {
+    "move_up": [JOY_AXIS_RIGHT_Y, -1.0],
+    "move_down": [JOY_AXIS_RIGHT_Y, 1.0],
 }
 
 ## Fallback keyboard bindings, used when project.godot does not define the
@@ -142,6 +153,14 @@ func _setup_gamepad() -> void:
         axis_event.axis_value = float(PAD_AXES[action][1])
         axis_event.device = -1
         InputMap.action_add_event(action, axis_event)
+    for action in PAD_EXTRA_AXES.keys():
+        if not InputMap.has_action(action):
+            InputMap.add_action(action)
+        var extra_event := InputEventJoypadMotion.new()
+        extra_event.axis = int(PAD_EXTRA_AXES[action][0])
+        extra_event.axis_value = float(PAD_EXTRA_AXES[action][1])
+        extra_event.device = -1
+        InputMap.action_add_event(action, extra_event)
 
 ## Normalizes a button entry that may be a single index or an array.
 func _button_list(value) -> Array:
