@@ -78,27 +78,25 @@
 - 交付到 `art_incoming/ui/icon/`。
 - 完整 ID 以 `data/items.csv` 第一列为准，共 38 个。
 
-### 4. 真实音效采样（优先 24 个核心文件）
+### 4. 真实音效采样（剩余类别）
 
-现有 72 个 wav 全部是脚本合成，金属、皮肉、脚步都没有质感。先用免费 CC0 采样替换同名文件即可，代码零改动。
+已接入 Kenney CC0 实录采样 33 条，覆盖金属轻/中/重击、甲片、皮肉、木箭命中、混凝土脚步，每条 3 个变体，放在 `assets/audio/*.ogg`。
 
-| 类别 | 文件 | 变体 |
+还缺下面这些；有免费 CC0 采样就按同名变体编号放进来：
+
+| 类别 | 文件前缀 | 变体 |
 | --- | --- | --- |
-| 刀剑轻击 | `hit.wav` | 3–5 |
-| 刀剑重击 | `hit_clang.wav` | 3–5 |
-| 暴击 | `hit_crit.wav` | 3 |
-| 皮肉命中 | `hit_flesh.wav` | 3–5 |
-| 箭矢命中 | `arrow_impact.wav` | 3 |
-| 拉弓/放箭 | `bow_release.wav` | 3 |
-| 受击 | `hurt.wav` | 3 |
-| 敌人死亡 | `enemy_die.wav` | 3 |
-| 脚步 | `land.wav` | 4（土/石/木/草） |
-| 法术 | `magic_cast.wav` | 3 |
-| 护盾/格挡 | `guard.wav` | 3 |
+| 挥空/刀风 | `whiff` | 3–5 |
+| 枪刺破空 | `spear_thrust` | 3 |
+| 拉弓/放箭 | `bow_release` | 3 |
+| 草地/木地/石地脚步 | `step_grass` `step_wood` `step_stone` | 各 4 |
+| 法术起手/爆发 | `magic_cast` `skill_cast` | 各 3 |
+| 护盾展开 | `shield_block` | 已够，可补 2 条 |
+| Boss 咆哮/阶段转换 | `boss_roar` `boss_phase` | 各 3 |
+| UI 点击/确认/返回 | `ui_click` `ui_confirm` `ui_back` | 各 2 |
 
-- 44.1kHz、16-bit、单声道 wav。
-- 峰值归一化到 −3dBFS，前后静音裁到 ≤20ms。
-- 变体命名 `hit_01.wav`、`hit_02.wav`……，引擎会随机取。
+- 44.1kHz、单声道、峰值 −3dBFS，前后静音 ≤20ms。
+- 变体命名 `hit_01.ogg`、`hit_02.ogg`……；引擎会自动随机取。
 - 交付到 `art_incoming/audio/`。
 
 ---

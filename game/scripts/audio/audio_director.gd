@@ -46,6 +46,10 @@ const MUSIC_TRACKS := {
 const RETRIGGER_GUARD_MS := 24
 
 var _streams: Dictionary = {}
+## Named keys may ship several recorded takes (``hit_01.ogg`` ...). When a key
+## has variants, play() picks one at random instead of retriggering the same
+## sample, which is the cheapest way to stop combat sounding mechanical.
+var _variants: Dictionary = {}
 var _generated: Dictionary = {}
 var _pool: Array[AudioStreamPlayer] = []
 var _index: int = 0
@@ -95,12 +99,10 @@ func _ready() -> void:
 
 func _load_streams() -> void:
     for sound_name in SFX_NAMES:
-        var path: String = SFX_DIR + sound_name + ".wav"
-        if ResourceLoader.exists(path):
-            var stream := load(path) as AudioStream
-            if stream != null:
-                _streams[sound_name] = stream
-                continue
+        var loaded := _load_recorded_variants(sound_name)
+        if loaded != null:
+            _streams[sound_name] = loaded
+            continue
         var generated_path: String = GENERATED_DIR + sound_name + ".wav"
         if ResourceLoader.exists(generated_path):
             var generated := load(generated_path) as AudioStream
@@ -120,6 +122,43 @@ func _load_streams() -> void:
         var music_stream := _load_music_stream(basename)
         if music_stream != null:
             _streams["music_" + track_key] = music_stream
+
+## Prefer recorded takes. OGG is checked before WAV because the shipped CC0
+## impact pack is OGG Vorbis; the synthesized fallbacks stay as WAV.
+func _load_recorded_variants(sound_name: String) -> AudioStream:
+    var takes: Array[AudioStream] = []
+    for index in range(1, 7):
+        var suffix := "_%02d" % index
+        for extension in [".ogg", ".wav"]:
+            var variant_path: String = SFX_DIR + sound_name + suffix + extension
+            if not ResourceLoader.exists(variant_path):
+                continue
+            var variant := load(variant_path) as AudioStream
+            if variant != null:
+                takes.append(variant)
+            break
+    for extension in [".ogg", ".wav"]:
+        var base_path: String = SFX_DIR + sound_name + extension
+        if not ResourceLoader.exists(base_path):
+            continue
+        var base := load(base_path) as AudioStream
+        if base == null:
+            continue
+        if takes.is_empty():
+            return base
+        _variants[sound_name] = takes
+        return base
+    if not takes.is_empty():
+        _variants[sound_name] = takes
+        return takes[0]
+    return null
+
+func _pick_stream(sound_name: String) -> AudioStream:
+    if _variants.has(sound_name):
+        var takes: Array = _variants[sound_name]
+        if not takes.is_empty():
+            return takes[randi() % takes.size()]
+    return _streams.get(sound_name, null) as AudioStream
 
 func _load_music_stream(basename: String) -> AudioStream:
     var path: String = SFX_DIR + basename + ".wav"
@@ -216,7 +255,7 @@ func play(sound_name: String, volume_offset: float = 0.0, pitch: float = 1.0) ->
     _last_played[sound_name] = now
     var player := _pool[_index]
     _index = (_index + 1) % _pool.size()
-    player.stream = _streams[sound_name]
+    player.stream = _pick_stream(sound_name)
     player.volume_db = sfx_volume_db + volume_offset + float(category_offset_db.get(category_of(sound_name), 0.0))
     player.pitch_scale = clampf(pitch * randf_range(0.96, 1.05), 0.5, 2.0)
     player.play()
@@ -249,7 +288,7 @@ func play_at(
     _last_played[guard_key] = now
     var player := _spatial_pool[_spatial_index]
     _spatial_index = (_spatial_index + 1) % _spatial_pool.size()
-    player.stream = _streams[sound_name]
+    player.stream = _pick_stream(sound_name)
     player.volume_db = sfx_volume_db + volume_offset + float(category_offset_db.get(category_of(sound_name), 0.0))
     player.pitch_scale = clampf(pitch * randf_range(0.95, 1.06), 0.4, 2.0)
     var listener := _listener_center()
