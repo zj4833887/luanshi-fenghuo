@@ -10,7 +10,7 @@ const PORTRAITS := {
     "zhangfei": "zhangfei",
     "huangzhong": "huangzhong",
     "zhugeliang": "zhugeliang",
-    "huaxiong": "elder_general",
+    "huaxiong": "huaxiong",
 }
 
 @onready var options_box: GridContainer = $OptionsBox

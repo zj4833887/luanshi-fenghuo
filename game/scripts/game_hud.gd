@@ -19,7 +19,7 @@ const PLAYER_PORTRAITS := {
     "zhangfei": "zhangfei",
     "huangzhong": "huangzhong",
     "zhugeliang": "zhugeliang",
-    "huaxiong": "elder_general",
+	"huaxiong": "huaxiong",
 }
 
 const BOSS_PORTRAIT_NAMES := {
@@ -30,7 +30,7 @@ const BOSS_PORTRAIT_NAMES := {
     "司马懿": "simayi",
     "孟获祝融": "menghuo_zhurong",
     "左慈": "zuoci",
-    "华雄": "elder_general",
+	"华雄": "huaxiong",
     "颜良": "yanliang_wenchou",
     "文丑": "yanliang_wenchou",
     "孟获": "menghuo_zhurong",
