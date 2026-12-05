@@ -13,6 +13,7 @@ const TELEGRAPH_SCRIPT := preload("res://game/scripts/vfx/boss_telegraph.gd")
 const ItemDatabase := preload("res://game/scripts/item_database.gd")
 const ITEM_PICKUP_SCENE := preload("res://game/scenes/objects/item_pickup.tscn")
 const BEAST_SCENE_PATH := "res://game/scenes/enemies/beast.tscn"
+const BOSS_VISUAL_STATE := preload("res://game/scripts/enemies/boss_visual_state.gd")
 
 const PHASE_THRESHOLD := 0.5
 const MIN_SKILL_INTERVAL := 1.2
@@ -43,6 +44,7 @@ var _charge_hit_ids: Dictionary = {}
 
 var _minion_serial: int = 0
 var _fury_buffed: bool = false
+var _visual = null
 
 # Boss art ids. The P1-1 delivery provides 18 individual frames per character
 # under res://assets/actors/bosses/<id>/; actor_animation falls back to the
@@ -97,6 +99,11 @@ const BOSS_PHASE_SKILLS := {
     "wenchou": ["arrow_storm", "summon_archers", "crossfire", "summon_guardians", "tidal_sweep"],
     "zhurong": ["fire_sea", "fire_volley", "meteor_barrage", "pounce_slam", "chain_bolt"],
 }
+
+func _ready() -> void:
+    super._ready()
+    health_changed.connect(_on_boss_health_changed)
+    _setup_boss_visual()
 
 func configure(id_value: String) -> void:
     boss_id = id_value
@@ -210,6 +217,7 @@ func _apply_boss_art() -> void:
         var body_visual := get_node_or_null("Visual") as Polygon2D
         if body_visual != null:
             body_visual.visible = false
+        _setup_boss_visual(art_sprite)
         return
     if not BOSS_ART_FALLBACK.has(boss_id):
         return
@@ -220,6 +228,22 @@ func _apply_boss_art() -> void:
         var fallback_visual := get_node_or_null("Visual") as Polygon2D
         if fallback_visual != null:
             fallback_visual.visible = false
+
+## ActorAnimation owns the art load and scale, but its boss path only knows
+## idle / walk / attack. Take over frame playback once the real frames exist so
+## cast, hit and death stop freezing on the previous pose.
+func _setup_boss_visual(art_sprite: Sprite2D = null) -> void:
+    if _visual != null and _visual.has_frames():
+        return
+    var target: Sprite2D = art_sprite
+    if target == null:
+        target = get_node_or_null("Sprite2D") as Sprite2D
+    if target == null:
+        return
+    var state := BOSS_VISUAL_STATE.new()
+    if not state.setup(target):
+        return
+    _visual = state
 
 func _apply_look() -> void:
     var visual_node := get_node_or_null("Visual") as Polygon2D
@@ -258,9 +282,11 @@ func _physics_process(delta: float) -> void:
 ## Clients do not simulate the boss, but they still need the phase-two tint,
 ## roar and scale pulse. Health replication reaches them through
 ## apply_remote_health(), so watch the synced health ratio there.
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+    if _visual != null:
+        _visual.advance(delta)
     if _phase_flash_timer > 0.0:
-        _phase_flash_timer = maxf(_phase_flash_timer - _delta, 0.0)
+        _phase_flash_timer = maxf(_phase_flash_timer - delta, 0.0)
         queue_redraw()
     if BattleAuthority.is_authority or _config.is_empty():
         return
@@ -268,6 +294,34 @@ func _process(_delta: float) -> void:
         return
     if float(current_health) / float(maximum_health) <= phase_threshold:
         _enter_phase_two(true)
+
+func _begin_attack_windup() -> void:
+    super._begin_attack_windup()
+    if _visual != null:
+        _visual.play_attack(maxf(attack_windup, 0.0) + 0.14)
+
+func _on_boss_health_changed(current: int, _maximum: int) -> void:
+    if _visual == null:
+        return
+    if current <= 0:
+        _visual.play_death()
+    else:
+        _visual.play_hit(0.22)
+
+## Read-only hooks used by the animation smoke test and debug overlay.
+func get_visual_state_name() -> String:
+    if _visual == null:
+        return ""
+    return _visual.get_state_name()
+
+func get_visual_frame_index() -> int:
+    if _visual == null:
+        return -1
+    return _visual.get_frame_index()
+
+func advance_visual_state(delta: float) -> void:
+    if _visual != null:
+        _visual.advance(delta)
 
 func _draw() -> void:
     super._draw()
@@ -403,7 +457,9 @@ func _cast_skill(skill_id: String) -> void:
 func _prepare_skill(windup: float) -> void:
     _windup_timer = maxf(windup, 0.05)
     velocity.x = 0.0
-    if sprite != null and sprite.has_method("play_idle"):
+    if _visual != null:
+        _visual.play_skill(windup + 0.15)
+    elif sprite != null and sprite.has_method("play_idle"):
         sprite.play_idle()
 
 func _ensure_target() -> bool:
