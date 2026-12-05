@@ -10,7 +10,7 @@ size = Vector2(52, 84)
 collision_layer = 4
 collision_mask = 3
 script = ExtResource("1_cavalry")
-art_id = "infantry_blue"
+art_id = "cavalry_yellow"
 
 [node name="Visual" type="Polygon2D" parent="."]
 color = Color(0.180392, 0.243137, 0.4, 1)

@@ -10,8 +10,8 @@ size = Vector2(44, 84)
 collision_layer = 4
 collision_mask = 3
 script = ExtResource("1_shieldman")
-art_id = "shieldman"
-art_tint = Color(0.62, 0.78, 0.94, 1)
+art_id = "shield_yellow"
+art_tint = Color(1, 1, 1, 1)
 
 [node name="Visual" type="Polygon2D" parent="."]
 color = Color(0.18, 0.26, 0.33, 1)

@@ -32,7 +32,7 @@ func _check_shieldman() -> void:
     var shield: Node2D = _spawn(SHIELDMAN_SCENE, Vector2(600, 600))
     _check("shieldman_health", int(shield.get("maximum_health")) == 190)
     _check("shieldman_slow", float(shield.get("move_speed")) < 90.0)
-    _check("shieldman_art_id", str(shield.get("art_id")) == "shieldman")
+    _check("shieldman_art_id", str(shield.get("art_id")) == "shield_yellow")
 
     # 面朝右（facing=1），从右侧打来算"正面"
     shield.set("facing", 1)
@@ -58,7 +58,7 @@ func _check_warlock() -> void:
     var lock: Node2D = _spawn(WARLOCK_SCENE, Vector2(600, 600))
     _check("warlock_health", int(lock.get("maximum_health")) == 85)
     _check("warlock_long_range", float(lock.get("attack_range")) >= 400.0)
-    _check("warlock_art_id", str(lock.get("art_id")) == "warlock")
+    _check("warlock_art_id", str(lock.get("art_id")) == "sorcerer_yellow")
     _check("warlock_retreat_range", float(lock.get("retreat_range")) < float(lock.get("approach_range")))
 
     # 放一个玩家在远处，术士应该向玩家靠近而不是后退
@@ -83,7 +83,7 @@ func _check_warlock() -> void:
 func _check_cavalry() -> void:
     var rider: Node2D = _spawn(CAVALRY_SCENE, Vector2(400, 600))
     _check("cavalry_health", int(rider.get("maximum_health")) == 120)
-    _check("cavalry_art_id", str(rider.get("art_id")) == "infantry_blue")
+    _check("cavalry_art_id", str(rider.get("art_id")) == "cavalry_yellow")
     _check("cavalry_charge_speed_fast", float(rider.get("charge_speed")) > 400.0)
     _check("cavalry_has_recover_window", float(rider.get("recover_duration")) > 0.5)
 

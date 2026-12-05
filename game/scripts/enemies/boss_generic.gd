@@ -60,6 +60,7 @@ const BOSS_ART := {
     "zhurong": "zhurong",
     "zuoci": "zuoci",
     "yanliang_wenchou": "yanliang",
+    "menghuo_zhurong": "menghuo",
 }
 
 # Placeholder strips for aliases whose real frames are missing, plus a tint so

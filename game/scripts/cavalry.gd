@@ -28,9 +28,9 @@ func _ready() -> void:
     coin_count = 2
     current_health = maximum_health
     if art_id == "":
-        art_id = "infantry_blue"
-    # 骑兵靠蓝灰调区分，不额外占用美术资源
-    art_tint = Color(0.72, 0.78, 0.95, 1.0)
+        art_id = "cavalry_yellow"
+    # 骑兵条带自带黄巾配色，不再叠冷色调
+    art_tint = Color(1.0, 1.0, 1.0, 1.0)
     super._ready()
 
 func _physics_process(delta: float) -> void:

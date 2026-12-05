@@ -18,7 +18,7 @@ func _ready() -> void:
     coin_count = 2
     current_health = maximum_health
     if art_id == "":
-        art_id = "warlock"
+        art_id = "sorcerer_yellow"
     super._ready()
 
 func _physics_process(delta: float) -> void:
