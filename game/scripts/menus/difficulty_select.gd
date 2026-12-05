@@ -22,6 +22,7 @@ const DIFFICULTY_COLORS := [
 
 func _ready() -> void:
     UIFactory.style_screen(self, "res://assets/backgrounds/chapter1.png")
+    UIFactory.add_back_button(self, "返回主菜单", _on_back_pressed)
     var first_button: Button = null
     for difficulty_index in range(1, 6):
         var unlocked: bool = difficulty_index <= clampi(Progression.unlocked_difficulty, 1, 5)
@@ -82,9 +83,17 @@ func _ready() -> void:
     if first_button != null:
         first_button.grab_focus()
 
+func _unhandled_input(event: InputEvent) -> void:
+    if event.is_action_pressed("ui_cancel"):
+        get_viewport().set_input_as_handled()
+        _on_back_pressed()
+
 func _on_difficulty_selected(difficulty: int) -> void:
     GameState.selected_difficulty = difficulty
     if RunState != null:
         RunState.end_run()
     UIFactory.play_confirm()
     get_tree().change_scene_to_packed(CHARACTER_SELECT_SCENE)
+
+func _on_back_pressed() -> void:
+    get_tree().change_scene_to_file("res://game/scenes/menus/main_menu.tscn")

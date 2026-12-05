@@ -81,6 +81,14 @@ text = "加入房间"
 layout_mode = 2
 text = "图鉴与战绩"
 
+[node name="SettingsButton" type="Button" parent="LeftColumn/MenuBox"]
+layout_mode = 2
+text = "设置"
+
+[node name="QuitButton" type="Button" parent="LeftColumn/MenuBox"]
+layout_mode = 2
+text = "退出游戏"
+
 [node name="StatusLabel" type="Label" parent="LeftColumn/MenuBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.58, 0.65, 0.67, 1)
@@ -128,5 +136,5 @@ offset_right = -72.0
 offset_bottom = -20.0
 theme_override_colors/font_color = Color(0.48, 0.52, 0.54, 1)
 theme_override_font_sizes/font_size = 14
-text = "VERSION 0.5 · LOCAL PLAYTEST BUILD"
+text = "VERSION"
 horizontal_alignment = 2

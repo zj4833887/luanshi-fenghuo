@@ -21,7 +21,7 @@ const CHALLENGES := [
 
 func _ready() -> void:
     back_button.pressed.connect(_on_back_pressed)
-    back_button.text = "返 回"
+    back_button.text = "返回主菜单"
     UIFactory.prepare_button(back_button, Vector2(240, 48))
     back_button.grab_focus()
     _add_control_hint()

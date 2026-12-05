@@ -43,6 +43,11 @@ func _ready() -> void:
         first_button.grab_focus()
         _show_character(str(first_button.get_meta("character_id", "guanyu")))
 
+func _unhandled_input(event: InputEvent) -> void:
+    if event.is_action_pressed("ui_cancel"):
+        get_viewport().set_input_as_handled()
+        _on_back_pressed()
+
 
 func _make_character_card(character_id: String, character: Dictionary) -> Button:
     var button := Button.new()

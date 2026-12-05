@@ -1,6 +1,7 @@
 extends Control
 
 const NETWORK_LOBBY_SCENE := preload("res://game/scenes/network/network_lobby.tscn")
+const SETTINGS_SCENE := preload("res://game/scenes/ui/settings_panel.tscn")
 
 @onready var host_button: Button = $LeftColumn/MenuBox/HostButton
 @onready var continue_button: Button = $LeftColumn/MenuBox/ContinueButton
@@ -8,9 +9,13 @@ const NETWORK_LOBBY_SCENE := preload("res://game/scenes/network/network_lobby.ts
 @onready var address_input: LineEdit = $LeftColumn/MenuBox/AddressInput
 @onready var join_button: Button = $LeftColumn/MenuBox/JoinButton
 @onready var codex_button: Button = $LeftColumn/MenuBox/CodexButton
+@onready var settings_button: Button = $LeftColumn/MenuBox/SettingsButton
+@onready var quit_button: Button = $LeftColumn/MenuBox/QuitButton
 @onready var status_label: Label = $LeftColumn/MenuBox/StatusLabel
+@onready var version_label: Label = $VersionLabel
 
 var last_address: String = "127.0.0.1"
+var _settings_panel: Control = null
 
 func _ready() -> void:
 	UIFactory.style_screen(self, "res://assets/backgrounds/chapter2.png")
@@ -19,11 +24,25 @@ func _ready() -> void:
 	UIFactory.prepare_button(host_button)
 	UIFactory.prepare_button(join_button)
 	UIFactory.prepare_button(codex_button)
+	UIFactory.prepare_button(settings_button)
+	UIFactory.prepare_button(quit_button)
+	_refresh_continue_button()
+	var focus_chain: Array = []
+	if continue_button.visible:
+		focus_chain.append(continue_button)
+	focus_chain.append_array([
+		single_player_button, host_button, address_input,
+		join_button, codex_button, settings_button, quit_button,
+	])
+	UIFactory.link_focus_vertical(focus_chain)
 	continue_button.pressed.connect(_on_continue_pressed)
 	host_button.pressed.connect(_on_host_pressed)
 	single_player_button.pressed.connect(_on_single_player_pressed)
 	join_button.pressed.connect(_on_join_pressed)
 	codex_button.pressed.connect(_on_codex_pressed)
+	settings_button.pressed.connect(_on_settings_pressed)
+	quit_button.pressed.connect(_on_quit_pressed)
+	version_label.text = "VERSION %s" % str(ProjectSettings.get_setting("application/config/version", "0.0.0"))
 	NetworkManager.connection_failed.connect(_on_connection_failed)
 	NetworkManager.connected.connect(_on_connected)
 	NetworkManager.disconnected_from_host.connect(_on_disconnected_from_host)
@@ -32,11 +51,17 @@ func _ready() -> void:
 	NetworkManager.reconnect_failed.connect(_on_reconnect_failed)
 	NetworkManager.room_full.connect(_on_room_full)
 	AudioDirector.play_music("menu")
-	_refresh_continue_button()
 	if continue_button.visible:
 		continue_button.grab_focus()
 		return
 	single_player_button.grab_focus()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _settings_panel != null and is_instance_valid(_settings_panel) and _settings_panel.visible:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_on_quit_pressed()
 
 func _refresh_continue_button() -> void:
 	var has_run := RunState != null and RunState.has_save()
@@ -124,3 +149,16 @@ func _on_connected() -> void:
 
 func _on_codex_pressed() -> void:
 	get_tree().change_scene_to_file("res://game/scenes/menus/codex_screen.tscn")
+
+func _on_settings_pressed() -> void:
+	if _settings_panel == null or not is_instance_valid(_settings_panel):
+		_settings_panel = SETTINGS_SCENE.instantiate()
+		add_child(_settings_panel)
+		_settings_panel.closed.connect(_on_settings_closed)
+	_settings_panel.open()
+
+func _on_settings_closed() -> void:
+	settings_button.grab_focus()
+
+func _on_quit_pressed() -> void:
+	get_tree().quit()

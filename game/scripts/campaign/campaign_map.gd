@@ -94,6 +94,11 @@ func set_chapter(value: String) -> void:
         current_layer = Progression.get_chapter_layer(chapter_id)
         _show_layer()
 
+func _unhandled_input(event: InputEvent) -> void:
+    if event.is_action_pressed("ui_cancel"):
+        get_viewport().set_input_as_handled()
+        _on_open_chapter_selector()
+
 func _show_layer() -> void:
     for child in options_box.get_children():
         child.queue_free()
