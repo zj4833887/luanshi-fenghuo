@@ -11,27 +11,27 @@ polygon = PackedVector2Array(110, 0, 77, 77, 0, 110, -77, 77, -110, 0, -77, -77,
 
 [node name="Drum" type="Polygon2D" parent="."]
 color = Color(0.235294, 0.180392, 0.137255, 1)
-polygon = PackedVector2Array(-46, -34, -34, -46, 34, -46, 46, -34, 46, 26, 34, 36, -34, 36, -46, 26)
+polygon = PackedVector2Array(-34, -26, -24, -36, 24, -36, 34, -26, 34, 18, 24, 28, -24, 28, -34, 18)
 
 [node name="DrumRim" type="Polygon2D" parent="."]
 color = Color(0.596078, 0.431373, 0.196078, 1)
-polygon = PackedVector2Array(-46, -34, -34, -46, 34, -46, 46, -34, 46, -28, 34, -38, -34, -38, -46, -28)
+polygon = PackedVector2Array(-34, -26, -24, -36, 24, -36, 34, -26, 34, -21, 24, -31, -24, -31, -34, -21)
 
 [node name="DrumHead" type="Polygon2D" parent="."]
 color = Color(0.803922, 0.670588, 0.454902, 1)
-polygon = PackedVector2Array(-30, -40, 30, -40, 36, -30, 30, -20, -30, -20, -36, -30)
+polygon = PackedVector2Array(-21, -32, 21, -32, 27, -24, 21, -16, -21, -16, -27, -24)
 
 [node name="DrumStudLeft" type="Polygon2D" parent="."]
 color = Color(0.909804, 0.760784, 0.396078, 1)
-polygon = PackedVector2Array(-42, -14, -37, -14, -37, -9, -42, -9)
+polygon = PackedVector2Array(-31, -8, -27, -8, -27, -4, -31, -4)
 
 [node name="DrumStudRight" type="Polygon2D" parent="."]
 color = Color(0.909804, 0.760784, 0.396078, 1)
-polygon = PackedVector2Array(37, -14, 42, -14, 42, -9, 37, -9)
+polygon = PackedVector2Array(27, -8, 31, -8, 31, -4, 27, -4)
 
 [node name="DrumStrap" type="Polygon2D" parent="."]
 color = Color(0.345098, 0.117647, 0.0862745, 1)
-polygon = PackedVector2Array(-44, 2, 44, 2, 44, 10, -44, 10)
+polygon = PackedVector2Array(-33, 4, 33, 4, 33, 10, -33, 10)
 
 [node name="Pole" type="Polygon2D" parent="."]
 color = Color(0.176471, 0.176471, 0.176471, 1)
@@ -39,7 +39,15 @@ polygon = PackedVector2Array(-5, -130, 5, -130, 5, 10, -5, 10)
 
 [node name="Banner" type="Polygon2D" parent="."]
 color = Color(0.752941, 0.223529, 0.223529, 1)
-polygon = PackedVector2Array(5, -124, 92, -106, 64, -78, 92, -50, 5, -64)
+polygon = PackedVector2Array(5, -124, 86, -110, 74, -98, 92, -86, 70, -76, 84, -62, 5, -52)
+
+[node name="BannerFold" type="Polygon2D" parent="."]
+color = Color(0.435294, 0.0941176, 0.0862745, 0.85)
+polygon = PackedVector2Array(5, -124, 30, -119, 30, -57, 5, -52)
+
+[node name="BannerTrim" type="Polygon2D" parent="."]
+color = Color(0.858824, 0.686275, 0.301961, 0.9)
+polygon = PackedVector2Array(5, -124, 86, -110, 83, -105, 5, -119)
 
 [node name="Label" type="Label" parent="."]
 offset_left = -120.0
