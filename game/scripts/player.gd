@@ -3,6 +3,7 @@ extends CharacterBody2D
 const ItemDatabase := preload("res://game/scripts/item_database.gd")
 const ItemRuntime := preload("res://game/scripts/combat/item_runtime.gd")
 const CharacterDatabase := preload("res://game/scripts/characters/character_database.gd")
+const LightingPipeline := preload("res://game/scripts/environment/lighting_pipeline.gd")
 const GuanyuSkills := preload("res://game/scripts/characters/skills/guanyu_skills.gd")
 const ZhaoyunSkills := preload("res://game/scripts/characters/skills/zhaoyun_skills.gd")
 const ZhangfeiSkills := preload("res://game/scripts/characters/skills/zhangfei_skills.gd")
@@ -226,6 +227,7 @@ func _ready() -> void:
     camera.zoom = _base_camera_zoom
     camera.offset = Vector2(0.0, CAMERA_VERTICAL_BIAS)
     _build_depth_shadow()
+    _setup_hero_fill_light()
     _item_runtime = ItemRuntime.new()
     _item_runtime.name = "ItemRuntime"
     add_child(_item_runtime)
@@ -243,6 +245,26 @@ func _build_depth_shadow() -> void:
     _shadow.position = Vector2(0.0, 44.0)
     _shadow.z_index = -1
     add_child(_shadow)
+
+## A small fill light that only affects the hero (light layer 2). The painted
+## frames are baked with deep self-shadows, so in dusk chapters the scene key
+## light left the hero as a black cut-out with a bright rim. This keeps the
+## silhouette readable without brightening the ground or the enemies.
+func _setup_hero_fill_light() -> void:
+    if sprite != null:
+        sprite.light_mask = sprite.light_mask | 2
+    if visual != null:
+        visual.light_mask = visual.light_mask | 2
+    var fill := PointLight2D.new()
+    fill.name = "HeroFillLight"
+    fill.texture = LightingPipeline.radial_texture()
+    fill.color = Color(1.0, 0.95, 0.88)
+    fill.energy = 0.30
+    fill.texture_scale = 1.25
+    fill.position = Vector2(0.0, -62.0)
+    fill.shadow_enabled = false
+    fill.range_item_cull_mask = 2
+    add_child(fill)
 
 func setup_network_owner(owner_id: int, local: bool) -> void:
     network_owner_id = owner_id

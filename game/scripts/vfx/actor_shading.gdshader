@@ -12,18 +12,24 @@ render_mode blend_mix;
 //      contact darkening toward the front lane.
 // Everything is uniform-driven so gameplay code can key it off depth_offset.
 
-uniform float outline_pixels : hint_range(0.0, 6.0) = 2.0;
+uniform float outline_pixels : hint_range(0.0, 6.0) = 1.2;
 uniform vec4 outline_color : source_color = vec4(0.055, 0.040, 0.030, 1.0);
-uniform float outline_strength : hint_range(0.0, 1.0) = 0.62;
+// The actor strips already carry painted edges. A heavy ink contour plus a
+// strong additive rim turned them into glowing stickers on the painted
+// backdrop, so both stay subtle: they only separate the silhouette.
+uniform float outline_strength : hint_range(0.0, 1.0) = 0.28;
 
 uniform vec4 rim_color : source_color = vec4(1.0, 0.88, 0.66, 1.0);
-uniform float rim_strength : hint_range(0.0, 1.5) = 0.42;
+uniform float rim_strength : hint_range(0.0, 1.5) = 0.12;
 uniform vec2 rim_direction = vec2(-0.72, -0.69);
 
 uniform float depth_shade : hint_range(-1.0, 1.0) = 0.0;
 uniform vec4 haze_color : source_color = vec4(0.46, 0.50, 0.58, 1.0);
 uniform float haze_max : hint_range(0.0, 0.6) = 0.24;
 uniform float front_darken : hint_range(0.0, 0.4) = 0.10;
+// Screen-lift the darkest pixels a touch. The painted figures are baked with
+// deep self-shadows; without this they read as black cut-outs in dusk levels.
+uniform float fill_lift : hint_range(0.0, 0.2) = 0.05;
 
 void fragment() {
 	vec4 tex = texture(TEXTURE, UV);
@@ -50,6 +56,7 @@ void fragment() {
 
 		float back = clamp(-depth_shade, 0.0, 1.0);
 		float front = clamp(depth_shade, 0.0, 1.0);
+		col = 1.0 - (1.0 - clamp(col, 0.0, 1.0)) * (1.0 - fill_lift);
 		col = mix(col, haze_color.rgb, back * haze_max);
 		col *= 1.0 - front * front_darken;
 	}
