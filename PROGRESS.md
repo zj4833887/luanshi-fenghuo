@@ -136,6 +136,10 @@ DY/luanshi-fenghuo/
   `network_4p_smoke.tscn`、`rpc_hardening_smoke.tscn`。
 - 倒地救援：倒地计时 → 救援进度 → 30% 血复活 → 1.5s 无敌，
   测试 `tests/downed_revive_smoke.tscn` 全 PASS。
+- 波次按人数缩放：`game/scripts/campaign/level_wave_director.gd` 按
+  `1 + 0.45 × (人数-1)` 放大编写数量（上限 2.6×），并同步收紧出怪间隔。
+  此前房间制波次是写死数量，4 人局反而比单人轻松。
+  测试 `tests/squad_scaling_smoke.tscn` 18/0。
 
 ### 4.7 表现、UI 与音频
 
@@ -174,7 +178,8 @@ DY/luanshi-fenghuo/
 4. **Boss 专属战场/阶段仍不足**：技能有差异，但多数 Boss 仍复用通用
    场景与 AI 骨架，缺少专属机制与专属配乐。
 5. **章节机制偏浅**：六个机制已能运行，但缺关卡级调参、组合与教学提示。
-6. **精英词缀的召唤/火矢行为**仍不完整（护盾/狂暴已完整）。
+6. ~~精英词缀的召唤/火矢行为未生效~~ —— 已核实为**误报**：四个词缀全部有
+   真实行为，`tests/affix_smoke.tscn` 19/0 覆盖召唤刷兵与火矢点燃。
 7. **遗物没有 Boss 专属保底池**，仍混在普通掉落里。
 8. **交互物迟加入状态不完整**：宝箱/神龛的“已开启”状态不一定随快照恢复。
 

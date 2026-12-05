@@ -22,6 +22,13 @@ const AFFIX_NAMES := {
 const HUD_UPDATE_INTERVAL := 0.2
 const HUD_HINT_DURATION := 0.25
 const BOSS_CLEAR_DELAY := 2.0
+## Authored wave counts are tuned for one player. Co-op is the headline
+## feature, so each extra hero adds a share of the wave instead of just
+## splitting the same four enemies. 0.45/player keeps a 4-person room at about
+## 2.3x solo pressure, matching how the budget director scales the linear flow.
+const EXTRA_PLAYER_SHARE := 0.45
+## Cap the multiplier so a thin late-game wave never becomes a crowd.
+const MAX_SQUAD_MULTIPLIER := 2.6
 
 var level_id: String = ""
 var difficulty_tier: int = 1
@@ -135,6 +142,32 @@ func current_wave() -> int:
 func total_waves() -> int:
     return _waves.size()
 
+## How many times bigger the current wave is than authored, purely from squad
+## size. Exposed for tests and the HUD so the number is auditable.
+func count_ratio() -> float:
+    return _squad_ratio(_player_total())
+
+func _player_total() -> int:
+    return get_tree().get_nodes_in_group("players").size()
+
+static func _squad_ratio(player_total: int) -> float:
+    if player_total <= 1:
+        return 1.0
+    return minf(1.0 + EXTRA_PLAYER_SHARE * float(player_total - 1), MAX_SQUAD_MULTIPLIER)
+
+## Round the authored count up to the squad size. Small authored groups (1-2)
+## grow at half weight so a single-objective wave never becomes a crowd.
+static func _scale_count(count: int, player_total: int) -> int:
+    if count <= 0 or player_total <= 1:
+        return count
+    var ratio := _squad_ratio(player_total)
+    if count <= 2:
+        ratio = 1.0 + (ratio - 1.0) * 0.5
+    return maxi(count, int(round(float(count) * ratio)))
+
+func _squad_count(count: int) -> int:
+    return _scale_count(count, _player_total())
+
 func get_phase() -> String:
     return _phase
 
@@ -205,9 +238,13 @@ func _begin_current_wave() -> void:
     for spawn in wave.get("spawns", []):
         var enemy_type := str(spawn[0])
         var count := int(spawn[1])
+        count = _squad_count(count)
         for _i in count:
             _spawn_queue.append(enemy_type)
     _spawn_interval = float(wave.get("interval", 0.8))
+    # More bodies on the same cadence turns a wave into a queue. Tighten the
+    # interval with the squad size, but never below a readable 0.34s.
+    _spawn_interval = clampf(_spawn_interval / sqrt(maxf(count_ratio(), 1.0)), 0.34, 1.2)
     _spawn_timer = 0.0
     wave_started.emit(_wave_index, _waves.size())
     _announce("第 %d / %d 波" % [_wave_index + 1, _waves.size()])
