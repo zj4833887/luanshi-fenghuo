@@ -10,9 +10,10 @@ const RoomGraph := preload("res://game/scripts/campaign/room_graph.gd")
 
 const CELL := 22.0
 const PAD := 8.0
-## Panel budget. Must match the anchored rect in game_hud.gd (210 x 100), with
-## room left at the bottom for the depth/explored caption.
-const MAX_WIDTH := 210.0
+## Panel budget. Must match the anchored rect in game_hud.gd (250 x 100), with
+## room left at the bottom for the depth/explored caption. 250 is the chip's
+## width above it, so the two panels read as one left-hand column.
+const MAX_WIDTH := 250.0
 const MAX_HEIGHT := 76.0
 
 # The map sits on top of the painted palisade banner, and at 0.78 alpha the

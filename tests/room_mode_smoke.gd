@@ -172,8 +172,8 @@ func _map_layout_fits_every_size() -> bool:
                     return false
                 if p.x - cell * 0.5 < 0.0 or p.y - cell * 0.5 < 0.0:
                     return false
-                # Panel budget: 210 wide, 100 tall (see MAX_WIDTH / MAX_HEIGHT).
-                if p.x + cell * 0.5 > 210.0 or p.y + cell * 0.5 > 76.0:
+                # Panel budget: 250 wide, 76 tall (see MAX_WIDTH / MAX_HEIGHT).
+                if p.x + cell * 0.5 > 250.0 or p.y + cell * 0.5 > 76.0:
                     return false
     return true
 

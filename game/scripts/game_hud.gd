@@ -142,9 +142,10 @@ func _build_ui() -> void:
     room_map.name = "RoomMap"
     room_map.visible = false
     root.add_child(room_map)
-    # Sits flush under the chip (which ends at y=104) instead of at 112 with a
-    # 10px gap, and stops at 214 so it clears the palisade banner below.
-    _anchor(room_map, 0.0, 0.0, 0.0, 0.0, 36, 106, 246, 202)
+    # Same 250px width as the chip above, but with an 8px gap instead of a flush
+    # 2px one: at 2px the map's top border sat on the chip's gold rule and the
+    # card looked sliced. 212 still clears the palisade banner below.
+    _anchor(room_map, 0.0, 0.0, 0.0, 0.0, 36, 112, 286, 212)
 
     # Boss header -----------------------------------------------------------
     boss_panel = _chip_panel(root, Vector2(840, 78), Color(0.62, 0.18, 0.14, 0.95))
@@ -317,8 +318,30 @@ func _bar(parent: Control, pos: Vector2, bar_size: Vector2, fill: Color, edge: C
     bar.show_percentage = false
     bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
     var styles := UISkin.bar_styles(1, fill, edge)
-    bar.add_theme_stylebox_override("background", styles["background"])
-    bar.add_theme_stylebox_override("fill", styles["fill"])
+    # The 9-slice bar art carries 12px side margins. Any bar shorter than about
+    # 26px therefore squeezes the end caps into each other and leaves a stray
+    # bracket glyph on the right; the 6px progress and 4px dock bars both hit
+    # that. Below the art's minimum height use a flat fill so thin bars stay
+    # clean instead of showing a crushed cap.
+    var background: StyleBox = styles["background"]
+    if bar_size.y < 18.0 and background is StyleBoxTexture:
+        var flat := StyleBoxFlat.new()
+        flat.bg_color = Color(0.015, 0.020, 0.024, 0.92)
+        flat.border_color = Color(0.16, 0.15, 0.13, 1.0)
+        flat.set_border_width_all(1)
+        flat.set_corner_radius_all(2)
+        background = flat
+    var fill_style: StyleBox = styles["fill"]
+    if bar_size.y < 18.0 and fill_style is StyleBoxFlat:
+        # At 4-6px the fill's 1px border is as thick as the bar itself, so the
+        # leading edge reads as a bright vertical slash. Drop the border and
+        # keep only the rounded corners for thin progress/dock bars.
+        var thin_fill := (fill_style as StyleBoxFlat).duplicate() as StyleBoxFlat
+        thin_fill.set_border_width_all(0)
+        thin_fill.set_corner_radius_all(2)
+        fill_style = thin_fill
+    bar.add_theme_stylebox_override("background", background)
+    bar.add_theme_stylebox_override("fill", fill_style)
     bar.add_theme_font_size_override("font_size", 12)
     bar.add_theme_color_override("font_color", PAPER)
     parent.add_child(bar)

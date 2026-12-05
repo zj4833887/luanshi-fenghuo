@@ -1604,7 +1604,7 @@ func _setup_depth_floor() -> void:
     ground.add_child(depth_floor)
     # 必须和 player.gd 的 depth_limit 一致，否则地面画得比能走的地方窄，
     # 玩家走出地面边缘会看起来悬空。
-    var player_band := 230.0
+    var player_band := 300.0
     if player != null and is_instance_valid(player):
         player_band = float(player.get("depth_limit"))
     depth_floor.set("depth_top", -player_band)
