@@ -3,6 +3,8 @@ extends CanvasLayer
 const CharacterDatabase := preload("res://game/scripts/characters/character_database.gd")
 const UISkin := preload("res://game/scripts/ui/ui_skin.gd")
 const RoomMapPanel := preload("res://game/scripts/environment/room_map_panel.gd")
+const DialogueBoxScene := preload("res://game/scenes/story/dialogue_box.tscn")
+const DialogueDatabaseScript := preload("res://game/scripts/story/dialogue_database.gd")
 
 const INK := Color(0.035, 0.043, 0.050)
 const PAPER := Color(0.93, 0.90, 0.82)
@@ -73,6 +75,7 @@ var downed_hint: Label
 var downed_bar: ProgressBar
 var teammate_down_panel: Panel
 var teammate_down_label: Label
+var dialogue_layer: Control = null
 
 var objective_manager: Node = null
 var point_general_platform: Node = null
@@ -91,15 +94,65 @@ var _downed_tracking: bool = false
 var _downed_display_remaining: float = 0.0
 var _downed_display_total: float = 0.0
 var _last_downed_reported: float = -1.0
+static var _seen_dialogue_triggers: Dictionary = {}
 
 
 func _ready() -> void:
     _build_ui()
+    _build_dialogue_layer()
     _update_network_label()
     _connect_players()
     get_tree().node_added.connect(_on_node_added)
     NetworkManager.host_left.connect(_on_host_left)
     NetworkManager.reconnect_failed.connect(_on_reconnect_failed)
+
+
+## 剧情对白挂在独立 CanvasLayer 上，不参与 HUD 的布局与血条刷新。
+## 这样房间地图、Boss 条、倒地面板都不会被对白框挤压或遮挡。
+func _build_dialogue_layer() -> void:
+    var layer := CanvasLayer.new()
+    layer.name = "DialogueLayer"
+    layer.layer = 8
+    add_child(layer)
+    dialogue_layer = DialogueBoxScene.instantiate() as Control
+    if dialogue_layer == null:
+        return
+    layer.add_child(dialogue_layer)
+
+
+## 关卡控制器与 Boss 出场通过这个入口播对白；trigger 缺失时播放器自行忽略。
+func show_dialogue(trigger_id: String) -> void:
+    if dialogue_layer == null or not is_instance_valid(dialogue_layer):
+        return
+    if not dialogue_layer.has_method("play"):
+        return
+    dialogue_layer.call("play", trigger_id)
+
+
+## 每局只播一次。用 run_seed + trigger_id 作键，HUD 重建后仍然有效；
+## 先确认 trigger 存在再登记，避免拼错的 id 把同名对白永久吞掉。
+func show_dialogue_once(trigger_id: String, once_per_run: bool = true) -> void:
+    if dialogue_layer == null or not is_instance_valid(dialogue_layer):
+        return
+    if not dialogue_layer.has_method("play"):
+        return
+    if once_per_run:
+        if not DialogueDatabaseScript.has_trigger(trigger_id):
+            return
+        var run_seed: int = GameState.run_seed if GameState != null else 0
+        var seen_key := "%d:%s" % [run_seed, trigger_id]
+        if _seen_dialogue_triggers.has(seen_key):
+            return
+        _seen_dialogue_triggers[seen_key] = true
+    dialogue_layer.call("play", trigger_id)
+
+
+func is_dialogue_playing() -> bool:
+    if dialogue_layer == null or not is_instance_valid(dialogue_layer):
+        return false
+    if not dialogue_layer.has_method("is_playing"):
+        return false
+    return bool(dialogue_layer.call("is_playing"))
 
 
 func _build_ui() -> void:

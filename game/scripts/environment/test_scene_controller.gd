@@ -131,6 +131,7 @@ func _ready() -> void:
         if _is_non_battle_level():
             spawner.set_physics_process(false)
     _setup_players()
+    _play_intro_dialogue()
 
     if NetworkManager.is_network_active():
         if NetworkManager.is_host:
@@ -174,6 +175,14 @@ func _ready() -> void:
     add_child(result_screen)
     result_screen.restart_requested.connect(_request_restart)
     result_screen.map_requested.connect(_request_return_map)
+
+
+## 章节开场对白只在主机/离线播放，客户端跟随主机同步的战斗流程。
+func _play_intro_dialogue() -> void:
+    if NetworkManager.is_network_active() and not NetworkManager.is_host:
+        return
+    _get_hud().show_dialogue_once("%s_intro" % chapter_id, true)
+
 
 func _initialize_seed() -> void:
     if run_seed == 0:
@@ -2004,6 +2013,8 @@ func _spawn_boss() -> void:
             boss.apply_cycle_scale(cycle_count)
         boss.boss_defeated.connect(_on_boss_defeated)
         _boss_nodes.append(boss)
+        if index == 0:
+            _get_hud().show_dialogue_once("boss_%s" % boss_id, true)
         if NetworkManager.is_network_active() and multiplayer.is_server():
             NetworkManager.broadcast_to_ready(self, "_spawn_boss_remote", [
                 boss.global_position,
@@ -2092,6 +2103,7 @@ func _spawn_boss_remote(
     if _boss_node == null or not is_instance_valid(_boss_node):
         _boss_node = boss
         _get_hud().show_boss_bar(boss)
+        _get_hud().show_dialogue_once("boss_%s" % boss_id, true)
 
 func _spawn_general() -> void:
     _general_alive = true
