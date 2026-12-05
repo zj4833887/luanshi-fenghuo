@@ -2051,6 +2051,9 @@ func _spawn_boss() -> void:
     var boss_ids := BossDatabase.get_bosses_for_chapter(chapter_id)
     _boss_nodes.clear()
     var spawn_origin := Vector2(1440, 520)
+    # Squad size is read once per spawn so every boss in a multi-boss wave
+    # (颜良文丑 / 孟获祝融) shares the same tuning.
+    var squad_total := _live_player_total()
     for index in boss_ids.size():
         var boss := BOSS_SCENE.instantiate()
         var boss_id: String = boss_ids[index]
@@ -2058,6 +2061,8 @@ func _spawn_boss() -> void:
             boss.configure(boss_id)
         if boss.has_method("apply_run_difficulty"):
             boss.apply_run_difficulty(difficulty)
+        if boss.has_method("apply_squad_size"):
+            boss.apply_squad_size(squad_total)
         add_child(boss)
         boss.global_position = spawn_origin + Vector2(index * 170.0, 0.0)
         if boss.has_method("apply_cycle_scale"):
@@ -2304,6 +2309,15 @@ func _on_boss_defeated() -> void:
     result_screen.show_result(true, summary)
     if NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(self, "_client_show_result", [true, summary])
+
+## How many heroes are actually in this battle. Used by the boss squad scaling
+## so a 4-person room fights a boss sized for 4 people. Falls back to 1 when the
+## group has not populated yet (offline boot, early headless tests).
+func _live_player_total() -> int:
+    var total := get_tree().get_nodes_in_group("players").size()
+    if total <= 0:
+        total = _player_nodes.size()
+    return maxi(total, 1)
 
 @rpc("authority", "call_remote", "reliable")
 func _client_show_result(victory: bool, detail: String) -> void:

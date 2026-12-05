@@ -19,6 +19,12 @@ const PHASE_THRESHOLD := 0.5
 const MIN_SKILL_INTERVAL := 1.2
 const PHASE_TINT := Color(1.28, 0.7, 0.66, 1.0)
 const PHASE_FLASH_DURATION := 0.4
+## Boss squad scaling: health per extra hero, the hard cap, and how much the
+## ability cadence tightens per extra hero. See apply_squad_size().
+const EXTRA_PLAYER_HEALTH_SHARE := 0.75
+const MAX_BOSS_SQUAD_MULTIPLIER := 3.6
+const ABILITY_RAMP_PER_PLAYER := 0.08
+const MIN_ABILITY_RAMP_FLOOR := 0.68
 
 var boss_id: String = "zhangjiao"
 var boss_name: String = ""
@@ -27,6 +33,8 @@ var ability_ids: Array[String] = []
 var phase_skill_ids: Array[String] = []
 var phase_threshold: float = PHASE_THRESHOLD
 var skill_interval: float = 4.0
+## One-shot guard for apply_squad_size(); reset by configure().
+var _squad_scaling_applied: bool = false
 
 var _ability_timer: float = 4.0
 var _skill_index: int = 0
@@ -115,6 +123,8 @@ func configure(id_value: String) -> void:
     boss_name = str(_config.get("name", "Boss"))
     maximum_health = int(_config.get("health", 800))
     current_health = maximum_health
+    # configure() re-bakes authored stats, so the squad guard starts over.
+    _squad_scaling_applied = false
     attack_damage = int(_config.get("damage", 22))
     move_speed = float(_config.get("speed", 100.0))
     attack_interval = float(_config.get("interval", 2.0))
@@ -175,6 +185,31 @@ func apply_run_difficulty(tier: int) -> void:
         int(round(float(coin_count) * (1.0 + 0.08 * steps))), coin_count
     )
     skill_interval = maxf(skill_interval * (1.0 - 0.04 * steps), MIN_SKILL_INTERVAL)
+
+## Squad scaling for the finale. Authored boss health is the solo tuning, so a
+## 4-person room deleted a boss in roughly a quarter of the time and the fight
+## stopped reading as a finale. Health grows close to linearly while the ability
+## cadence tightens, so more players means a denser fight, not just a longer one.
+## Called before the boss enters the tree; solo (1 player) is a no-op.
+func apply_squad_size(player_total: int) -> void:
+    if player_total <= 1:
+        return
+    # Scaling is relative to whatever the boss currently holds, so a second
+    # call (late-join refresh, director retry) must not compound the multiplier.
+    if _squad_scaling_applied:
+        return
+    _squad_scaling_applied = true
+    var ratio := minf(
+        1.0 + EXTRA_PLAYER_HEALTH_SHARE * float(player_total - 1),
+        MAX_BOSS_SQUAD_MULTIPLIER
+    )
+    maximum_health = maxi(int(round(float(maximum_health) * ratio)), maximum_health)
+    current_health = maximum_health
+    # Damage per hit stays authored; the pressure comes from acting more often.
+    skill_interval = maxf(
+        skill_interval * (1.0 - ABILITY_RAMP_PER_PLAYER * float(player_total - 1)),
+        skill_interval * MIN_ABILITY_RAMP_FLOOR
+    )
 
 func get_skill_ids() -> Array[String]:
     var copy: Array[String] = []
