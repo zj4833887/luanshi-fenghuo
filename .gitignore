@@ -43,3 +43,9 @@ art_incoming/_v7_pdf/
 # 真正入库的是切好的图层，这里只保留目录结构说明。
 art_incoming/bg/
 art_incoming/bg_v6_preview/
+
+# Export output. The exe is ~260MB and fully reproducible from the repo, so it
+# never belongs in git; only export_presets.cfg (the recipe) is tracked.
+build/
+# Downloaded Godot export templates (~853MB) live here only while packaging.
+_templates/

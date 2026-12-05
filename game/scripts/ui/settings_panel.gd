@@ -12,6 +12,17 @@ var _music_value: Label
 var _sfx_value: Label
 var _focus_controls: Array[Control] = []
 
+var _resolution_option: OptionButton
+var _quality_option: OptionButton
+var _frame_cap_option: OptionButton
+var _shake_slider: HSlider
+var _shake_value: Label
+var _damage_numbers_check: CheckButton
+var _rebind_button: Button
+## Set while the panel waits for the player to press a key to rebind.
+var _rebind_action: String = ""
+var _rebind_overlay: Control = null
+
 func _ready() -> void:
     UIFactory.apply_theme(self)
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -45,12 +56,29 @@ func _sync_from_settings() -> void:
     _sfx_slider.value = GameSettings.sfx_volume
     _vibration_check.button_pressed = GameSettings.vibration_enabled
     _fullscreen_check.button_pressed = GameSettings.fullscreen
+    if _resolution_option != null:
+        _resolution_option.select(clampi(
+            GameSettings.resolution_index, 0, GameSettings.RESOLUTIONS.size() - 1
+        ))
+    if _quality_option != null:
+        _quality_option.select(clampi(
+            GameSettings.quality_index, 0, GameSettings.QUALITY_TIERS.size() - 1
+        ))
+    if _frame_cap_option != null:
+        var cap_index := GameSettings.FRAME_CAPS.find(GameSettings.frame_cap)
+        _frame_cap_option.select(cap_index if cap_index >= 0 else 1)
+    if _shake_slider != null:
+        _shake_slider.value = GameSettings.screen_shake
+    if _damage_numbers_check != null:
+        _damage_numbers_check.button_pressed = GameSettings.damage_numbers
     _refresh_value_labels()
 
 func _refresh_value_labels() -> void:
     _master_value.text = "%d%%" % roundi(_master_slider.value * 100.0)
     _music_value.text = "%d%%" % roundi(_music_slider.value * 100.0)
     _sfx_value.text = "%d%%" % roundi(_sfx_slider.value * 100.0)
+    if _shake_value != null:
+        _shake_value.text = "%d%%" % roundi(_shake_slider.value * 100.0)
 
 func _build_ui() -> void:
     var backdrop := ColorRect.new()
@@ -144,6 +172,50 @@ func _build_ui() -> void:
     _fullscreen_check.toggled.connect(_on_fullscreen_toggled)
     _focus_controls.append(_fullscreen_check)
 
+    # --- display section ---
+    rows.add_child(_make_section_header("画面"))
+
+    _resolution_option = _add_option_row(
+        rows, "分辨率", "Resolution", GameSettings.RESOLUTION_LABELS
+    )
+    _resolution_option.item_selected.connect(_on_resolution_selected)
+    _focus_controls.append(_resolution_option)
+
+    _quality_option = _add_option_row(rows, "画质", "Quality", GameSettings.QUALITY_LABELS)
+    _quality_option.item_selected.connect(_on_quality_selected)
+    _focus_controls.append(_quality_option)
+
+    var cap_labels: Array[String] = []
+    for cap in GameSettings.FRAME_CAPS:
+        cap_labels.append("%d 帧" % int(cap))
+    _frame_cap_option = _add_option_row(rows, "帧率上限", "FrameCap", cap_labels)
+    _frame_cap_option.item_selected.connect(_on_frame_cap_selected)
+    _focus_controls.append(_frame_cap_option)
+
+    # --- accessibility section ---
+    rows.add_child(_make_section_header("辅助"))
+
+    _shake_slider = _add_slider_row(rows, "震屏强度", "Shake", 0.0, 1.0)
+    _shake_value = _last_value_label
+    _shake_slider.value_changed.connect(_on_shake_changed)
+    _focus_controls.append(_shake_slider)
+
+    _damage_numbers_check = _add_toggle_row(rows, "伤害数字", "DamageNumbers")
+    _damage_numbers_check.toggled.connect(_on_damage_numbers_toggled)
+    _focus_controls.append(_damage_numbers_check)
+
+    # --- controls section ---
+    rows.add_child(_make_section_header("操作"))
+
+    _rebind_button = Button.new()
+    _rebind_button.name = "RebindButton"
+    _rebind_button.text = "自定义按键"
+    _rebind_button.custom_minimum_size = Vector2(0, 54)
+    UIFactory.prepare_button(_rebind_button, Vector2(0, 54))
+    _rebind_button.pressed.connect(_on_rebind_pressed)
+    rows.add_child(_rebind_button)
+    _focus_controls.append(_rebind_button)
+
     column.add_child(UIFactory.make_hint_label())
 
     var back := Button.new()
@@ -235,3 +307,236 @@ func _on_vibration_toggled(pressed: bool) -> void:
 func _on_fullscreen_toggled(pressed: bool) -> void:
     if GameSettings != null:
         GameSettings.set_fullscreen(pressed)
+
+# ---------------------------------------------------------------- display
+
+## A small section rule with a caption, so a longer options list stays scannable.
+func _make_section_header(title: String) -> Control:
+    var box := VBoxContainer.new()
+    box.add_theme_constant_override("separation", 6)
+    var label := Label.new()
+    label.text = title
+    label.add_theme_font_size_override("font_size", 18)
+    label.add_theme_color_override("font_color", Color(0.72, 0.62, 0.42))
+    box.add_child(label)
+    var rule := ColorRect.new()
+    rule.color = Color(0.42, 0.34, 0.22, 0.55)
+    rule.custom_minimum_size = Vector2(0, 1)
+    box.add_child(rule)
+    return box
+
+func _add_option_row(parent: Node, label_text: String, tag: String,
+        options: Array) -> OptionButton:
+    var row := HBoxContainer.new()
+    row.name = "Row_%s" % tag
+    row.add_theme_constant_override("separation", 18)
+    parent.add_child(row)
+
+    var name_label := Label.new()
+    name_label.text = label_text
+    name_label.custom_minimum_size = Vector2(150, 0)
+    name_label.add_theme_font_size_override("font_size", 21)
+    name_label.add_theme_color_override("font_color", Color(0.90, 0.87, 0.78))
+    row.add_child(name_label)
+
+    var option := OptionButton.new()
+    option.name = "Option_%s" % tag
+    option.focus_mode = Control.FOCUS_ALL
+    option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    option.custom_minimum_size = Vector2(0, 44)
+    option.add_theme_font_size_override("font_size", 19)
+    for index in options.size():
+        option.add_item(str(options[index]), index)
+    row.add_child(option)
+    return option
+
+func _on_resolution_selected(index: int) -> void:
+    if GameSettings != null:
+        GameSettings.set_resolution_index(index)
+
+func _on_quality_selected(index: int) -> void:
+    if GameSettings != null:
+        GameSettings.set_quality_index(index)
+
+func _on_frame_cap_selected(index: int) -> void:
+    if GameSettings != null:
+        GameSettings.set_frame_cap(int(GameSettings.FRAME_CAPS[index]))
+
+# ---------------------------------------------------------------- accessibility
+
+func _on_shake_changed(value: float) -> void:
+    if GameSettings != null:
+        GameSettings.set_screen_shake(value)
+    if _shake_value != null:
+        _shake_value.text = "%d%%" % int(round(value * 100.0))
+
+func _on_damage_numbers_toggled(pressed: bool) -> void:
+    if GameSettings != null:
+        GameSettings.set_damage_numbers(pressed)
+
+# ---------------------------------------------------------------- rebinding
+
+func _on_rebind_pressed() -> void:
+    _open_rebind_overlay()
+
+## The rebind list is built from GameSettings.REBINDABLE_ACTIONS so it can never
+## drift from what the settings layer is willing to persist.
+func _open_rebind_overlay() -> void:
+    if _rebind_overlay != null and is_instance_valid(_rebind_overlay):
+        return
+    _rebind_overlay = Control.new()
+    _rebind_overlay.name = "RebindOverlay"
+    _rebind_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    _rebind_overlay.process_mode = Node.PROCESS_MODE_ALWAYS
+    add_child(_rebind_overlay)
+
+    var dim := ColorRect.new()
+    dim.color = Color(0.02, 0.02, 0.03, 0.86)
+    dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    _rebind_overlay.add_child(dim)
+
+    var panel := PanelContainer.new()
+    panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+    panel.custom_minimum_size = Vector2(680, 620)
+    panel.add_theme_stylebox_override("panel", UIFactory.make_panel_style())
+    _rebind_overlay.add_child(panel)
+
+    var column := VBoxContainer.new()
+    column.add_theme_constant_override("separation", 10)
+    panel.add_child(column)
+
+    var title := Label.new()
+    title.text = "自定义按键"
+    title.add_theme_font_size_override("font_size", 26)
+    title.add_theme_color_override("font_color", Color(0.95, 0.88, 0.68))
+    column.add_child(title)
+
+    var hint := Label.new()
+    hint.text = "点击按键名后按下新按键；Esc 取消，Delete 恢复默认。"
+    hint.add_theme_font_size_override("font_size", 16)
+    hint.add_theme_color_override("font_color", Color(0.66, 0.64, 0.58))
+    column.add_child(hint)
+
+    var scroll := ScrollContainer.new()
+    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    scroll.custom_minimum_size = Vector2(0, 420)
+    column.add_child(scroll)
+
+    var rows := VBoxContainer.new()
+    rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    rows.add_theme_constant_override("separation", 6)
+    scroll.add_child(rows)
+
+    for action in GameSettings.REBINDABLE_ACTIONS:
+        rows.add_child(_make_rebind_row(str(action)))
+
+    var footer := HBoxContainer.new()
+    footer.add_theme_constant_override("separation", 12)
+    column.add_child(footer)
+
+    var reset := Button.new()
+    reset.text = "恢复默认"
+    reset.custom_minimum_size = Vector2(0, 52)
+    UIFactory.prepare_button(reset, Vector2(0, 52))
+    reset.pressed.connect(_on_reset_bindings)
+    footer.add_child(reset)
+
+    var close_button := Button.new()
+    close_button.text = "关 闭"
+    close_button.custom_minimum_size = Vector2(0, 52)
+    UIFactory.prepare_button(close_button, Vector2(0, 52))
+    close_button.pressed.connect(_close_rebind_overlay)
+    footer.add_child(close_button)
+
+func _make_rebind_row(action: String) -> Control:
+    var row := HBoxContainer.new()
+    row.add_theme_constant_override("separation", 14)
+
+    var label := Label.new()
+    label.text = _action_display_name(action)
+    label.custom_minimum_size = Vector2(220, 0)
+    label.add_theme_font_size_override("font_size", 19)
+    label.add_theme_color_override("font_color", Color(0.88, 0.85, 0.76))
+    row.add_child(label)
+
+    var button := Button.new()
+    button.name = "Bind_%s" % action
+    button.text = GameSettings.binding_label(action)
+    button.custom_minimum_size = Vector2(0, 44)
+    button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    UIFactory.prepare_button(button, Vector2(0, 44))
+    button.set_meta("action", action)
+    button.pressed.connect(_on_rebind_action_pressed.bind(action, button))
+    row.add_child(button)
+    return row
+
+func _on_rebind_action_pressed(action: String, button: Button) -> void:
+    _rebind_action = action
+    button.text = "按下新按键…"
+
+## Captures the next key press while a rebind is armed. Runs in _input so it sees
+## the event before any gameplay handler consumes it.
+func _input(event: InputEvent) -> void:
+    if _rebind_action == "":
+        return
+    if not (event is InputEventKey):
+        return
+    var key_event := event as InputEventKey
+    if not key_event.pressed or key_event.echo:
+        return
+    get_viewport().set_input_as_handled()
+    var action := _rebind_action
+    _rebind_action = ""
+    if key_event.keycode == KEY_ESCAPE:
+        _refresh_rebind_labels()
+        return
+    var code := key_event.physical_keycode
+    if code == 0:
+        code = key_event.keycode
+    if code == KEY_DELETE:
+        GameSettings.reset_bindings()
+        _refresh_rebind_labels()
+        return
+    if GameSettings.set_binding(action, code):
+        _refresh_rebind_labels()
+    else:
+        # Refuse the change rather than silently stealing another action's key.
+        _refresh_rebind_labels()
+        _show_rebind_conflict()
+
+func _refresh_rebind_labels() -> void:
+    if _rebind_overlay == null or not is_instance_valid(_rebind_overlay):
+        return
+    for action in GameSettings.REBINDABLE_ACTIONS:
+        var button := _rebind_overlay.find_child("Bind_%s" % str(action), true, false)
+        if button is Button:
+            (button as Button).text = GameSettings.binding_label(str(action))
+
+func _show_rebind_conflict() -> void:
+    if _rebind_overlay == null or not is_instance_valid(_rebind_overlay):
+        return
+    var label := _rebind_overlay.find_child("RebindHint", true, false)
+    if label is Label:
+        (label as Label).text = "该按键已被占用，请换一个。"
+
+func _on_reset_bindings() -> void:
+    GameSettings.reset_bindings()
+    _refresh_rebind_labels()
+
+func _close_rebind_overlay() -> void:
+    _rebind_action = ""
+    if _rebind_overlay != null and is_instance_valid(_rebind_overlay):
+        _rebind_overlay.queue_free()
+    _rebind_overlay = null
+
+## Display names for rebindable actions. Declared at class scope because GDScript
+## does not allow a const inside a function.
+const ACTION_NAMES := {
+    "move_left": "左移", "move_right": "右移", "move_up": "上移", "move_down": "下移",
+    "jump": "跳跃", "attack": "攻击", "dash": "闪避", "skill": "技能",
+    "ultimate": "大招", "talisman": "锦囊", "revive": "救援",
+    "skill_1": "技能 1", "skill_2": "技能 2", "skill_3": "技能 3", "skill_4": "技能 4",
+}
+
+static func _action_display_name(action: String) -> String:
+    return str(ACTION_NAMES.get(action, action))
