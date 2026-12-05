@@ -28,6 +28,11 @@ const HERO_FPS := {
     "idle": 6.0, "walk": 12.0, "attack": 18.0, "skill": 15.0, "hit": 10.0, "death": 8.0,
 }
 
+## Shared silhouette treatment for every actor. The painted backdrops are soft
+## and the strips are hard-edged, so without an inked contour plus depth haze
+## the figures read as stickers pasted onto the scene.
+const ACTOR_SHADING := preload("res://game/scripts/vfx/actor_shading.gdshader")
+
 enum State { IDLE, WALK, ATTACK, SKILL, HIT, DEATH }
 
 @export var actor_id: String = "":
@@ -51,8 +56,11 @@ var _state_time_left: float = 0.0
 ## Extra perspective multiplier layered on top of display_height. The 2.5D
 ## depth lanes push back-lane actors slightly smaller without touching art.
 var depth_scale: float = 1.0
+var _shading: ShaderMaterial = null
+var _depth_shade: float = 0.0
 
 func _ready() -> void:
+    _ensure_shading()
     centered = true
     # Boss frames are single 768x768 images, so the 18-column strip grid must
     # not be applied on top of them or the sprite is sliced into slivers.
@@ -266,6 +274,26 @@ func set_depth_scale(value: float) -> void:
         return
     depth_scale = clamped
     _apply_scale()
+
+## Signed lane shading: -1 is the farthest back lane, +1 the front lane.
+## Kept separate from set_depth_scale because both the back and the front lane
+## shrink slightly, but only the back lane takes atmospheric haze.
+func set_depth_shade(value: float) -> void:
+    var clamped := clampf(value, -1.0, 1.0)
+    if is_equal_approx(clamped, _depth_shade):
+        return
+    _depth_shade = clamped
+    _ensure_shading()
+    if _shading != null:
+        _shading.set_shader_parameter("depth_shade", clamped)
+
+func _ensure_shading() -> void:
+    if _shading != null:
+        return
+    _shading = ShaderMaterial.new()
+    _shading.shader = ACTOR_SHADING
+    _shading.set_shader_parameter("depth_shade", _depth_shade)
+    material = _shading
 
 func set_facing(direction: int) -> void:
     _facing = 1 if direction >= 0 else -1

@@ -516,6 +516,8 @@ func _apply_depth_visual() -> void:
     var depth_ratio := absf(depth_offset) / maxf(depth_limit, 1.0)
     if sprite.has_method("set_depth_scale"):
         sprite.call("set_depth_scale", 1.0 - depth_ratio * 0.10)
+    if sprite.has_method("set_depth_shade"):
+        sprite.call("set_depth_shade", depth_offset / maxf(depth_limit, 1.0))
     sprite.position = _base_sprite_position + offset
     if visual != null:
         visual.position = _base_visual_position + offset
@@ -972,6 +974,8 @@ func _apply_roll_depth_visual() -> void:
     sprite.position = _base_sprite_position + offset
     var roll_scale: Vector2 = _base_sprite_scale * _current_lane_scale()
     sprite.scale = Vector2(roll_scale.x, roll_scale.y * 0.88)
+    if sprite.has_method("set_depth_shade"):
+        sprite.call("set_depth_shade", depth_offset / maxf(depth_limit, 1.0))
     if visual != null:
         visual.position = _base_visual_position + offset
     if _shadow != null:
