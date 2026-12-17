@@ -1,6 +1,6 @@
 # PROGRESS — 乱世烽火
 
-> 最后更新：2026-12-17，菜单英文链路与 v9 定版商店图接入（提交 `97fd96c`）。
+> 最后更新：2026-12-17，Windows `v0.6.1` 预览包已发布（代码提交 `5587500`）。
 > 本文件记录**当前真实状态**；细节以代码和 `tests/` 里的冒烟结果为准。
 > `docs/` 下部分旧文档（如 `docs/status-report.md` 的“主要缺口”章节）已滞后，
 > 提到“倒地救援未实现”“2.5D 未接主线”的地方不要再照做。
@@ -222,7 +222,8 @@ DY/luanshi-fenghuo/
 - 70 个 `*_smoke.tscn`（共 105 个测试/诊断场景）；`tests/artifacts/`、
   日志、构建产物均已 gitignore。
 - Windows 导出配置已就绪，本机已产出
-  `build/windows/LuanshiFenghuo.exe`（约 259 MB，产物不入库）。
+  `build/windows/LuanshiFenghuo.exe`（303,916,448 字节，版本 `0.6.1.0`，产物不入库）
+  与 `build/windows/LuanshiFenghuo_v0.6.1_win64.zip`（238,299,351 字节）。
 - 素材管线：`tools/slice_actor_sheets.py`（角色/杂兵/Boss 切片）、
   `tools/ingest_backgrounds.py`、`tools/slice_portraits.py`、
   `tools/make_boss_music.py`、`tools/make_steam_store_assets.py`。
@@ -233,14 +234,14 @@ DY/luanshi-fenghuo/
 
 ### P0 — 影响“别人能玩到”
 
-1. **4.4.1 分发包已在本机导出，仍缺异地干净电脑验证**：已下载 Godot 4.4.1
-   导出模板（D 盘 `_templates/4.4.1.stable/`，未入库），重新导出
-   `build/windows/LuanshiFenghuo.exe`（303,885,040 字节）并打成
-   `build/windows/LuanshiFenghuo_v0.6.0_win64.zip`（238,275,528 字节）。
-   新目录解压后无头与 Vulkan 离屏窗口启动均为退出码 0；还需拷到另一台
-   没装 Godot 的电脑验证。可分发 zip 已上传到 GitHub Release
-   `v0.6.0-preview`：`https://github.com/zj4833887/luanshi-fenghuo/releases/tag/v0.6.0-preview`
-   ，SHA-256 `79864727C014F225FF7F6FD236F568739779028E75F18377A864004F5B7F6AF4`。
+1. **4.4.1 分发包已在本机导出，仍缺异地干净电脑玩家验证**：已下载 Godot 4.4.1
+   导出模板（D 盘 `_templates/4.4.1.stable/`，未入库），从提交 `5587500`
+   重新导出 `build/windows/LuanshiFenghuo.exe`（303,916,448 字节）并打成
+   `build/windows/LuanshiFenghuo_v0.6.1_win64.zip`（238,299,351 字节）。
+   独立目录解压后的无头启动退出码为 0；还需拷到另一台没装 Godot 的电脑
+   双击验证完整流程。可分发 zip 已上传到 GitHub Release
+   `v0.6.1-preview`：`https://github.com/zj4833887/luanshi-fenghuo/releases/tag/v0.6.1-preview`
+   ，SHA-256 `2259AC7C55C40D55EBFC44818F57A679BB4F0FC460662D45C69026F1E57F375C`。
 2. ~~Steam 传输层未接~~ —— 已接：Steam Lobby + 公开房间列表 + 邀请浮层 +
    `SteamMultiplayerPeer` P2P（提交 `f8eab47`），测试 App ID 480。
    已补 Steam 平台层封装（成就/云存档/Rich Presence），仍缺：换成正式
@@ -308,17 +309,20 @@ DY/luanshi-fenghuo/
 6. 拉取画师提交 `a1e9a4a`，把 v9 定版 8 张商店图同名覆盖进
    `docs/steam-store/`；同时补齐选章、选难度、选将、战役地图、暂停与两套
    结算页的英文文案，并新增 `tests/localization_flow_smoke.tscn`（39/0）。
+7. 把版本升到 `0.6.1`，从提交 `5587500` 重新导出 Windows 包并上传为
+   GitHub Release `v0.6.1-preview`；独立解压启动退出码 0，远端附件大小与
+   SHA-256 均与本地一致。
 
 ## 7. 下一步建议
 
-1. **把 `build/windows/LuanshiFenghuo_v0.6.0_win64.zip` 拷到另一台没装 Godot 的
+1. **把 `build/windows/LuanshiFenghuo_v0.6.1_win64.zip` 拷到另一台没装 Godot 的
    电脑，双击验证主菜单、开一局和联机入口**；本机导出与解压启动已通过。
 2. **用两个真实 Steam 账号跨网络跑完整一局**（公开建房、邀请、加入、Boss、
    掉线重连、通关结算），再切换正式 App ID 并配置 Steamworks 后台。
 3. **4 名真人局域网/Steam 跑一整局**，重点观察 4 人难度、主机退出交接、
    长局内存与延迟；在现有 `run_quad.ps1` 基础上延长到 30–60 分钟。
 4. **用新版本重截 Steam 商店截图并制作预告片**：v9 胶囊/头图/库背景已定版，
-   但现有 6 张截图与 `v0.6.0-preview` 包早于本轮本地化，更新包后需重截。
+   但现有 6 张截图早于本轮本地化与 `v0.6.1-preview` 包，更新包后需重截。
 5. **继续打磨 Boss 专属阶段与章节组合**：优先把吕布/张角和火攻+风向
    做成能明显改变打法的机制，而不是只换颜色。
 6. **补全英文覆盖与 UI Theme**：章节剧情、角色/道具说明、结算页，以及
