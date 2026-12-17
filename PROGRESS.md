@@ -231,9 +231,12 @@ DY/luanshi-fenghuo/
 
 ### P0 — 影响“别人能玩到”
 
-1. **4.4.1 可分发包未重新导出验证**：`export_presets.cfg` 已更新到 0.6.0，
-   但本机仍是 4.2.2 时期导出的旧 exe；Godot 4.4.1 导出模板（约 1GB）
-   尚未下载，需下载后重新打包并在没装 Godot 的电脑双击验证。
+1. **4.4.1 分发包已在本机导出，仍缺异地干净电脑验证**：已下载 Godot 4.4.1
+   导出模板（D 盘 `_templates/4.4.1.stable/`，未入库），重新导出
+   `build/windows/LuanshiFenghuo.exe`（303,885,040 字节）并打成
+   `build/windows/LuanshiFenghuo_v0.6.0_win64.zip`（238,275,528 字节）。
+   新目录解压后无头与 Vulkan 离屏窗口启动均为退出码 0；还需拷到另一台
+   没装 Godot 的电脑验证。
 2. ~~Steam 传输层未接~~ —— 已接：Steam Lobby + 公开房间列表 + 邀请浮层 +
    `SteamMultiplayerPeer` P2P（提交 `f8eab47`），测试 App ID 480。
    已补 Steam 平台层封装（成就/云存档/Rich Presence），仍缺：换成正式
@@ -294,10 +297,14 @@ DY/luanshi-fenghuo/
    `steam_transport_smoke` 29/0（真实建/离 Lobby）、`all_levels_smoke` 309/0、
    `campaign_smoke` 45 关全 PASS、`ui_flow_smoke` 167/0；4 进程 30 秒
    `QUAD_SOAK_RESULT=PASS`；`verify_network_surface.ps1` 90 checks / 0 failed。
+5. 下载 Godot 4.4.1 Windows 导出模板并通过目录联接接入不占 C 盘；排除
+   `*.bak` 后重新导出 0.6.0 单 exe，并连同 GodotSteam DLL/说明打成 zip；
+   全新目录解压后 `--headless` 与 Vulkan 离屏窗口均启动成功、退出码 0。
 
 ## 7. 下一步建议
 
-1. **下载 Godot 4.4.1 导出模板并重新打 exe/zip**，先解决“最新代码能直接玩”。
+1. **把 `build/windows/LuanshiFenghuo_v0.6.0_win64.zip` 拷到另一台没装 Godot 的
+   电脑，双击验证主菜单、开一局和联机入口**；本机导出与解压启动已通过。
 2. **用两个真实 Steam 账号跨网络跑完整一局**（公开建房、邀请、加入、Boss、
    掉线重连、通关结算），再切换正式 App ID 并配置 Steamworks 后台。
 3. **4 名真人局域网/Steam 跑一整局**，重点观察 4 人难度、主机退出交接、
