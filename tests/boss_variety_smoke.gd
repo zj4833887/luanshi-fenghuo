@@ -49,6 +49,7 @@ func _check_boss(boss_id: String) -> void:
     )
     var config: Dictionary = BossDatabase.get_boss(boss_id)
     _check("%s:config_skills" % boss_id, config.has("skills") and config["skills"].size() >= 7)
+    _check("%s:signature_relic" % boss_id, str(config.get("relic", "")) != "")
     var phase_skills: Array = config.get("phase_skills", [])
     var phase_unique := {}
     for skill_id in phase_skills:

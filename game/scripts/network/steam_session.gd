@@ -129,6 +129,12 @@ func _on_lobby_joined(lobby: int, _permissions: int, _locked: bool, response: in
     if response != 1:
         lobby_failed.emit("加入 Steam 房间失败（结果码 %d）" % response)
         return
+    # Steam also emits lobby_joined for the host right after createLobby().
+    # That is not a client join request; only announce a join when we actually
+    # asked to join this lobby (or are reconnecting to it).
+    if pending_join_id == 0 or lobby != pending_join_id:
+        lobby_id = lobby
+        return
     lobby_id = lobby
     pending_join_id = 0
     lobby_joined_ok.emit(lobby)

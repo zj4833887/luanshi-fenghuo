@@ -1763,12 +1763,18 @@ func receive_authority_damage(amount: int, source_position: Vector2) -> void:
         _spawn_relic_reward()
         boss_defeated.emit()
 
-## Bosses are the only source of relics. Draw one the run does not already own,
-## so the drop is always a real upgrade instead of a duplicate pickup.
+## Bosses are the only source of relics. Prefer the boss's own signature relic
+## so each kill has a readable payoff, then fall back to any unclaimed relic
+## so the drop is still a real upgrade instead of a duplicate pickup.
 func _spawn_relic_reward() -> void:
     if not BattleAuthority.is_authority:
         return
-    var relic := ItemDatabase.get_unclaimed_relic(_owned_item_ids())
+    var preferred: Array = []
+    var config: Dictionary = BossDatabase.get_boss(boss_id)
+    var signature := str(config.get("relic", ""))
+    if signature != "":
+        preferred.append(signature)
+    var relic := ItemDatabase.get_unclaimed_relic_prefer(preferred, _owned_item_ids())
     if relic.is_empty():
         return
     var pickup := ITEM_PICKUP_SCENE.instantiate()

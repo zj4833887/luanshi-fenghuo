@@ -4,6 +4,7 @@ const BOSSES := {
     "zhangjiao": {
         "name": "张角",
         "title": "天公将军",
+        "relic": "R06",
         "health": 700,
         "damage": 18,
         "speed": 95.0,
@@ -23,6 +24,7 @@ const BOSSES := {
     "lvbu": {
         "name": "吕布",
         "title": "飞将",
+        "relic": "R07",
         "health": 1300,
         "damage": 32,
         "speed": 185.0,
@@ -42,6 +44,7 @@ const BOSSES := {
     "yanliang_wenchou": {
         "name": "颜良文丑",
         "title": "河北双雄",
+        "relic": "R01",
         "health": 1250,
         "damage": 26,
         "speed": 150.0,
@@ -61,6 +64,7 @@ const BOSSES := {
     "zhouyu": {
         "name": "周瑜",
         "title": "美周郎",
+        "relic": "R05",
         "health": 1050,
         "damage": 24,
         "speed": 130.0,
@@ -80,6 +84,7 @@ const BOSSES := {
     "simayi": {
         "name": "司马懿",
         "title": "冢虎",
+        "relic": "R08",
         "health": 1500,
         "damage": 32,
         "speed": 140.0,
@@ -99,6 +104,7 @@ const BOSSES := {
     "menghuo": {
         "name": "孟获",
         "title": "南蛮王",
+        "relic": "R03",
         "health": 1300,
         "damage": 28,
         "speed": 160.0,
@@ -118,6 +124,7 @@ const BOSSES := {
     "zuoci": {
         "name": "左慈",
         "title": "乌角先生",
+        "relic": "R04",
         "health": 1600,
         "damage": 34,
         "speed": 120.0,
@@ -139,6 +146,7 @@ const BOSSES := {
     "yanliang": {
         "name": "颜良",
         "title": "河北上将",
+        "relic": "R01",
         "health": 720,
         "damage": 22,
         "speed": 150.0,
@@ -158,6 +166,7 @@ const BOSSES := {
     "wenchou": {
         "name": "文丑",
         "title": "河北骁将",
+        "relic": "R02",
         "health": 700,
         "damage": 22,
         "speed": 150.0,
@@ -177,6 +186,7 @@ const BOSSES := {
     "zhurong": {
         "name": "祝融",
         "title": "南蛮王妃",
+        "relic": "R04",
         "health": 680,
         "damage": 22,
         "speed": 165.0,

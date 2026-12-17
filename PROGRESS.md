@@ -1,6 +1,6 @@
 # PROGRESS — 乱世烽火
 
-> 最后更新：2026-12-05，代码提交 `7864002` 之后（本次改动待提交）。
+> 最后更新：2026-12-17，代码提交 `f8eab47` 之后（本次改动待提交）。
 > 本文件记录**当前真实状态**；细节以代码和 `tests/` 里的冒烟结果为准。
 > `docs/` 下部分旧文档（如 `docs/status-report.md` 的“主要缺口”章节）已滞后，
 > 提到“倒地救援未实现”“2.5D 未接主线”的地方不要再照做。
@@ -20,10 +20,10 @@
 
 | 项 | 选择 |
 | --- | --- |
-| 引擎 | **Godot 4.2.2 stable**（锁定，不转 Unity、不升 4.3+） |
+| 引擎 | **Godot 4.4.1 stable**（Steam 提交把 `project.godot` 升到 4.4；4.2.2 无法加载 GodotSteam 4.24） |
 | 语言 | GDScript（4 空格缩进，静态类型优先） |
 | 渲染 | Forward Mobile / Vulkan |
-| 联机 | Godot 内置 ENet，主机权威 |
+| 联机 | Godot 内置 ENet + IPv6 直连 + Steam Lobby（GodotSteam 4.24 / `SteamMultiplayerPeer`），主机权威 |
 | 素材工具 | Python + Pillow（`tools/*.py`） |
 | 测试 | GDScript 冒烟场景 + PowerShell 双进程脚本 |
 | 打包 | `export_presets.cfg`（`Windows Desktop` / `Windows Debug`） |
@@ -125,9 +125,13 @@ DY/luanshi-fenghuo/
 
 - 道具定义 `game/scripts/item_database.gd`，数据表 `data/items.csv`
   （五行 / 遗物 / 诅咒 / 锦囊）。
-- **道具总数 53 件**：五行每系 8 件（G01–G08 / W01–W08 / H01–H08 /
-  F01–F08 / E01–E08），遗物 R01–R05，诅咒 C01–C05，锦囊 T01–T03。
-  53 件全部有专属 `icon_<ID>.png`（`tests/item_icons_smoke.tscn` 427/0）。
+- **道具总数 56 件**：五行每系 8 件（G01–G08 / W01–W08 / H01–H08 /
+  F01–F08 / E01–E08），遗物 R01–R08，诅咒 C01–C05，锦囊 T01–T03。
+  56 件全部有专属 `icon_<ID>.png`（`tests/item_icons_smoke.tscn` 451/0）。
+  其中 R06 太平要术 / R07 霸王戟 / R08 青囊天书是神装遗物，图标由
+  `tools/make_item_icons.py` 生成；每个 Boss 在 `boss_database.gd` 配了
+  `relic` 专属保底，击杀时优先掉落（已有则回退任意未拥有遗物）。
+  房间掉落：战斗房 55% 掉 1 件，精英房 2 件，宝箱房 3 件。
   新增 12 件的图标由 `tools/make_item_icons.py` 生成（扁平矢量风，
   画师专属图同名覆盖即可）。
 - 运行时效果与协同：`game/scripts/combat/item_runtime.gd`，
@@ -156,6 +160,11 @@ DY/luanshi-fenghuo/
   而 Boss 血量不变。测试 `tests/boss_squad_smoke.tscn` 15/0。
 - **零安装联机（同 WiFi）**：`network/lan_discovery.gd` 走 UDP 广播
   （24566，`LSFH_PROBE_V1`/`LSFH_ROOM_V1`），主菜单「自动找房间」。
+- **Steam Lobby 联机（不同网络）**：`network/steam_session.gd` +
+  `network_manager.gd`，支持公开建房、公开房间列表、好友邀请浮层、
+  Lobby 状态同步与重连；使用测试 App ID 480（`steam_appid.txt`），
+  正式上架前需换自己的 App ID。`tests/steam_transport_smoke.tscn`
+  在有 Steam 客户端时会真实创建并离开 Lobby（29 PASS）。
 - **不同网络（公网）**：
   - IPv6 直连：`network/network_transport.gd` 自动挑本机可全球路由的
     IPv6（跳过 Tailscale / Clash `Meta` TUN / 链路本地），房主面板显示
@@ -201,8 +210,10 @@ DY/luanshi-fenghuo/
 
 1. **可分发包未在干净机器验证**：`export_presets.cfg` 与本地 exe 已有，
    但没在没装 Godot 的电脑上双击验证过；也还没做安装包/压缩包分发。
-2. **Steam 传输层未接**：目前只有 ENet 直连/局域网；Steam Lobby、
-   好友邀请、P2P、App ID 均未实现。不要向玩家承诺 Steam 邀请可用。
+2. ~~Steam 传输层未接~~ —— 已接：Steam Lobby + 公开房间列表 + 邀请浮层 +
+   `SteamMultiplayerPeer` P2P（提交 `f8eab47`），测试 App ID 480。
+   仍缺：换成正式 App ID、Steam 成就/云存档/Rich Presence、两个真实
+   Steam 账号跨机整局验证。
 3. **4 人真机联机未验证**：自动化最多 2 进程；没有 4 台机器/4 个真人
    跑完一整局，真实延迟与长局稳定性未知。
 
@@ -213,8 +224,10 @@ DY/luanshi-fenghuo/
 5. **章节机制偏浅**：六个机制已能运行，但缺关卡级调参、组合与教学提示。
 6. ~~精英词缀的召唤/火矢行为未生效~~ —— 已核实为**误报**：四个词缀全部有
    真实行为，`tests/affix_smoke.tscn` 19/0 覆盖召唤刷兵与火矢点燃。
-7. **遗物没有 Boss 专属保底池**，仍混在普通掉落里。
-8. **交互物迟加入状态不完整**：宝箱/神龛的“已开启”状态不一定随快照恢复。
+7. ~~遗物没有 Boss 专属保底池~~ —— 已做：每个 Boss 在 `boss_database.gd`
+   配 `relic`，击杀优先掉专属遗物，已有则回退未拥有遗物。
+8. ~~交互物迟加入状态不完整~~ —— 已在 `test_scene_controller.gd` 的
+   `_sync_prop_state_remote` 里同步宝箱/神龛的已使用状态。
 
 ### P2 — 打磨与上架
 
@@ -240,46 +253,38 @@ DY/luanshi-fenghuo/
 
 ## 6. 最后正在做的事
 
-1. 扩充道具池到 53 件（五行各 8 件），补齐 12 件新道具的专属图标，
-   并把堆叠规则补进 `item_runtime.gd`。
-2. 把"不同网络"联机做成可用的 IPv6 直连 + UPnP 兜底，并在主菜单
-   同时展示 IPv4 / IPv6 两个可分享地址。
-3. 接入 Strider 交付的 v4 素材共 22 张：
-   - 13 张序列帧（10 名角色 + 新杂兵 `shield_yellow` / `sorcerer_yellow` /
-     `cavalry_yellow`），全部经 `tools/slice_actor_sheets.py` 切片；
-   - 4 张头像 → `assets/portraits/`；
-   - 2 张背景 → `assets/backgrounds/chapter6.png`、`chapter7.png`；
-   - 3 张图标白底抠透明 → `assets/ui/icon/`。
-4. 修复切图脚本三处问题：行高误用整图高、双峰行漏拆、死亡帧缩放过小；
-   新增 `--enemy` 输出 4608×420 单行 18 格。
-5. 接线：`shieldman.gd` / `warlock.gd` / `cavalry.gd` 的 `art_id`，
-   `game_hud.gd` 的四个新头像，`boss_generic.gd` 的 `menghuo_zhurong` 映射。
-6. 回归：`heavy_units_smoke` 47/0、`boss_art_smoke` 36/0、
-   `all_levels_smoke` 169/0，其余套件此前全绿。
-7. 用隐藏窗口启动游戏本体实测，`run_game.err.log` 无脚本报错，进程已关闭。
-8. 已推送：`af8b370 art: add all v4 art assets from Strider`、
-   `7864002 feat(coop,meta): zero-install room discovery and soul-fire meta progression`。
+1. 拉取并适配远程 Steam 提交 `f8eab47`：引擎升级到 Godot 4.4.1，
+   本机引擎放在 `D:\DY\tools\godot44`（不占 C 盘）。
+2. 修复 Steam 建房后误触发“客户端加入”的真实 bug：
+   `steam_session.gd` 只在 `pending_join_id` 匹配时才发出 `lobby_joined_ok`。
+3. 新增 Boss 专属神装保底：`boss_database.gd` 每个 Boss 配 `relic`，
+   `boss_generic.gd` 优先掉专属遗物，已拥有再回退任意未拥有遗物。
+4. 更新 `AGENTS.md` / `PROGRESS.md` 到 4.4.1 + Steam + 56 道具的真实状态。
+5. 回归（Godot 4.4.1）：`steam_transport_smoke` 29/0（含真实建/离 Lobby）、
+   `relic_smoke` 23/0、`boss_variety_smoke` 101/0、`ui_flow_smoke` 167/0、
+   `all_levels_smoke` 309/0、`campaign_smoke` 45 关全 PASS、`affix_smoke` 19/0。
 
 ## 7. 下一步建议
 
-1. **验证跨网络联机**：找一位有公网 IPv6 的朋友实测 IPv6 直连；
-   没有 IPv6 的话，只能让房主在路由器手动转发 UDP 24565（或换路由器）。
+1. **验证 Steam 跨网络联机**：用两个 Steam 账号实测“公开建房 → 搜索加入 /
+   好友邀请 → 打一关”，确认 `SteamMultiplayerPeer` 的 host peer id 在大厅、
+   战斗、重连全程一致；IPv6 直连保留作无 Steam 时的兜底。
 2. **先验证可分发**：把 `build/windows/LuanshiFenghuo.exe` 拷到没装 Godot
    的电脑双击，确认能进主菜单、能开一局；再打成 zip 发给朋友。
 3. **4 人真机跑一局**：局域网 4 台机器，重点看迟加入、掉线重连、倒地救援。
 4. **做一个 Boss 的专属战场 + 专属阶段**（建议吕布或张角），验证模板后再铺开。
 5. **挑 1–2 个章节机制做透**（火攻蔓延最有表现力），其余保持现状。
 6. **UI Theme 统一**：把 `ui_skin.gd` 扩成完整 Theme + 九宫格，替换默认控件。
-7. 最后再做 Steam 传输层、成就、云存档、多语言。
+7. Steam 正式 App ID、成就、云存档、多语言留到上架阶段。
 
 ## 8. 本机环境速查
 
 ```powershell
 cd D:\DY\luanshi-fenghuo
-$g='C:\Users\18406\AppData\Local\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe'
+$g='D:\DY\tools\godot44'
 $env:Path="$g;C:\Program Files\Git\cmd;$env:Path"
-godot_console.exe --headless --editor --quit-after 400
-godot_console.exe --path .
+& "$g\Godot_v4.4.1-stable_win64_console.exe" --headless --path . --editor --quit-after 600
+& "$g\Godot_v4.4.1-stable_win64_console.exe" --path .
 ```
 
 - 本机只有 `powershell.exe` 5.1，没有 `pwsh`。

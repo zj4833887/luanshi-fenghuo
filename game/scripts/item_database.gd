@@ -477,6 +477,19 @@ static func get_unclaimed_relic(owned_ids: Array) -> Dictionary:
         return {}
     return available[randi() % available.size()]
 
+## Boss drop preference: hand out the first signature relic the party does not
+## own yet, otherwise fall back to any unclaimed relic. Signature ids come from
+## BossDatabase so each boss can advertise its own run-defining drop.
+static func get_unclaimed_relic_prefer(preferred_ids: Array, owned_ids: Array) -> Dictionary:
+    for preferred in preferred_ids:
+        var item_id := str(preferred)
+        if item_id == "" or owned_ids.has(item_id):
+            continue
+        var item: Dictionary = get_item(item_id)
+        if not item.is_empty() and is_relic(item):
+            return item
+    return get_unclaimed_relic(owned_ids)
+
 static func apply_item_effects(player: Node, item: Dictionary) -> void:
     var effect_type: String = item.get("effect_type", "damage")
     if effect_type == "" or effect_type == "none":

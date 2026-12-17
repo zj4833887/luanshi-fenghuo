@@ -8,11 +8,13 @@
 
 ## 1. 项目是什么
 
-三国题材 2D 横版合作肉鸽动作游戏，Godot **4.2.2** + **GDScript**。
+三国题材 2D 横版合作肉鸽动作游戏，Godot **4.4.1** + **GDScript**。
 
-- **引擎锁定 Godot 4.2.2，不转 Unity / 不升 4.3+**（4.3 改了 tile 与资源格式，会大面积坏档）。
+- **引擎已随 Steam 联机提交升级到 Godot 4.4.1**（`project.godot` features = "4.4"）。
+  GodotSteam 4.24 的 GDExtension 要求 `compatibility_minimum = "4.4"`，
+  `SteamMultiplayerPeer` 与 Steam Lobby 在 4.2.2 下无法加载，别再用 4.2.2 跑本项目。
 - 中文项目名「乱世烽火」，目录名 `DY`，git 远程 `https://github.com/zj4833887/luanshi-fenghuo.git`。
-- 当前规模：92 个 `.gd`、约 15,400 行、7 章 25 关、6 武将、7 Boss、单人 + ENet 局域网联机。
+- 当前规模：7 章 45 关、6 武将、10 个 Boss、56 件道具（8 遗物）、单人 + ENet 局域网 + Steam Lobby 联机。
 
 ---
 
@@ -20,29 +22,29 @@
 
 | 用途 | 路径 |
 | --- | --- |
-| Godot GUI | `C:\Users\18406\AppData\Local\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.2.2-stable_win64.exe` |
-| Godot 无头 console | 同目录 `godot_console.exe`（已配好，见下） |
+| Godot 4.4.1 GUI | `D:\DY\tools\godot44\Godot_v4.4.1-stable_win64.exe` |
+| Godot 4.4.1 无头 console | `D:\DY\tools\godot44\Godot_v4.4.1-stable_win64_console.exe` |
 | git | `C:\Program Files\Git\cmd\git.exe`（**不在默认 PATH**，需先加） |
 | Python + Pillow | `C:\Users\18406\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe` |
 
-`godot_console.exe` 与 `godot.exe` **已在该目录建好**（console 版要求同目录有 `godot.exe`，缺了会报 `Main executable ... godot.exe not found`）。
-但该目录**不在 PATH**，每次开新终端先：
+Godot 4.4.1 引擎放在 `D:\DY\tools\godot44`（不占 C 盘）。每次开新终端先：
 
 ```powershell
-$g = 'C:\Users\18406\AppData\Local\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe'
+$g = 'D:\DY\tools\godot44'
 $env:Path = "$g;C:\Program Files\Git\cmd;$env:Path"
+$godot = "$g\Godot_v4.4.1-stable_win64_console.exe"
 ```
 
-之后即可直接用 `godot_console.exe`（`tests/run_pair.ps1` 也依赖这个名字）。
+导出模板同样需要 4.4.1（`_templates/` 已被 gitignore）。
 
 ---
 
 ## 3. 跑起来
 
 ```powershell
-cd C:\Users\18406\Documents\ChatGPT\DY
-godot_console.exe --headless --editor --quit-after 400   # 首次/换素材后：生成 .import
-godot_console.exe --path .                                # 正常运行（有窗口）
+cd D:\DY\luanshi-fenghuo
+& $godot --headless --path . --editor --quit-after 600    # 首次/换素材后：生成 .import
+& $godot --path .                                         # 正常运行（有窗口）
 ```
 
 主场景 `res://game/scenes/menus/main_menu.tscn`。
@@ -56,7 +58,7 @@ godot_console.exe --path .                                # 正常运行（有�
 单个冒烟（最常用，秒级）：
 
 ```powershell
-godot_console.exe --headless --path . res://tests/<name>.tscn
+& $godot --headless --path . res://tests/<name>.tscn
 ```
 
 **判定标准看末尾那行 `RESULT ...`，两种格式都要认得：**
@@ -169,7 +171,11 @@ docs/             # 设计与状态文档
 5. **hit-stop 曾把整个游戏冻住**（`hit_stop_restorer.gd` 用墙钟恢复），改时间缩放相关逻辑前先看那个文件。
 6. **Boss 图集曾被切成 18 列导致不可见**：切图统一走 `tools/slice_boss_strips.py`，别手切。
 7. **真 2.5D 原型（`lane_25d.tscn`）未接主线**：正式关卡仍是单轴横版，别假设玩家能上下走位。
-8. **Steam 传输层未接**：当前只有 ENet 直连/局域网，**不要承诺 Steam 好友邀请可用**。
+8. **Steam 传输层已接（需 Steam 客户端）**：`addons/godotsteam/` + `game/scripts/network/steam_session.gd`，
+   Steam Lobby + `SteamMultiplayerPeer` P2P，测试 App ID 480（`steam_appid.txt`），
+   正式上架前要换成自己的 App ID。ENet 仍保留为局域网/离线调试通道。
+   Steam 建房后客户端也会收到 `lobby_joined`，`steam_session.gd` 只在 `pending_join_id`
+   匹配时才把它当“加入成功”，别把这段守卫删掉。
 
 ---
 
@@ -205,35 +211,36 @@ git push origin main
 
 ---
 
-## 9. 当前真实状态（2026-12-04 核对，勿信旧文档）
+## 9. 当前真实状态（2026-12-17 核对，勿信旧文档）
 
 **已完成（有测试证明）：**
-- 7 章 25 关、6 武将、7 Boss、38 道具（25 五行 + 5 遗物 + 5 诅咒 + 3 锦囊）、五行 3 件套。
+- 7 章 45 关、6 武将、10 个 Boss、56 件道具（40 五行 + 8 遗物 + 5 诅咒 + 3 锦囊）、五行 3 件套、8 组五行协同。
+- **Boss 专属神装保底**：`boss_database.gd` 每个 Boss 配 `relic`，`boss_generic.gd` 优先掉专属遗物，
+  已拥有才回退到任意未拥有遗物（`tests/relic_smoke.tscn` 23/0）。
 - **倒地救援已完整实现**：倒地→30 秒计时→救援进度→取消重置→30% 血复活→1.5 秒无敌→超距拒绝。测试 `tests/downed_revive_smoke.tscn` **13/13 PASS**。（`docs/status-report.md` 里"倒地救援未实现"已过时。）
-- ENet 局域网：大厅、4 人上限、主机权威、迟加入快照、断线重连（5 次）。
+- ENet 局域网 + IPv6 直连 + Steam Lobby：大厅、4 人上限、主机权威、迟加入快照、断线重连（5 次）。
+  `tests/steam_transport_smoke.tscn` 在 Steam 运行时真实创建/离开 Lobby（29 PASS）。
 - 目标机制：坚守、守城、斩将、夺旗、突围、护送、焚粮、Boss、血祭祭坛。
 - 5 层视差背景 + 地面 tile（9 个背景 ID）。
 - 手柄映射、音频调度、打击手感（顿帧/震屏/闪白）。
 
-**最近一轮已落地（提交 `d986f2a`）**：
-- 设置面板（音量/画质/按键）、商店与背包、`GameSettings` / `RunState` 两个 autoload。
-- 精英词缀真正生效：召唤（summoner）与火矢（fire-arrow），有 `tests/affix_smoke.tscn` 覆盖。
-- 暂停菜单改模态、修复暂停期间仍能操作的问题。
+**最近几轮已落地**：
+- 房间掉落更“胡”：战斗房掉率 55%，精英房 2 件，宝箱房 3 件；新增神装遗物 `R06 太平要术`、`R07 霸王戟`、`R08 青囊天书`。
+- Steam Lobby 传输层、公开房间浏览器、Steam 好友邀请浮层（提交 `f8eab47`）。
+- 引擎升级到 Godot 4.4.1 + GodotSteam 4.24（同上提交）。
 
 **真实缺口（按可做性排序）：**
 
 | 优先级 | 任务 | 说明 |
 | --- | --- | --- |
-| P0 | **真 2.5D 接主线** | 原型 `lane_25d.tscn` 已跑通八方向+脚底排序+纵深判定，需接进正式关卡与联机 |
-| P0 | **Steam 传输层** | GodotSteam + Lobby + P2P，保留 ENet 作局域网调试通道 |
-| P1 | **角色 1 被动 + 4 主动 + 1 变体** | 现在每人只有 1 个主动技能；先做关羽、赵云 |
-| P1 | **精英词缀补全** | 召唤/火矢两个词缀只接了名字，行为未生效 |
-| P1 | **新敌人**：盾兵/骑兵/投石车/术士/藤甲兵/猛兽 | ✅ 已全部落地（9 种单位） |
-| P1 | **章节机制**：火攻蔓延/夜袭/水战/风向/毒瘴/草船借箭 | 现在只有命名 |
+| P0 | **Steam 正式 App ID** | 目前用测试 App ID 480（Spacewar），上架前换成自己的 App ID 并重新导出 |
+| P0 | **4 人真机联机验证** | 自动化只到 2 进程；Steam 跨账号真机整局还没跑过 |
+| P1 | **Boss 专属战场/阶段** | 技能差异已有，但多数 Boss 仍复用通用场景与 AI 骨架 |
+| P1 | **章节机制做深** | 六个机制都能运行，但关卡级调参、组合与教学提示偏浅 |
 | P2 | UI 设计稿 → Godot `Theme` + 九宫格 | 设计稿在 `docs/ui-design.md` |
-| P2 | 4 人真机联机压测、长稳测试 | 现在自动化只有 2 进程 |
+| P2 | 音乐体系、无障碍、多语言、性能长稳 | 见 `PROGRESS.md` |
 
-**美术缺口**（需画师，非代码任务）：张飞/华雄原创动作条带、精英将领、5 个占位 Boss、13 张头像改 1024 透明 PNG、30 个道具图标。
+**美术缺口**（需画师，非代码任务）：部分 Boss 仍共用/占位图集、新增 12 件道具图标是脚本生成的扁平图。
 
 ---
 

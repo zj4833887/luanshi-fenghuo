@@ -4,6 +4,7 @@ extends Node
 ## drop pool, and a boss must hand out one the party does not already own.
 
 const ItemDatabase := preload("res://game/scripts/item_database.gd")
+const BossDatabase := preload("res://game/scripts/campaign/boss_database.gd")
 const BOSS_SCENE := preload("res://game/scenes/enemies/boss_generic.tscn")
 
 var _total := 0
@@ -15,6 +16,8 @@ func _ready() -> void:
     _check_normal_pool_excludes_relics()
     _check_unclaimed_skips_owned()
     _check_unclaimed_exhausted()
+    _check_boss_signature_table()
+    _check_signature_preference()
     await _check_boss_drops_relic()
     print("RESULT total=%d failed=%d" % [_total, _failed])
     get_tree().quit(1 if _failed > 0 else 0)
@@ -53,6 +56,27 @@ func _check_unclaimed_exhausted() -> void:
     var none: Dictionary = ItemDatabase.get_unclaimed_relic(owned)
     _check("unclaimed_empty_when_all_owned", none.is_empty())
 
+func _check_boss_signature_table() -> void:
+    var bad: Array[String] = []
+    for boss_id in BossDatabase.get_boss_ids():
+        var config: Dictionary = BossDatabase.get_boss(boss_id)
+        var relic_id := str(config.get("relic", ""))
+        var item: Dictionary = ItemDatabase.get_item(relic_id)
+        if relic_id == "" or item.is_empty() or not ItemDatabase.is_relic(item):
+            bad.append(str(boss_id))
+    _check("every_boss_has_signature_relic", bad.is_empty())
+
+func _check_signature_preference() -> void:
+    var preferred := ItemDatabase.get_unclaimed_relic_prefer(["R06"], [])
+    _check("signature_preferred_when_unowned", str(preferred.get("id", "")) == "R06")
+    var fallback := ItemDatabase.get_unclaimed_relic_prefer(["R06"], ["R06"])
+    _check("signature_falls_back_when_owned",
+        not fallback.is_empty() and str(fallback.get("id", "")) != "R06"
+        and ItemDatabase.is_relic(fallback))
+    var exhausted := ItemDatabase.get_unclaimed_relic_prefer(
+        ["R06"], ["R01", "R02", "R03", "R04", "R05", "R06", "R07", "R08"])
+    _check("signature_empty_when_exhausted", exhausted.is_empty())
+
 func _check_boss_drops_relic() -> void:
     BattleAuthority.setup_host()
     var host := Node2D.new()
@@ -75,6 +99,7 @@ func _check_boss_drops_relic() -> void:
         var dropped: Dictionary = pickup.get("item")
         _check("boss_pickup_is_relic", ItemDatabase.is_relic(dropped))
         _check("boss_pickup_has_name", str(dropped.get("name", "")) != "")
+        _check("zhangjiao_drops_signature_relic", str(dropped.get("id", "")) == "R06")
 
     host.queue_free()
 

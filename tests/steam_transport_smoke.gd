@@ -61,9 +61,45 @@ func _ready() -> void:
         _check("host_without_steam_fails_cleanly", error != OK and failed[0])
         _check("enet_still_active_after_failure", NetworkManager.transport_mode == "enet")
     else:
-        print("INFO steam client running, skipping offline-failure branch")
+        await _check_live_lobby()
 
     _finish()
+
+## With a Steam client running, actually create a friends-only lobby, confirm the
+## host is listed as a member, then leave cleanly. This is the branch that
+## catches wrong GodotSteam call signatures which source-grep checks cannot.
+func _check_live_lobby() -> void:
+    var created_id := [0]
+    var failure := [""]
+    var on_created := func(lobby_id: int) -> void: created_id[0] = lobby_id
+    var on_failed := func(reason: String) -> void: failure[0] = reason
+    NetworkManager.steam_lobby_ready.connect(on_created)
+    NetworkManager.steam_failed.connect(on_failed)
+    var error := NetworkManager.host_steam_room("联机冒烟房", "chapter1", 0, false)
+    _check("live_host_request_accepted", error == OK)
+    var waited := 0.0
+    while created_id[0] == 0 and failure[0] == "" and waited < 15.0:
+        await get_tree().create_timer(0.25).timeout
+        waited += 0.25
+    if created_id[0] != 0:
+        # Let Steam's follow-up lobby_joined callback arrive; the host must not
+        # mistake it for a client join and overwrite its peer.
+        await get_tree().create_timer(0.5).timeout
+    NetworkManager.steam_lobby_ready.disconnect(on_created)
+    NetworkManager.steam_failed.disconnect(on_failed)
+    if failure[0] != "":
+        print("INFO steam live failure: %s" % failure[0])
+    _check("live_lobby_created", created_id[0] != 0)
+    if created_id[0] == 0:
+        return
+    _check("live_host_no_spurious_join_failure", failure[0] == "")
+    _check("live_host_flag", NetworkManager.is_host)
+    var members: Array = NetworkManager.steam.call("get_members")
+    _check("live_lobby_has_host_member", members.size() >= 1)
+    _check("live_transport_mode_steam", NetworkManager.transport_mode == "steam")
+    NetworkManager.leave_game()
+    await get_tree().process_frame
+    _check("live_lobby_cleared_after_leave", NetworkManager.steam_lobby_id == 0)
 
 
 func _read_app_id() -> String:

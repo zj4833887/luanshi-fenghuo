@@ -108,11 +108,13 @@ func _check_shop() -> void:
     _check("shop_focus_ring", buy_buttons.size() > 0
         and (buy_buttons[0] as Button).get_theme_stylebox("focus") != null)
     var gold_before := int(panel.get("gold"))
+    var catalog: Array = panel.get_script().get_script_constant_map()["CATALOG"]
+    var first_price := int(catalog[0]["price"])
     var bought: bool = panel.call("purchase", 0)
     _check("shop_purchase_success", bought)
     var gold_after := int(panel.get("gold"))
     var owned: Array = panel.get("owned_item_ids")
-    _check("shop_purchase_deducts_gold", gold_after == gold_before - 180)
+    _check("shop_purchase_deducts_gold", gold_after == gold_before - first_price)
     _check("shop_purchase_adds_item", owned.size() == 1)
     var too_expensive: bool = panel.call("purchase", 2)
     _check("shop_purchase_blocks_broke", not too_expensive and int(panel.get("gold")) == gold_after)
