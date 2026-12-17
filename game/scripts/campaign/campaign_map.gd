@@ -1,6 +1,7 @@
 extends Control
 
 const LevelDatabase := preload("res://game/scripts/campaign/level_database.gd")
+const Localization := preload("res://game/scripts/meta/localization.gd")
 
 const TEST_SCENE := preload("res://game/scenes/environment/test_plain.tscn")
 
@@ -35,22 +36,10 @@ const TYPE_COLORS := {
     "boss": Color(0.82, 0.22, 0.20),
 }
 
-const OBJECTIVE_LABELS := {
-    "survive": "坚守",
-    "defend": "守城",
-    "kill_general": "斩将",
-    "capture_flag": "夺旗",
-    "escape": "突围",
-    "escort": "护送",
-    "burn_granary": "焚粮",
-    "boss": "讨伐",
-    "altar": "献祭",
-}
-
 func _ready() -> void:
     UIFactory.style_screen(self, "res://assets/backgrounds/%s.png" % chapter_id, 0.80)
-    UIFactory.add_header(self, "战役地图", "CAMPAIGN MAP / 选择下一战")
-    UIFactory.add_back_button(self, "返回章节", _on_open_chapter_selector)
+    UIFactory.add_header(self, Localization.t("map.title"), Localization.t("map.subtitle"))
+    UIFactory.add_back_button(self, Localization.t("map.back"), _on_open_chapter_selector)
     if not NetworkManager.level_selected.is_connected(_on_network_level_selected):
         NetworkManager.level_selected.connect(_on_network_level_selected)
     if not NetworkManager.chapter_selected.is_connected(_on_network_chapter_selected):
@@ -84,8 +73,8 @@ func _ready() -> void:
 
 func root_subtitle_with_run() -> String:
     if RunState == null or not RunState.active:
-        return "CAMPAIGN MAP / 选择下一战"
-    return "CAMPAIGN MAP / 选择下一战 ｜ %s" % RunState.summary()
+        return Localization.t("map.subtitle")
+    return Localization.format("map.subtitle_run", {"summary": RunState.summary()})
 
 func set_chapter(value: String) -> void:
     chapter_id = value
@@ -104,14 +93,14 @@ func _show_layer() -> void:
         child.queue_free()
 
     if not Progression.is_chapter_unlocked(chapter_id):
-        status_label.text = "章节未解锁"
+        status_label.text = Localization.t("map.locked")
         options_box.add_child(_create_chapter_switcher())
         _refresh_preview()
         return
 
     var chapter := LevelDatabase.get_chapter(chapter_id)
     if chapter.is_empty():
-        status_label.text = "未找到章节"
+        status_label.text = Localization.t("map.missing")
         return
 
     if NetworkManager.is_network_active() and not NetworkManager.is_host:
@@ -122,23 +111,27 @@ func _show_layer() -> void:
 
     var layers: Array = chapter["layers"]
     if current_layer >= layers.size():
-        status_label.text = "章节完成"
+        status_label.text = Localization.t("map.complete")
         _refresh_preview()
         return
 
     var cycle_text := ""
     if GameState.cycle_count > 0:
-        cycle_text = " · 轮回 %d" % GameState.cycle_count
+        cycle_text = Localization.format("map.cycle", {"cycle": GameState.cycle_count})
     if current_layer == 0 and Progression.cleared_chapters.has(chapter_id):
-        status_label.text = "本章已通关 ｜ 可重打或进入轮回"
+        status_label.text = Localization.t("map.cleared")
     else:
-        status_label.text = "种子 %d ｜ 选择下一战" % GameState.run_seed
-    title_label.text = "%s - 第 %d 层%s" % [chapter["name"], current_layer + 1, cycle_text]
+        status_label.text = Localization.format("map.seed_select", {"seed": GameState.run_seed})
+    title_label.text = Localization.format("map.stage_title", {
+        "chapter": _chapter_name(chapter_id, chapter),
+        "layer": current_layer + 1,
+        "cycle": cycle_text
+    })
 
     if is_altar_claimed():
-        status_label.text += " ｜ 已献祭"
+        status_label.text += Localization.t("map.altared")
         if is_free_chest_claimed():
-            status_label.text += " · 免费宝箱已领取"
+            status_label.text += Localization.t("map.free_chest")
 
     var cards := _build_layer_cards(current_layer)
     var has_playable := false
@@ -154,7 +147,7 @@ func _show_layer() -> void:
             var fallback_levels: Array = layers[fallback_layer]
             for level in fallback_levels:
                 if str(level.get("type", "battle")) != "curse_altar":
-                    status_label.text = "祭坛层数据异常，已回退到上一层"
+                    status_label.text = Localization.t("map.fallback")
                     options_box.add_child(_create_level_card(level))
                     has_playable = true
                     break
@@ -162,18 +155,20 @@ func _show_layer() -> void:
                 break
             fallback_layer -= 1
         if not has_playable:
-            status_label.text = "本章暂无可进入关卡"
+            status_label.text = Localization.t("map.no_levels")
             _refresh_preview()
             return
     if Progression.has_challenge("all_main_chapters"):
         var cycle_button := Button.new()
-        cycle_button.text = "进入轮回 +%d（通关全部主线后解锁）" % (GameState.cycle_count + 1)
+        cycle_button.text = Localization.format("map.cycle_button", {
+            "next": GameState.cycle_count + 1
+        })
         UIFactory.prepare_button(cycle_button, Vector2(780, 56))
         cycle_button.pressed.connect(_on_cycle_pressed)
         options_box.add_child(cycle_button)
     if NetworkManager.is_network_active():
         var chapter_button := Button.new()
-        chapter_button.text = "切换章节（房主）"
+        chapter_button.text = Localization.t("map.switch_chapter")
         UIFactory.prepare_button(chapter_button, Vector2(780, 56))
         chapter_button.pressed.connect(_on_open_chapter_selector)
         options_box.add_child(chapter_button)
@@ -205,7 +200,7 @@ func _build_layer_cards(layer_index: int) -> Array:
         if not has_altar and not is_altar_claimed():
             cards.append({
                 "id": "%s_altar_cycle%d" % [chapter_id, GameState.cycle_count],
-                "name": "血祭祭坛",
+                "name": Localization.t("map.altar_name"),
                 "type": "curse_altar",
                 "difficulty": 0,
                 "objective": "altar",
@@ -295,13 +290,13 @@ func _create_level_card(level: Dictionary) -> Button:
     button.add_theme_color_override("font_color", Color(0.94, 0.92, 0.86))
     button.add_theme_color_override("font_hover_color", Color(1.0, 0.94, 0.78))
     var stars := "★".repeat(clampi(difficulty, 0, 5)) if difficulty > 0 else "—"
-    button.text = "  %s   %s\n       %s ｜ 难度 %s ｜ %s" % [
-        _get_type_icon(level_type),
-        str(level.get("name", "关卡")),
-        _get_type_display(level_type),
-        stars,
-        str(OBJECTIVE_LABELS.get(objective, "战斗"))
-    ]
+    button.text = Localization.format("map.card", {
+        "icon": _get_type_icon(level_type),
+        "name": str(level.get("name", Localization.t("map.type.level"))),
+        "type": _get_type_display(level_type),
+        "stars": stars,
+        "objective": _objective_label(objective)
+    })
     button.add_theme_stylebox_override("normal", UIFactory.make_card_style(accent, false))
     button.add_theme_stylebox_override("hover", UIFactory.make_card_style(accent, true))
     button.add_theme_stylebox_override("focus", UIFactory.make_card_style(accent, true))
@@ -330,23 +325,12 @@ func _show_level_preview(button: Button) -> void:
     var objective := str(button.get_meta("level_objective", "survive"))
     var difficulty := int(button.get_meta("level_difficulty", 0))
     preview_title.text = str(button.get_meta("level_name", ""))
-    var hint := ""
-    match objective:
-        "survive": hint = "在敌潮中坚守到计时结束。"
-        "defend": hint = "守住城门，撑过进攻波次。"
-        "kill_general": hint = "直取敌将，斩首即胜。"
-        "capture_flag": hint = "站入旗圈完成占领。"
-        "escape": hint = "在时限内抵达突围出口。"
-        "escort": hint = "护送粮车到终点，别让它被毁。"
-        "burn_granary": hint = "突入粮仓，在时限内烧毁全部粮囤。"
-        "boss": hint = "先完成点将充能，再讨伐关底主将。"
-        "altar": hint = "以生命为代价换取强力诅咒，Boss 前可选。"
-    preview_text.text = "%s\n\n类型：%s\n难度：%s\n\n%s\n\n操作：WASD 移动 · J 攻击 · K 冲刺 · L 技能 · U 大招 · T 锦囊 · Start 暂停" % [
-        str(CHAPTER_LINES.get(chapter_id, "")),
-        _get_type_display(level_type),
-        "★".repeat(clampi(difficulty, 0, 5)) if difficulty > 0 else "—",
-        hint
-    ]
+    preview_text.text = Localization.format("map.preview", {
+        "line": _chapter_line(chapter_id),
+        "type": _get_type_display(level_type),
+        "stars": "★".repeat(clampi(difficulty, 0, 5)) if difficulty > 0 else "—",
+        "hint": Localization.t("map.hint.%s" % objective)
+    })
 
 func _refresh_preview() -> void:
     var path := UIFactory.chapter_texture(chapter_id)
@@ -354,26 +338,26 @@ func _refresh_preview() -> void:
         preview.texture = load(path)
     var chapter := LevelDatabase.get_chapter(chapter_id)
     if preview_title.text == "":
-        preview_title.text = str(chapter.get("name", ""))
+        preview_title.text = _chapter_name(chapter_id, chapter)
     if preview_text.text == "":
-        preview_text.text = str(CHAPTER_LINES.get(chapter_id, ""))
+        preview_text.text = _chapter_line(chapter_id)
 
 func _create_waiting_label() -> Label:
     var label := Label.new()
-    label.text = "房主正在选择下一战"
+    label.text = Localization.t("map.host_selecting")
     label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     return label
 
 func _client_waiting_text() -> String:
     if is_altar_claimed():
         if is_free_chest_claimed():
-            return "房主已献祭 ｜ 免费宝箱已领取 ｜ 等待房主选择下一战…"
-        return "房主已献祭 ｜ 等待房主选择下一战…"
-    return "等待房主选择关卡…"
+            return Localization.t("map.waiting_altar_chest")
+        return Localization.t("map.waiting_altar")
+    return Localization.t("map.waiting_level")
 
 func _create_chapter_switcher() -> Button:
     var button := Button.new()
-    button.text = "切换到已解锁章节"
+    button.text = Localization.t("map.switch_unlocked")
     button.pressed.connect(_on_open_chapter_selector)
     return button
 
@@ -383,19 +367,16 @@ func _on_open_chapter_selector() -> void:
     get_tree().change_scene_to_file("res://game/scenes/menus/chapter_select.tscn")
 
 func _get_type_display(type: String) -> String:
-    match type:
-        "battle": return "战斗"
-        "event": return "事件"
-        "rest": return "休整"
-        "curse_altar": return "祭坛"
-        "boss": return "Boss"
-    return "关卡"
+    var key := "map.type.%s" % type
+    if Localization.has_key(key):
+        return Localization.t(key)
+    return Localization.t("map.type.level")
 
 func _on_level_selected(level: Dictionary) -> void:
     if _selection_pending:
         return
     if str(level.get("type", "battle")) == "curse_altar" and is_altar_claimed():
-        status_label.text = "本章已献祭 ｜ 免费宝箱已领取"
+        status_label.text = Localization.t("map.status.altar_claimed")
         return
     _selection_pending = true
     var config := prepare_level_launch(level)
@@ -486,7 +467,7 @@ func _on_curse_altar_selected() -> void:
     if _selection_pending:
         return
     if is_altar_claimed():
-        status_label.text = "本章已献祭 ｜ 免费宝箱已领取"
+        status_label.text = Localization.t("map.status.altar_claimed")
         return
     _selection_pending = true
     _mark_altar_reward_claimed()
@@ -520,3 +501,21 @@ func _on_cycle_pressed() -> void:
     Progression.save_progress()
     current_layer = 0
     _show_layer()
+
+func _chapter_name(chapter_value: String, chapter: Dictionary) -> String:
+    var key := "chapter.%s" % chapter_value
+    if Localization.has_key(key):
+        return Localization.t(key)
+    return str(chapter.get("name", chapter_value))
+
+func _chapter_line(chapter_value: String) -> String:
+    var key := "chapter.%s.line" % chapter_value
+    if Localization.has_key(key):
+        return Localization.t(key)
+    return str(CHAPTER_LINES.get(chapter_value, ""))
+
+func _objective_label(objective: String) -> String:
+    var key := "map.objective.%s" % objective
+    if Localization.has_key(key):
+        return Localization.t(key)
+    return Localization.t("map.objective_default")

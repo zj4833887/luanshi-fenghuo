@@ -1,6 +1,6 @@
 # PROGRESS — 乱世烽火
 
-> 最后更新：2026-12-17，Steam 上架补齐轮完成（本次改动待提交）。
+> 最后更新：2026-12-17，菜单英文链路与 v9 定版商店图接入（本次改动待提交）。
 > 本文件记录**当前真实状态**；细节以代码和 `tests/` 里的冒烟结果为准。
 > `docs/` 下部分旧文档（如 `docs/status-report.md` 的“主要缺口”章节）已滞后，
 > 提到“倒地救援未实现”“2.5D 未接主线”的地方不要再照做。
@@ -61,7 +61,7 @@ DY/luanshi-fenghuo/
 │  ├─ ui/                           # 面板、图标、HUD 切件
 │  └─ audio/                        # 112 个采样/音乐文件（含 7 条 Boss 专属 BGM）
 ├─ data/                            # items.csv、skills.csv、dialogue.csv
-├─ tests/                           # 69 个冒烟场景，共 104 个测试/诊断场景
+├─ tests/                           # 70 个冒烟场景，共 105 个测试/诊断场景
 ├─ tools/                           # 切图/背景/头像等素材管线
 ├─ art_incoming/                    # 画师原始投放（大图不入库，见 .gitignore）
 ├─ docs/                            # 设计、状态、美术需求、交接文档
@@ -210,14 +210,16 @@ DY/luanshi-fenghuo/
 - UI：`ui/ui_factory.gd`、`ui/ui_skin.gd`、`settings_panel.gd`（音量/画质/
   分辨率/键位）、`pause_menu.gd`、`result_screen_v2.gd`。
 - 本地化：`meta/localization.gd` + `data/i18n.csv`，设置面板可切中/英文，
-  主菜单、设置、HUD 关键文案已接入；测试 `localization_smoke.tscn` 33/0。
+  已覆盖主菜单、设置、HUD、选章、选难度、选将、战役地图、暂停和两套结算页；
+  暂停/结算会随语言设置即时刷新。测试 `localization_smoke.tscn` 33/0、
+  `localization_flow_smoke.tscn` 39/0。
 - 音频 112 个采样/音乐文件、Boss 阶段/咆哮提示音、7 条 Boss 专属 BGM，由
   `game/scripts/audio/audio_director.gd` 调度。
 - 主菜单/章节页 Ken Burns 推拉 + 余烬粒子。
 
 ### 4.8 工程化
 
-- 69 个 `*_smoke.tscn`（共 104 个测试/诊断场景）；`tests/artifacts/`、
+- 70 个 `*_smoke.tscn`（共 105 个测试/诊断场景）；`tests/artifacts/`、
   日志、构建产物均已 gitignore。
 - Windows 导出配置已就绪，本机已产出
   `build/windows/LuanshiFenghuo.exe`（约 259 MB，产物不入库）。
@@ -268,8 +270,8 @@ DY/luanshi-fenghuo/
 12. **存档健壮性**：局外进度可存；局内金币/道具不持久化（设计如此，
     但缺“继续上局”的完整校验）。
 13. **无障碍**：色盲模式、字幕、UI 缩放、手柄焦点顺序未做。
-14. **多语言覆盖不全**：目前覆盖主菜单/设置/HUD，章节内剧情、角色技能、
-    道具说明和结算文案仍是中文。
+14. **多语言覆盖不全**：主菜单到选关/选将/暂停/结算的完整菜单链路已支持
+    中英文；关卡名与目标文案、道具/敌人说明、剧情对话和配音仍未覆盖。
 15. **性能/长稳**：只有 4 进程 30 秒自动化，缺 4 人 60 分钟长局与内存曲线。
 16. **上架项**：正式 App ID、Steamworks 后台成就/云配置、真实双账号
     跨机整局、Steam Deck 实机验证尚未完成。
@@ -282,8 +284,8 @@ DY/luanshi-fenghuo/
 - 道具图标 53 件已全部有专属图；但新增 12 件是脚本生成的扁平图标，
   若画师出正式图，按 `icon_<ID>.png` 同名覆盖即可。
 - `docs/art-request-v9-steam.md` 是最新给画师/ Muse 的需求文档；
-  `docs/steam-store/` 已有可预览的合成商店素材与 6 张当前版本游戏截图，
-  正式主视觉到位后同名覆盖。
+  画师 v9 定版 8 张商店图已进入 `art_incoming/steam_store/` 并同名覆盖到
+  `docs/steam-store/`；该目录另有 6 张当前版本游戏内截图。
 
 ## 6. 最后正在做的事
 
@@ -303,6 +305,9 @@ DY/luanshi-fenghuo/
    `*.bak` 后重新导出 0.6.0 单 exe，并连同 GodotSteam DLL/说明打成 zip；
    全新目录解压后 `--headless` 与 Vulkan 离屏窗口均启动成功、退出码 0；
    已创建预发布 `v0.6.0-preview` 并上传附件，GitHub 远端 SHA-256 与本地一致。
+6. 拉取画师提交 `a1e9a4a`，把 v9 定版 8 张商店图同名覆盖进
+   `docs/steam-store/`；同时补齐选章、选难度、选将、战役地图、暂停与两套
+   结算页的英文文案，并新增 `tests/localization_flow_smoke.tscn`（39/0）。
 
 ## 7. 下一步建议
 
@@ -312,8 +317,8 @@ DY/luanshi-fenghuo/
    掉线重连、通关结算），再切换正式 App ID 并配置 Steamworks 后台。
 3. **4 名真人局域网/Steam 跑一整局**，重点观察 4 人难度、主机退出交接、
    长局内存与延迟；在现有 `run_quad.ps1` 基础上延长到 30–60 分钟。
-4. **让 Muse 按 `docs/art-request-v9-steam.md` 交正式商店图**，同名覆盖
-   `docs/steam-store/`，并补 8 张正式截图/预告片素材。
+4. **用新版本重截 Steam 商店截图并制作预告片**：v9 胶囊/头图/库背景已定版，
+   但现有 6 张截图与 `v0.6.0-preview` 包早于本轮本地化，更新包后需重截。
 5. **继续打磨 Boss 专属阶段与章节组合**：优先把吕布/张角和火攻+风向
    做成能明显改变打法的机制，而不是只换颜色。
 6. **补全英文覆盖与 UI Theme**：章节剧情、角色/道具说明、结算页，以及

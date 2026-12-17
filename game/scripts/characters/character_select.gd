@@ -2,6 +2,7 @@ extends Control
 
 const CharacterDatabase := preload("res://game/scripts/characters/character_database.gd")
 const CHAPTER_SELECT_SCENE := preload("res://game/scenes/menus/chapter_select.tscn")
+const Localization := preload("res://game/scripts/meta/localization.gd")
 const DIFFICULTY_SELECT_SCENE := "res://game/scenes/menus/difficulty_select.tscn"
 
 const PORTRAITS := {
@@ -38,7 +39,7 @@ func _ready() -> void:
         options_box.add_child(button)
         if first_button == null:
             first_button = button
-    UIFactory.add_back_button(self, "返回难度", _on_back_pressed)
+    UIFactory.add_back_button(self, Localization.t("character.back"), _on_back_pressed)
     if first_button != null:
         first_button.grab_focus()
         _show_character(str(first_button.get_meta("character_id", "guanyu")))
@@ -76,7 +77,7 @@ func _make_character_card(character_id: String, character: Dictionary) -> Button
     button.add_child(shade)
 
     var name_label := Label.new()
-    name_label.text = str(character["name"])
+    name_label.text = _character_text(character_id, "name", character)
     name_label.position = Vector2(16, 194)
     name_label.size = Vector2(200, 34)
     name_label.add_theme_font_size_override("font_size", 25)
@@ -87,7 +88,7 @@ func _make_character_card(character_id: String, character: Dictionary) -> Button
     button.add_child(name_label)
 
     var role_label := Label.new()
-    role_label.text = str(character["role"])
+    role_label.text = _character_text(character_id, "role", character)
     role_label.position = Vector2(16, 228)
     role_label.size = Vector2(200, 24)
     role_label.add_theme_font_size_override("font_size", 13)
@@ -96,7 +97,7 @@ func _make_character_card(character_id: String, character: Dictionary) -> Button
     button.add_child(role_label)
 
     var element_label := Label.new()
-    element_label.text = str(character.get("element", ""))
+    element_label.text = _element_display(str(character.get("element", "")))
     element_label.position = Vector2(222, 10)
     element_label.size = Vector2(32, 28)
     element_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -149,9 +150,13 @@ func _build_detail_panel() -> void:
     detail_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
     frame.add_child(detail_portrait)
 
-    detail_name = _label(panel, "关羽", 44, Color(1.0, 0.95, 0.84), Vector2(310, 18), Vector2(700, 56))
-    detail_role = _label(panel, "近战重型", 19, Color(0.80, 0.64, 0.32), Vector2(310, 76), Vector2(500, 28))
-    detail_element = _label(panel, "五行 · 火", 15, Color(0.60, 0.68, 0.68), Vector2(310, 108), Vector2(300, 24))
+    detail_name = _label(panel, Localization.t("character.guanyu.name"), 44,
+        Color(1.0, 0.95, 0.84), Vector2(310, 18), Vector2(700, 56))
+    detail_role = _label(panel, Localization.t("character.guanyu.role"), 19,
+        Color(0.80, 0.64, 0.32), Vector2(310, 76), Vector2(500, 28))
+    detail_element = _label(panel,
+        Localization.format("character.element", {"element": Localization.t("element.fire")}),
+        15, Color(0.60, 0.68, 0.68), Vector2(310, 108), Vector2(300, 24))
     var rule := ColorRect.new()
     rule.position = Vector2(310, 138)
     rule.size = Vector2(720, 1)
@@ -159,14 +164,16 @@ func _build_detail_panel() -> void:
     rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
     panel.add_child(rule)
 
-    _stat_row(panel, 150, "生命", Color(0.76, 0.20, 0.16))
-    _stat_row(panel, 204, "攻击", Color(0.86, 0.66, 0.28))
-    _stat_row(panel, 258, "机动", Color(0.30, 0.66, 0.64))
+    _stat_row(panel, 150, Localization.t("character.hp"), Color(0.76, 0.20, 0.16))
+    _stat_row(panel, 204, Localization.t("character.attack"), Color(0.86, 0.66, 0.28))
+    _stat_row(panel, 258, Localization.t("character.mobility"), Color(0.30, 0.66, 0.64))
 
-    detail_skill = _label(panel, "【L】青龙斩", 24, Color(0.94, 0.80, 0.48), Vector2(310, 316), Vector2(760, 34))
+    detail_skill = _label(panel,
+        Localization.format("character.skill", {"skill": Localization.t("character.guanyu.skill_name")}),
+        24, Color(0.94, 0.80, 0.48), Vector2(310, 316), Vector2(760, 34))
     detail_desc = _label(panel, "", 17, Color(0.80, 0.80, 0.74), Vector2(310, 356), Vector2(820, 56))
     detail_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    _label(panel, "J 普攻 · K 冲刺 · L 技能 · U 大招 · T 锦囊", 14,
+    _label(panel, Localization.t("character.controls"), 14,
         Color(0.55, 0.56, 0.53), Vector2(310, 414), Vector2(820, 24))
 
 
@@ -214,11 +221,15 @@ func _show_character(character_id: String) -> void:
     var portrait_path := "res://assets/portraits/%s.png" % portrait_name
     if ResourceLoader.exists(portrait_path):
         detail_portrait.texture = load(portrait_path)
-    detail_name.text = str(character["name"])
-    detail_role.text = str(character["role"])
-    detail_element.text = "五行 · %s" % str(character.get("element", "无"))
-    detail_skill.text = "【L】%s" % str(character.get("skill_name", "绝技"))
-    detail_desc.text = str(character.get("skill_desc", ""))
+    detail_name.text = _character_text(character_id, "name", character)
+    detail_role.text = _character_text(character_id, "role", character)
+    detail_element.text = Localization.format("character.element", {
+        "element": _element_display(str(character.get("element", "无")))
+    })
+    detail_skill.text = Localization.format("character.skill", {
+        "skill": _character_text(character_id, "skill_name", character)
+    })
+    detail_desc.text = _character_text(character_id, "skill_desc", character)
     var health := float(character["health"])
     var damage := float(character["damage"])
     var speed := float(character["speed"])
@@ -247,3 +258,22 @@ func _on_character_focused(character_id: String) -> void:
 
 func _on_back_pressed() -> void:
     get_tree().change_scene_to_file(DIFFICULTY_SELECT_SCENE)
+
+func _character_text(character_id: String, field_name: String, character: Dictionary) -> String:
+    var key := "character.%s.%s" % [character_id, field_name]
+    if Localization.has_key(key):
+        return Localization.t(key)
+    return str(character.get(field_name, ""))
+
+func _element_display(element_value: String) -> String:
+    var key_by_element := {
+        "金": "element.metal",
+        "木": "element.wood",
+        "水": "element.water",
+        "火": "element.fire",
+        "土": "element.earth",
+    }
+    var key := str(key_by_element.get(element_value, ""))
+    if key != "" and Localization.has_key(key):
+        return Localization.t(key)
+    return element_value

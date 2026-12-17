@@ -1,6 +1,7 @@
 extends RefCounted
 class_name UIFactory
 
+const Localization := preload("res://game/scripts/meta/localization.gd")
 const INK := Color(0.035, 0.045, 0.055)
 const INK_SOFT := Color(0.07, 0.085, 0.10)
 const PAPER := Color(0.88, 0.86, 0.80)
@@ -408,10 +409,10 @@ static func gamepad_connected() -> bool:
 static func control_hint_text() -> String:
     if gamepad_connected() and InputSetup != null \
             and InputSetup.has_gamepad_binding("ui_accept"):
-        return PAD_HINT
+        return Localization.t("settings.hint_gamepad")
     if InputSetup != null and InputSetup.has_keyboard_binding("ui_accept"):
-        return KEY_HINT
-    return KEY_HINT
+        return Localization.t("settings.hint_keyboard")
+    return Localization.t("settings.hint_keyboard")
 
 static func make_hint_label() -> Label:
     var hint := Label.new()

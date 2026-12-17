@@ -64,4 +64,5 @@ _templates/
 # Documentation/store images are not gameplay resources
 docs/steam-store/*.import
 docs/steam-store/screenshots/*.import
+art_incoming/steam_store/*.import
 

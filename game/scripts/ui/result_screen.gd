@@ -3,6 +3,8 @@ extends CanvasLayer
 signal restart_requested
 signal map_requested
 
+const Localization := preload("res://game/scripts/meta/localization.gd")
+
 @onready var result_frame: Panel = $CenterContainer/ResultFrame
 @onready var kicker_label: Label = $CenterContainer/ResultFrame/Margin/ResultBox/KickerLabel
 @onready var title_label: Label = $CenterContainer/ResultFrame/Margin/ResultBox/TitleLabel
@@ -13,6 +15,9 @@ signal map_requested
 @onready var map_button: Button = $CenterContainer/ResultFrame/Margin/ResultBox/Buttons/MapButton
 
 var _stat_labels: Dictionary = {}
+var _stat_captions: Dictionary = {}
+var _last_victory: bool = true
+var _has_result: bool = false
 
 func _ready() -> void:
     UIFactory.apply_theme(result_frame)
@@ -32,21 +37,33 @@ func _ready() -> void:
     else:
         result_frame.add_theme_stylebox_override("panel", UIFactory.make_panel_style())
     UIFactory.add_panel_gloss(result_frame)
+    restart_button.text = Localization.t("result.again_once")
+    map_button.text = Localization.t("result.map_chapter")
+    if not GameSettings.language_changed.is_connected(_apply_localization):
+        GameSettings.language_changed.connect(_apply_localization)
 
 func show_result(victory: bool, detail: String = "", stats: Dictionary = {}) -> void:
-    kicker_label.text = "VICTORY · 破 阵" if victory else "DEFEAT · 折 戟"
+    _has_result = true
+    _last_victory = victory
+    kicker_label.text = Localization.t(
+        "result.kicker_victory" if victory else "result.kicker_defeat"
+    )
     kicker_label.add_theme_color_override(
         "font_color",
         Color(0.90, 0.72, 0.30) if victory else Color(0.82, 0.32, 0.26)
     )
-    title_label.text = "胜利！" if victory else "战斗失败"
+    title_label.text = Localization.t(
+        "result.title_victory" if victory else "result.title_defeat"
+    )
     title_label.add_theme_color_override(
         "font_color",
         Color(1.0, 0.86, 0.44) if victory else Color(0.92, 0.28, 0.22)
     )
     title_label.add_theme_constant_override("outline_size", 12 if victory else 9)
     if detail.strip_edges() == "":
-        detail_label.text = "敌军已破，烽火暂息" if victory else "主公力竭，重整旗鼓"
+        detail_label.text = Localization.t(
+            "result.detail_victory" if victory else "result.detail_defeat"
+        )
     else:
         detail_label.text = detail
     _populate_stats(detail, stats)
@@ -54,8 +71,8 @@ func show_result(victory: bool, detail: String = "", stats: Dictionary = {}) -> 
     map_button.visible = true
     stats_grid.visible = true
     hint_label.visible = true
-    restart_button.text = "再战一次"
-    map_button.text = "返回章节地图"
+    restart_button.text = Localization.t("result.again_once")
+    map_button.text = Localization.t("result.map_chapter")
     visible = true
     AudioDirector.play("victory" if victory else "defeat")
     restart_button.grab_focus()
@@ -88,18 +105,43 @@ func _build_stats() -> void:
     if stats_grid.get_child_count() > 0:
         return
     var entries := [
-        ["击杀", "0", Color(0.90, 0.34, 0.26), "KillLabel"],
-        ["金币", "0", Color(0.94, 0.78, 0.38), "GoldLabel"],
-        ["受伤", "0", Color(0.82, 0.30, 0.48), "DamageLabel"],
-        ["用时", "--", Color(0.40, 0.76, 0.82), "TimeLabel"],
+        [Localization.t("result.kills"), "0", Color(0.90, 0.34, 0.26), "KillLabel"],
+        [Localization.t("result.gold"), "0", Color(0.94, 0.78, 0.38), "GoldLabel"],
+        [Localization.t("result.damage"), "0", Color(0.82, 0.30, 0.48), "DamageLabel"],
+        [Localization.t("result.time"), "--", Color(0.40, 0.76, 0.82), "TimeLabel"],
     ]
     for entry in entries:
         var block := UIFactory.make_stat_block(
             str(entry[0]), str(entry[1]), entry[2] as Color, str(entry[3])
         )
         stats_grid.add_child(block)
+        var caption_label := block.find_child("Caption", true, false) as Label
+        if caption_label != null:
+            _stat_captions[str(entry[3])] = caption_label
         var value_label := block.find_child(str(entry[3]), true, false) as Label
         _stat_labels[str(entry[3])] = value_label
+
+func _apply_localization(_language: String = "") -> void:
+    restart_button.text = Localization.t("result.again_once")
+    map_button.text = Localization.t("result.map_chapter")
+    hint_label.text = UIFactory.control_hint_text()
+    var caption_keys := {
+        "KillLabel": "result.kills",
+        "GoldLabel": "result.gold",
+        "DamageLabel": "result.damage",
+        "TimeLabel": "result.time",
+    }
+    for label_name in caption_keys.keys():
+        var caption := _stat_captions.get(label_name) as Label
+        if caption != null:
+            caption.text = Localization.t(str(caption_keys[label_name]))
+    if _has_result:
+        kicker_label.text = Localization.t(
+            "result.kicker_victory" if _last_victory else "result.kicker_defeat"
+        )
+        title_label.text = Localization.t(
+            "result.title_victory" if _last_victory else "result.title_defeat"
+        )
 
 func _populate_stats(detail: String, stats: Dictionary) -> void:
     var kills := _extract_int("击杀\\s*(\\d+)", detail)

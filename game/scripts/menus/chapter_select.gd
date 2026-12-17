@@ -2,16 +2,7 @@ extends Control
 
 const CAMPAIGN_MAP_SCENE := preload("res://game/scenes/menus/campaign_map.tscn")
 const LevelDatabase := preload("res://game/scripts/campaign/level_database.gd")
-
-const CHAPTER_LINES := {
-    "chapter1": "苍天已死，黄巾四起。官军溃散，唯有以刀止乱。",
-    "chapter2": "虎牢关外落日如血，洛阳城头烽火连天。",
-    "chapter3": "官渡对峙，粮道即命脉，一炬可定北方。",
-    "chapter4": "长江风急，火船顺流，赤壁一夜改写天下。",
-    "chapter5": "剑阁崔嵬，五丈原秋风，北伐之路无归期。",
-    "hidden_nazhong": "毒瘴深林，蛮兵与象阵潜伏于雾中。",
-    "hidden_beimang": "北邙鬼火，术士与亡魂盘踞旧都。",
-}
+const Localization := preload("res://game/scripts/meta/localization.gd")
 
 @onready var options_box: VBoxContainer = $OptionsBox
 @onready var status_label: Label = $StatusLabel
@@ -21,11 +12,12 @@ const CHAPTER_LINES := {
 
 func _ready() -> void:
     UIFactory.style_screen(self, "res://assets/backgrounds/chapter1.png", 0.72)
-    UIFactory.add_header(self, "选择章节", "CAMPAIGN / 逐鹿中原")
-    UIFactory.add_corner_mark(self, "第 %d 轮 · 难度 %d" % [
-        GameState.cycle_count + 1, GameState.selected_difficulty
-    ])
-    UIFactory.add_back_button(self, "返回武将", _on_back_pressed)
+    UIFactory.add_header(self, Localization.t("select.title"), Localization.t("select.subtitle"))
+    UIFactory.add_corner_mark(self, Localization.format("select.cycle", {
+        "cycle": GameState.cycle_count + 1,
+        "difficulty": GameState.selected_difficulty
+    }))
+    UIFactory.add_back_button(self, Localization.t("select.back"), _on_back_pressed)
     _add_control_hint()
 
     var first_button: Button = null
@@ -37,7 +29,9 @@ func _ready() -> void:
         unlocked_count += 1
         var chapter := LevelDatabase.get_chapter(chapter_id)
         var button := Button.new()
-        button.text = "%s   %s" % [chapter["name"], _chapter_subtitle(chapter_id)]
+        button.text = "%s   %s" % [
+            _chapter_name(chapter_id, chapter), _chapter_subtitle(chapter_id)
+        ]
         button.alignment = HORIZONTAL_ALIGNMENT_LEFT
         button.add_theme_font_size_override("font_size", 23)
         button.set_meta("chapter_id", chapter_id)
@@ -51,11 +45,11 @@ func _ready() -> void:
             first_button = button
     UIFactory.link_focus_vertical(chapter_buttons)
     if unlocked_count == 0:
-        status_label.text = "暂无已解锁章节"
-        preview_title.text = "尚未启程"
-        preview_text.text = "完成前一章后可解锁新的战场。"
+        status_label.text = Localization.t("select.empty")
+        preview_title.text = Localization.t("select.not_started")
+        preview_text.text = Localization.t("select.not_started_desc")
     else:
-        status_label.text = "选择章节后进入战役地图"
+        status_label.text = Localization.t("select.hint")
         first_button.grab_focus()
         _show_preview(str(first_button.get_meta("chapter_id")))
 
@@ -78,10 +72,13 @@ func _chapter_subtitle(chapter_id: String) -> String:
     var layers: Array = chapter.get("layers", [])
     var cleared := int(Progression.get_chapter_layer(chapter_id))
     if Progression.cleared_chapters.has(chapter_id):
-        return "已通关 · %d 层" % layers.size()
+        return Localization.format("select.cleared", {"count": layers.size()})
     if cleared > 0:
-        return "进行中 · 第 %d/%d 层" % [mini(cleared + 1, layers.size()), layers.size()]
-    return "%d 层" % layers.size()
+        return Localization.format("select.progress", {
+            "current": mini(cleared + 1, layers.size()),
+            "total": layers.size()
+        })
+    return Localization.format("select.layers", {"count": layers.size()})
 
 func _show_preview(chapter_id: String) -> void:
     if not Progression.is_chapter_unlocked(chapter_id):
@@ -90,20 +87,21 @@ func _show_preview(chapter_id: String) -> void:
     var path := UIFactory.chapter_texture(chapter_id)
     if ResourceLoader.exists(path):
         preview.texture = load(path)
-    preview_title.text = str(chapter.get("name", ""))
+    preview_title.text = _chapter_name(chapter_id, chapter)
     var level_names: Array[String] = []
     for layer in chapter.get("layers", []):
         for level in layer:
             level_names.append(str(level.get("name", "")))
-    preview_text.text = "%s\n\n关卡：%s" % [
-        str(CHAPTER_LINES.get(chapter_id, "")), " · ".join(level_names)
+    preview_text.text = "%s\n\n%s" % [
+        Localization.t("chapter.%s.line" % chapter_id),
+        Localization.format("select.stages", {"levels": " · ".join(level_names)})
     ]
 
 func _on_chapter_selected(chapter_id: String) -> void:
     GameState.selected_chapter = chapter_id
     if NetworkManager.is_network_active():
         if not NetworkManager.is_host:
-            status_label.text = "只有房主可以选择章节"
+            status_label.text = Localization.t("select.host_only")
             return
         NetworkManager.broadcast_chapter_selection(chapter_id)
     UIFactory.play_confirm()
@@ -118,3 +116,9 @@ func _on_chapter_selected(chapter_id: String) -> void:
 
 func _on_back_pressed() -> void:
     get_tree().change_scene_to_file("res://game/scenes/menus/character_select.tscn")
+
+func _chapter_name(chapter_id: String, chapter: Dictionary) -> String:
+    var key := "chapter.%s" % chapter_id
+    if Localization.has_key(key):
+        return Localization.t(key)
+    return str(chapter.get("name", chapter_id))

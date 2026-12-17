@@ -63,6 +63,6 @@
 
 ## 集成备注
 
-- 预发布商店素材在 `docs/steam-store/`；主视觉由现有背景与头像合成，正式送审前按 `docs/art-request-v9-steam.md` 用 Muse 正式图同名覆盖。
-- 截图来自游戏内 1920×1080 捕获；更新版本后需重跑 `tools/make_steam_store_assets.py`。
+- 商店素材在 `docs/steam-store/`；8 张胶囊/头图/库背景/Logo/商店背景已由画师 v9 定版同名覆盖，原始投放在 `art_incoming/steam_store/`。
+- 截图来自游戏内 1920×1080 捕获；更新版本后重新捕获截图，不要用预发布合成脚本覆盖 v9 定版商店图。
 - 正式上架前仍需：切换正式 Steam App ID、完成年龄问卷与隐私政策、配置成就/云存档、用两个真实 Steam 账号跨网络跑完一整局，并重新导出 Windows 包。
