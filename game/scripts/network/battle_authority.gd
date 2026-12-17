@@ -61,7 +61,7 @@ func request_skill_cast(
 func _server_skill_cast(
     owner_id: int, character_id: String, skill_name: String, cast_position: Vector2
 ) -> void:
-    if multiplayer.get_unique_id() != 1:
+    if multiplayer.get_unique_id() != NetworkManager.host_peer_id():
         return
     if owner_id != multiplayer.get_remote_sender_id():
         return
@@ -87,13 +87,13 @@ func request_talisman_cast(
     if is_authority:
         _apply_talisman(owner_id, item_id, cast_position, direction)
     elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
-        _server_talisman_cast.rpc_id(1, owner_id, item_id, cast_position, direction)
+        _server_talisman_cast.rpc_id(NetworkManager.host_peer_id(), owner_id, item_id, cast_position, direction)
 
 @rpc("any_peer", "call_remote", "reliable")
 func _server_talisman_cast(
     owner_id: int, item_id: String, cast_position: Vector2, direction: int
 ) -> void:
-    if multiplayer.get_unique_id() != 1:
+    if multiplayer.get_unique_id() != NetworkManager.host_peer_id():
         return
     if owner_id != multiplayer.get_remote_sender_id():
         return
@@ -141,7 +141,7 @@ func request_enemy_damage(enemy: Node, amount: int, source_position: Vector2) ->
 func _server_enemy_damage(
     enemy_path: String, amount: int, source_position: Vector2, owner_id: int = 0
 ) -> void:
-    if multiplayer.get_unique_id() != 1:
+    if multiplayer.get_unique_id() != NetworkManager.host_peer_id():
         return
     if owner_id <= 0:
         owner_id = multiplayer.get_remote_sender_id()
@@ -191,7 +191,7 @@ func _server_hit_event(
     proc: float,
     is_crit: bool
 ) -> void:
-    if multiplayer.get_unique_id() != 1:
+    if multiplayer.get_unique_id() != NetworkManager.host_peer_id():
         return
     if not _is_authorized_owner(owner_id):
         return
@@ -248,11 +248,11 @@ func request_coin_collect(coin_id: int, owner_id: int, value: int) -> void:
     if is_authority:
         _apply_coin_collect(coin_id, owner_id, value)
     elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
-        _server_coin_collect.rpc_id(1, coin_id, owner_id, value)
+        _server_coin_collect.rpc_id(NetworkManager.host_peer_id(), coin_id, owner_id, value)
 
 @rpc("any_peer", "call_remote", "reliable")
 func _server_coin_collect(coin_id: int, owner_id: int, value: int) -> void:
-    if multiplayer.get_unique_id() != 1:
+    if multiplayer.get_unique_id() != NetworkManager.host_peer_id():
         return
     if not _is_authorized_owner(owner_id):
         return
@@ -285,11 +285,11 @@ func request_player_damage(owner_id: int, amount: int, source_position: Vector2)
     if is_authority:
         _apply_player_damage(owner_id, amount, source_position)
     elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
-        _server_player_damage.rpc_id(1, owner_id, amount, source_position)
+        _server_player_damage.rpc_id(NetworkManager.host_peer_id(), owner_id, amount, source_position)
 
 @rpc("any_peer", "call_remote", "reliable")
 func _server_player_damage(owner_id: int, amount: int, source_position: Vector2) -> void:
-    if multiplayer.get_unique_id() != 1:
+    if multiplayer.get_unique_id() != NetworkManager.host_peer_id():
         return
     if not _is_authorized_owner(owner_id):
         return
@@ -382,11 +382,11 @@ func request_revive(reviver_owner_id: int, target_owner_id: int, active: bool) -
     if is_authority:
         _apply_revive_request(reviver_owner_id, target_owner_id, active)
     elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
-        _server_revive_request.rpc_id(1, reviver_owner_id, target_owner_id, active)
+        _server_revive_request.rpc_id(NetworkManager.host_peer_id(), reviver_owner_id, target_owner_id, active)
 
 @rpc("any_peer", "call_remote", "reliable")
 func _server_revive_request(reviver_owner_id: int, target_owner_id: int, active: bool) -> void:
-    if multiplayer.get_unique_id() != 1:
+    if multiplayer.get_unique_id() != NetworkManager.host_peer_id():
         return
     if reviver_owner_id != multiplayer.get_remote_sender_id():
         return
@@ -474,11 +474,11 @@ func request_gold(owner_id: int, amount: int) -> void:
     if is_authority:
         _apply_gold(owner_id, amount)
     elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
-        _server_gold.rpc_id(1, owner_id, amount)
+        _server_gold.rpc_id(NetworkManager.host_peer_id(), owner_id, amount)
 
 @rpc("any_peer", "call_remote", "reliable")
 func _server_gold(owner_id: int, amount: int) -> void:
-    if multiplayer.get_unique_id() != 1:
+    if multiplayer.get_unique_id() != NetworkManager.host_peer_id():
         return
     if not _is_authorized_owner(owner_id):
         return
@@ -504,11 +504,11 @@ func request_heal(owner_id: int, amount: int) -> void:
     if is_authority:
         _apply_heal(owner_id, amount)
     elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
-        _server_heal.rpc_id(1, owner_id, amount)
+        _server_heal.rpc_id(NetworkManager.host_peer_id(), owner_id, amount)
 
 @rpc("any_peer", "call_remote", "reliable")
 func _server_heal(owner_id: int, amount: int) -> void:
-    if multiplayer.get_unique_id() != 1:
+    if multiplayer.get_unique_id() != NetworkManager.host_peer_id():
         return
     if not _is_authorized_owner(owner_id):
         return
@@ -536,11 +536,11 @@ func request_shield(owner_id: int, amount: int) -> void:
     if is_authority:
         _apply_shield(owner_id, amount)
     elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
-        _server_shield.rpc_id(1, owner_id, amount)
+        _server_shield.rpc_id(NetworkManager.host_peer_id(), owner_id, amount)
 
 @rpc("any_peer", "call_remote", "reliable")
 func _server_shield(owner_id: int, amount: int) -> void:
-    if multiplayer.get_unique_id() != 1:
+    if multiplayer.get_unique_id() != NetworkManager.host_peer_id():
         return
     if not _is_authorized_owner(owner_id):
         return
@@ -573,11 +573,11 @@ func request_enemy_slow(enemy: Node, amount: float, duration: float) -> void:
     if is_authority:
         _apply_enemy_slow(enemy_path, amount, duration)
     elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
-        _server_enemy_slow.rpc_id(1, enemy_path, amount, duration)
+        _server_enemy_slow.rpc_id(NetworkManager.host_peer_id(), enemy_path, amount, duration)
 
 @rpc("any_peer", "call_remote", "reliable")
 func _server_enemy_slow(enemy_path: String, amount: float, duration: float) -> void:
-    if multiplayer.get_unique_id() != 1:
+    if multiplayer.get_unique_id() != NetworkManager.host_peer_id():
         return
     # A client used to be able to pass any duration here, including 1e9, which
     # froze an enemy for the rest of the run and spawned one coroutine per call.
@@ -611,7 +611,7 @@ func request_item(owner_id: int, item: Dictionary) -> void:
     if is_authority:
         _apply_item(owner_id, item)
     elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
-        _server_item.rpc_id(1, owner_id, item)
+        _server_item.rpc_id(NetworkManager.host_peer_id(), owner_id, item)
 
 func find_pickup_by_id(pickup_id: int) -> Node:
     for pickup in get_tree().get_nodes_in_group("item_pickups"):
@@ -625,11 +625,11 @@ func request_item_pickup(pickup_id: int, owner_id: int, item: Dictionary) -> voi
     if is_authority:
         _apply_item_pickup(pickup_id, owner_id, item)
     elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
-        _server_item_pickup.rpc_id(1, pickup_id, owner_id, item)
+        _server_item_pickup.rpc_id(NetworkManager.host_peer_id(), pickup_id, owner_id, item)
 
 @rpc("any_peer", "call_remote", "reliable")
 func _server_item_pickup(pickup_id: int, owner_id: int, item: Dictionary) -> void:
-    if multiplayer.get_unique_id() != 1:
+    if multiplayer.get_unique_id() != NetworkManager.host_peer_id():
         return
     if not _is_authorized_owner(owner_id):
         return
@@ -655,7 +655,7 @@ func _client_item_pickup(pickup_id: int) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _server_item(owner_id: int, item: Dictionary) -> void:
-    if multiplayer.get_unique_id() != 1:
+    if multiplayer.get_unique_id() != NetworkManager.host_peer_id():
         return
     if not _is_authorized_owner(owner_id):
         return

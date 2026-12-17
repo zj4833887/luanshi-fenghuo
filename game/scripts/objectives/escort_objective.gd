@@ -116,7 +116,7 @@ func take_damage(amount: int, source_position: Vector2 = global_position) -> voi
     if BattleAuthority.is_authority:
         _apply_damage(amount)
     elif NetworkManager.is_network_active() and multiplayer.has_multiplayer_peer():
-        _request_damage.rpc_id(1, amount, source_position)
+        _request_damage.rpc_id(NetworkManager.host_peer_id(), amount, source_position)
 
 @rpc("any_peer", "call_remote", "reliable")
 func _request_damage(amount: int, _source_position: Vector2) -> void:

@@ -60,7 +60,7 @@ func take_damage(amount: int, source_position: Vector2 = global_position) -> voi
     if BattleAuthority.is_authority:
         _apply_burn(float(amount))
     elif NetworkManager.is_network_active() and multiplayer.has_multiplayer_peer():
-        _request_damage.rpc_id(1, amount, source_position)
+        _request_damage.rpc_id(NetworkManager.host_peer_id(), amount, source_position)
 
 func apply_fire(amount: float) -> void:
     if completed or failed or amount <= 0.0:

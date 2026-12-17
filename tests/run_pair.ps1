@@ -5,7 +5,8 @@ param(
     [int]$DelayMs = 1200,
     [int]$TimeoutSeconds = 45,
     [int]$ClientCount = 1,
-    [int]$ClientSpacingMs = 0
+    [int]$ClientSpacingMs = 0,
+    [string]$GodotPath = "godot_console.exe"
 )
 
 $ErrorActionPreference = "Stop"
@@ -32,7 +33,7 @@ foreach ($path in @($hostOut, $hostErr) + $clientOuts + $clientErrs) {
 
 $env:LUANSHI_NET_ROLE = "host"
 $env:LUANSHI_NET_CLIENT_INDEX = "0"
-$hostProc = Start-Process -FilePath "godot_console.exe" `
+$hostProc = Start-Process -FilePath $GodotPath `
     -ArgumentList @("--headless", "--path", $root, "res://tests/$HostScene.tscn") `
     -PassThru -WindowStyle Hidden -RedirectStandardOutput $hostOut -RedirectStandardError $hostErr
 Start-Sleep -Milliseconds $DelayMs
@@ -44,7 +45,7 @@ for ($index = 1; $index -le $ClientCount; $index++) {
     }
     $env:LUANSHI_NET_ROLE = "client"
     $env:LUANSHI_NET_CLIENT_INDEX = "$index"
-    $clientProcs += Start-Process -FilePath "godot_console.exe" `
+    $clientProcs += Start-Process -FilePath $GodotPath `
         -ArgumentList @("--headless", "--path", $root, "res://tests/$ClientScene.tscn") `
         -PassThru -WindowStyle Hidden `
         -RedirectStandardOutput $clientOuts[$index - 1] `

@@ -5,6 +5,8 @@ const SETTINGS_SCENE := preload("res://game/scenes/ui/settings_panel.tscn")
 const SOUL_SCENE := preload("res://game/scenes/ui/soul_tree_panel.tscn")
 
 @onready var host_button: Button = $LeftColumn/MenuBox/HostButton
+@onready var steam_host_button: Button = $LeftColumn/MenuBox/SteamHostButton
+@onready var steam_rooms_button: Button = $LeftColumn/MenuBox/SteamRoomsButton
 @onready var continue_button: Button = $LeftColumn/MenuBox/ContinueButton
 @onready var single_player_button: Button = $LeftColumn/MenuBox/SinglePlayerButton
 @onready var share_panel: PanelContainer = $LeftColumn/MenuBox/SharePanel
@@ -24,12 +26,17 @@ const SOUL_SCENE := preload("res://game/scenes/ui/soul_tree_panel.tscn")
 var last_address: String = "127.0.0.1"
 var _settings_panel: Control = null
 var _soul_panel: Control = null
+var _steam_panel: PanelContainer = null
+var _steam_list: VBoxContainer = null
+var _steam_status: Label = null
 
 func _ready() -> void:
 	UIFactory.style_screen(self, "res://assets/backgrounds/chapter2.png")
 	UIFactory.prepare_button(single_player_button)
 	UIFactory.prepare_button(continue_button)
 	UIFactory.prepare_button(host_button)
+	UIFactory.prepare_button(steam_host_button)
+	UIFactory.prepare_button(steam_rooms_button)
 	UIFactory.prepare_button(scan_button)
 	UIFactory.prepare_button(join_button)
 	UIFactory.prepare_button(codex_button)
@@ -41,12 +48,14 @@ func _ready() -> void:
 	if continue_button.visible:
 		focus_chain.append(continue_button)
 	focus_chain.append_array([
-		single_player_button, host_button, scan_button, address_input,
+		single_player_button, steam_host_button, steam_rooms_button, host_button, scan_button, address_input,
 		join_button, codex_button, soul_button, settings_button, quit_button,
 	])
 	UIFactory.link_focus_vertical(focus_chain)
 	continue_button.pressed.connect(_on_continue_pressed)
 	host_button.pressed.connect(_on_host_pressed)
+	steam_host_button.pressed.connect(_on_steam_host_pressed)
+	steam_rooms_button.pressed.connect(_on_steam_rooms_pressed)
 	scan_button.pressed.connect(_on_scan_pressed)
 	single_player_button.pressed.connect(_on_single_player_pressed)
 	join_button.pressed.connect(_on_join_pressed)
@@ -67,6 +76,9 @@ func _ready() -> void:
 	NetworkManager.ipv6_address_ready.connect(_on_ipv6_address_ready)
 	NetworkManager.lan_room_found.connect(_on_lan_room_found)
 	NetworkManager.lan_scan_finished.connect(_on_lan_scan_finished)
+	NetworkManager.steam_lobby_ready.connect(_on_steam_lobby_ready)
+	NetworkManager.steam_rooms_ready.connect(_on_steam_rooms_ready)
+	NetworkManager.steam_failed.connect(_on_steam_failed)
 	share_panel.visible = false
 	share_address.gui_input.connect(_on_share_address_input)
 	share_address_v6.gui_input.connect(_on_share_address_v6_input)
@@ -132,6 +144,103 @@ func _on_host_pressed() -> void:
 		share_address_v6.text = ""
 		share_address_v6.placeholder_text = "本机没有公网 IPv6（这一行可忽略）"
 		share_hint.text = "同一 WiFi 的朋友点「自动找房间」；不同网络需要 IPv6 或路由器转发"
+
+func _on_steam_host_pressed() -> void:
+	if not NetworkManager.is_steam_available():
+		status_label.text = NetworkManager.steam_status()
+		return
+	status_label.text = "正在创建 Steam 公开房间…"
+	var chapter := str(GameState.selected_chapter)
+	var difficulty := int(GameState.selected_difficulty)
+	var result := NetworkManager.host_steam_room(
+		"乱世烽火 · %s" % str(NetworkManager.steam.get("player_name")), chapter, difficulty, true
+	)
+	if result != OK:
+		status_label.text = NetworkManager.steam_status()
+
+func _on_steam_rooms_pressed() -> void:
+	if not NetworkManager.is_steam_available():
+		status_label.text = NetworkManager.steam_status()
+		return
+	status_label.text = "正在获取 Steam 公开房间…"
+	NetworkManager.request_steam_rooms()
+
+func _ensure_steam_panel() -> void:
+	if _steam_panel != null and is_instance_valid(_steam_panel):
+		return
+	_steam_panel = PanelContainer.new()
+	_steam_panel.name = "SteamRoomPanel"
+	_steam_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_steam_panel.position = Vector2(560.0, 260.0)
+	_steam_panel.size = Vector2(800.0, 520.0)
+	add_child(_steam_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	_steam_panel.add_child(box)
+	var title := Label.new()
+	title.text = "Steam 公开房间"
+	title.add_theme_font_size_override("font_size", 34)
+	title.add_theme_color_override("font_color", Color(0.94, 0.78, 0.38))
+	box.add_child(title)
+	_steam_status = Label.new()
+	_steam_status.text = "正在获取…"
+	box.add_child(_steam_status)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(760.0, 340.0)
+	box.add_child(scroll)
+	_steam_list = VBoxContainer.new()
+	_steam_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_steam_list)
+	var close := Button.new()
+	close.text = "关闭"
+	UIFactory.prepare_button(close, Vector2(180.0, 52.0))
+	close.pressed.connect(func() -> void:
+		_steam_panel.visible = false
+	)
+	box.add_child(close)
+
+func _on_steam_lobby_ready(_lobby_id: int) -> void:
+	status_label.text = "Steam 房间已创建，正在进入大厅…"
+	NetworkManager.steam_set_state("lobby")
+
+func _on_steam_rooms_ready(rooms: Array) -> void:
+	_ensure_steam_panel()
+	_steam_panel.visible = true
+	for child in _steam_list.get_children():
+		child.queue_free()
+	if rooms.is_empty():
+		_steam_status.text = "当前没有公开房间，可自己建房后邀请好友"
+		return
+	_steam_status.text = "找到 %d 个公开房间" % rooms.size()
+	for room in rooms:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		var label := Label.new()
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.text = "%s ｜ 房主 %s ｜ %s/%s 人 ｜ 章节 %s" % [
+			str(room.get("name", "房间")),
+			str(room.get("host", "?")),
+			str(room.get("players", 0)),
+			str(room.get("max", 4)),
+			str(room.get("chapter", "chapter1")),
+		]
+		row.add_child(label)
+		var join := Button.new()
+		join.text = "加入"
+		UIFactory.prepare_button(join, Vector2(120.0, 44.0))
+		var lobby_id := int(room.get("id", 0))
+		join.pressed.connect(func() -> void:
+			_steam_panel.visible = false
+			status_label.text = "正在加入 Steam 房间…"
+			NetworkManager.join_steam_lobby(lobby_id)
+		)
+		row.add_child(join)
+		_steam_list.add_child(row)
+
+func _on_steam_failed(reason: String) -> void:
+	status_label.text = "Steam 联机不可用：%s（可改用下方局域网直连）" % reason
+	if _steam_status != null and is_instance_valid(_steam_status):
+		_steam_status.text = reason
 
 func _on_port_mapping_changed(mapped: bool, detail: String) -> void:
 	if not NetworkManager.is_host:

@@ -22,7 +22,7 @@ func _on_body_entered(body: Node2D) -> void:
         return
     _requested = true
     if NetworkManager.is_network_active() and not multiplayer.is_server():
-        _request_use.rpc_id(1, body.network_owner_id)
+        _request_use.rpc_id(NetworkManager.host_peer_id(), body.network_owner_id)
         return
     _apply_to(body)
 

@@ -68,6 +68,14 @@ text = "单人出征"
 layout_mode = 2
 text = "一键建房（当房主）"
 
+[node name="SteamHostButton" type="Button" parent="LeftColumn/MenuBox"]
+layout_mode = 2
+text = "Steam 公开建房"
+
+[node name="SteamRoomsButton" type="Button" parent="LeftColumn/MenuBox"]
+layout_mode = 2
+text = "Steam 公开房间"
+
 [node name="SharePanel" type="PanelContainer" parent="LeftColumn/MenuBox"]
 visible = false
 layout_mode = 2

@@ -261,7 +261,7 @@ func _broadcast_altar_state_to_clients() -> void:
 func _request_altar_state() -> void:
     if not NetworkManager.is_network_active() or NetworkManager.is_host:
         return
-    _server_altar_state_request.rpc_id(1)
+    _server_altar_state_request.rpc_id(NetworkManager.host_peer_id())
 
 @rpc("any_peer", "call_remote", "reliable")
 func _server_altar_state_request() -> void:

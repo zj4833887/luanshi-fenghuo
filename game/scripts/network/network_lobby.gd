@@ -10,6 +10,7 @@ const CAMPAIGN_MAP_SCENE := preload("res://game/scenes/menus/campaign_map.tscn")
 @onready var start_button: Button = $UILayer/LobbyBox/StartButton
 @onready var status_label: Label = $UILayer/LobbyBox/StatusLabel
 @onready var seed_input: LineEdit = $UILayer/LobbyBox/SeedInput
+var invite_button: Button = null
 
 func _ready() -> void:
     for child in get_children():
@@ -27,7 +28,12 @@ func _ready() -> void:
     _refresh_players()
     if NetworkManager.is_network_active():
         var role := "房主" if NetworkManager.is_host else "客户端"
-        status_label.text = "你是%s | Peer ID: %d" % [role, multiplayer.get_unique_id()]
+        if NetworkManager.transport_mode == "steam" and NetworkManager.steam_lobby_id != 0:
+            status_label.text = "你是%s | Steam 房间 %d" % [role, NetworkManager.steam_lobby_id]
+            if NetworkManager.is_host:
+                _ensure_invite_button()
+        else:
+            status_label.text = "你是%s | Peer ID: %d" % [role, multiplayer.get_unique_id()]
     if GameState.run_seed == 0:
         GameState.begin_run()
     seed_input.text = str(GameState.run_seed)
@@ -88,6 +94,7 @@ func _on_start_pressed() -> void:
     if not NetworkManager.is_host:
         status_label.text = "只有房主可以开始游戏"
         return
+    NetworkManager.steam_set_state("in_game")
     var seed_text := seed_input.text.strip_edges()
     var seed_value := int(seed_text) if seed_text.is_valid_int() else 0
     GameState.begin_run(seed_value)
@@ -114,3 +121,19 @@ func _on_reconnect_succeeded() -> void:
     for peer_id in NetworkManager.connected_players:
         _spawn_player(peer_id)
     status_label.text = "已重新连接房主"
+
+func _ensure_invite_button() -> void:
+    if invite_button != null and is_instance_valid(invite_button):
+        invite_button.visible = true
+        return
+    var box := $UILayer/LobbyBox as VBoxContainer
+    invite_button = Button.new()
+    invite_button.name = "InviteButton"
+    invite_button.text = "邀请 Steam 好友"
+    UIFactory.prepare_button(invite_button)
+    invite_button.pressed.connect(func() -> void:
+        if not NetworkManager.steam_invite_overlay():
+            status_label.text = "邀请浮层不可用，请确认 Steam 覆盖层已开启"
+    )
+    box.add_child(invite_button)
+    box.move_child(invite_button, start_button.get_index() + 1)

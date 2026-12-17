@@ -997,11 +997,11 @@ func _request_level_choice() -> void:
     await get_tree().create_timer(0.5).timeout
     var attempts: int = 0
     while _choice_options.is_empty() and attempts < 10 and NetworkManager.is_network_active():
-        if multiplayer.get_unique_id() == 1:
+        if multiplayer.get_unique_id() == NetworkManager.host_peer_id():
             await get_tree().create_timer(0.75).timeout
             attempts += 1
             continue
-        _client_level_choice_ready.rpc_id(1)
+        _client_level_choice_ready.rpc_id(NetworkManager.host_peer_id())
         await get_tree().create_timer(0.75).timeout
         attempts += 1
 
@@ -1027,7 +1027,7 @@ func _on_level_choice_made(index: int) -> void:
     if _can_spawn_authoritative():
         _apply_level_choice(index)
         return
-    _server_level_choice.rpc_id(1, index)
+    _server_level_choice.rpc_id(NetworkManager.host_peer_id(), index)
 
 @rpc("any_peer", "call_remote", "reliable")
 func _server_level_choice(index: int) -> void:
@@ -1092,7 +1092,7 @@ func _request_battle_sync() -> void:
     await get_tree().create_timer(0.5).timeout
     var attempts: int = 0
     while not _client_synced and attempts < 26 and NetworkManager.is_network_active():
-        if multiplayer.get_unique_id() == 1:
+        if multiplayer.get_unique_id() == NetworkManager.host_peer_id():
             await get_tree().create_timer(0.75).timeout
             attempts += 1
             continue
@@ -1100,7 +1100,7 @@ func _request_battle_sync() -> void:
             await get_tree().create_timer(0.25).timeout
             continue
         NetworkManager.notify_battle_ready()
-        _client_battle_ready.rpc_id(1)
+        _client_battle_ready.rpc_id(NetworkManager.host_peer_id())
         await get_tree().create_timer(0.75).timeout
         attempts += 1
 
@@ -1108,7 +1108,7 @@ func _on_battle_ready_requested() -> void:
     if not NetworkManager.is_network_active() or multiplayer.is_server():
         return
     NetworkManager.notify_battle_ready()
-    _client_battle_ready.rpc_id(1)
+    _client_battle_ready.rpc_id(NetworkManager.host_peer_id())
 
 @rpc("any_peer", "call_remote", "reliable")
 func _client_battle_ready() -> void:
@@ -1441,17 +1441,17 @@ func broadcast_player_position(owner_id: int, position_value: Vector2) -> void:
     if multiplayer.is_server():
         NetworkManager.broadcast_to_ready(self, "_remote_player_position", [owner_id, position_value])
     else:
-        _remote_player_position.rpc_id(1, owner_id, position_value)
+        _remote_player_position.rpc_id(NetworkManager.host_peer_id(), owner_id, position_value)
 
 @rpc("any_peer", "call_remote", "unreliable")
 func _remote_player_position(owner_id: int, position_value: Vector2) -> void:
     var sender := multiplayer.get_remote_sender_id()
-    if sender != owner_id and sender != 1:
+    if sender != owner_id and sender != NetworkManager.host_peer_id():
         return
     var player_node: Node = _player_nodes.get(owner_id, null)
     if player_node != null and is_instance_valid(player_node):
         player_node.global_position = position_value
-    if multiplayer.is_server() and sender != 1:
+    if multiplayer.is_server() and sender != NetworkManager.host_peer_id():
         NetworkManager.broadcast_to_ready(self, "_remote_player_position", [owner_id, position_value])
 
 func broadcast_enemy_position(enemy_name: String, position_value: Vector2) -> void:
@@ -1956,11 +1956,11 @@ func _request_altar_options() -> void:
     await get_tree().create_timer(0.5).timeout
     var attempts: int = 0
     while _curse_options.is_empty() and attempts < 10 and NetworkManager.is_network_active():
-        if multiplayer.get_unique_id() == 1:
+        if multiplayer.get_unique_id() == NetworkManager.host_peer_id():
             await get_tree().create_timer(0.75).timeout
             attempts += 1
             continue
-        _client_altar_ready.rpc_id(1)
+        _client_altar_ready.rpc_id(NetworkManager.host_peer_id())
         await get_tree().create_timer(0.75).timeout
         attempts += 1
 
@@ -1983,7 +1983,7 @@ func _on_curse_chosen(item: Dictionary) -> void:
         _apply_curse_choice(item)
         return
     _curse_pending = true
-    _server_curse_choice.rpc_id(1, item)
+    _server_curse_choice.rpc_id(NetworkManager.host_peer_id(), item)
 
 @rpc("any_peer", "call_remote", "reliable")
 func _server_curse_choice(item: Dictionary) -> void:

@@ -57,3 +57,7 @@ art_incoming/bg_v6_preview/
 build/
 # Downloaded Godot export templates (~853MB) live here only while packaging.
 _templates/
+
+# Godot 4.4 generated script UID files
+*.uid
+

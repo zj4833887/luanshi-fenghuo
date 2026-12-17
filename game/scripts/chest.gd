@@ -16,7 +16,7 @@ func _on_body_entered(body: Node2D) -> void:
         return
     _requested = true
     if NetworkManager.is_network_active() and not multiplayer.is_server():
-        _request_open.rpc_id(1)
+        _request_open.rpc_id(NetworkManager.host_peer_id())
         return
     _open.call_deferred()
 
