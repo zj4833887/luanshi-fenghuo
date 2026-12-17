@@ -61,3 +61,7 @@ _templates/
 # Godot 4.4 generated script UID files
 *.uid
 
+# Documentation/store images are not gameplay resources
+docs/steam-store/*.import
+docs/steam-store/screenshots/*.import
+

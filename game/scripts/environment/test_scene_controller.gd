@@ -16,6 +16,7 @@ const PLAYER_SCENE := preload("res://game/scenes/characters/player.tscn")
 const ItemDatabase := preload("res://game/scripts/item_database.gd")
 const LevelDatabase := preload("res://game/scripts/campaign/level_database.gd")
 const ChapterMechanics := preload("res://game/scripts/environment/chapter_mechanics.gd")
+const BossArena := preload("res://game/scripts/environment/boss_arena.gd")
 const LevelWaveDirector := preload("res://game/scripts/campaign/level_wave_director.gd")
 const RoomManager := preload("res://game/scripts/environment/room_manager.gd")
 const RoomGraph := preload("res://game/scripts/campaign/room_graph.gd")
@@ -102,6 +103,7 @@ var _awaiting_resync_after_reconnect: bool = false
 var _parallax_layers: Array = []
 var _parallax_focus_x: float = PARALLAX_ANCHOR_X
 var chapter_mechanics: Node2D
+var boss_arena: Node2D
 var wave_director: Node
 var room_manager: Node
 var lighting_pipeline: Node
@@ -113,7 +115,10 @@ func _ready() -> void:
     _initialize_seed()
     _apply_level_theme()
     _show_level_name()
-    AudioDirector.play_music("boss" if is_boss_level else "battle")
+    if is_boss_level:
+        AudioDirector.play_boss_music(chapter_id)
+    else:
+        AudioDirector.play_music("battle")
     NetworkManager.player_registered.connect(_on_player_registered)
     NetworkManager.player_removed.connect(_on_player_removed)
     NetworkManager.disconnected_from_host.connect(_on_host_disconnected)
@@ -1820,7 +1825,7 @@ func can_complete_level() -> bool:
     return true
 
 func _setup_chapter_mechanics() -> void:
-    var mechanic_ids: Array = ChapterMechanics.CHAPTER_MECHANIC_IDS.get(chapter_id, [])
+    var mechanic_ids: Array = ChapterMechanics.get_mechanic_ids(chapter_id, level_id)
     if mechanic_ids.is_empty():
         return
     chapter_mechanics = ChapterMechanics.new()
@@ -2050,6 +2055,9 @@ func _spawn_boss() -> void:
         return
     var boss_ids := BossDatabase.get_bosses_for_chapter(chapter_id)
     _boss_nodes.clear()
+    if not boss_ids.is_empty():
+        _setup_boss_arena(str(boss_ids[0]))
+        AudioDirector.play_boss_music(chapter_id, str(boss_ids[0]))
     var spawn_origin := Vector2(1440, 520)
     # Squad size is read once per spawn so every boss in a multi-boss wave
     # (颜良文丑 / 孟获祝融) shares the same tuning.
@@ -2086,6 +2094,21 @@ func _spawn_boss() -> void:
     _light_boss_arena()
     _get_hud().show_boss_bar(_boss_node)
     AudioDirector.play("boss_roar", -5.0)
+
+func _setup_boss_arena(primary_boss_id: String = "") -> void:
+    if boss_arena != null and is_instance_valid(boss_arena):
+        return
+    var resolved_boss_id := primary_boss_id
+    if resolved_boss_id == "":
+        var boss_ids := BossDatabase.get_bosses_for_chapter(chapter_id)
+        if not boss_ids.is_empty():
+            resolved_boss_id = boss_ids[0]
+    boss_arena = BossArena.new()
+    boss_arena.name = "BossArena"
+    boss_arena.setup(
+        resolved_boss_id, chapter_id, run_seed + cycle_count * 104729 + 37
+    )
+    add_child(boss_arena)
 
 ## Night maps (官渡) use a vision mask that would swallow the boss arena.
 ## Boss fights are lit by braziers, so widen the mask to cover the whole field.
@@ -2156,6 +2179,8 @@ func _spawn_boss_remote(
     boss.attack_damage = damage
     boss.boss_defeated.connect(_on_boss_defeated)
     _boss_nodes.append(boss)
+    _setup_boss_arena(boss_id)
+    AudioDirector.play_boss_music(chapter_id, boss_id)
     if _boss_node == null or not is_instance_valid(_boss_node):
         _boss_node = boss
         _get_hud().show_boss_bar(boss)
@@ -2290,6 +2315,8 @@ func _on_boss_defeated() -> void:
     if _finished:
         return
     _finished = true
+    if boss_arena != null and is_instance_valid(boss_arena):
+        boss_arena.stop_arena()
     if Progression != null and (not NetworkManager.is_network_active() or multiplayer.is_server()):
         if RunState != null:
             RunState.bank_from_player(player)

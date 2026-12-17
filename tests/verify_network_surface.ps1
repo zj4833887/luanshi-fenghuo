@@ -127,7 +127,7 @@ Check-Contains "lobby:spawn1" $lobbyScene 'name="SpawnPoint1"'
 Check-Contains "lobby:spawn4" $lobbyScene 'name="SpawnPoint4"'
 Check-Regex "lobby:spawn_count_4" $lobbyScene 'name="SpawnPoint[1-4]"[\s\S]*name="SpawnPoint4"'
 Check-Contains "menu:host" $menu "NetworkManager.host_game()"
-Check-Contains "menu:join" $menu "NetworkManager.join_game(address)"
+Check-Contains "menu:join" $menu "NetworkManager.join_game_address(address)"
 Check-Contains "campaign:host_broadcast" $campaign "NetworkManager.broadcast_level_selection(config)"
 Check-Contains "campaign:client_follow" $campaign "func _on_network_level_selected(config: Dictionary)"
 Check-Contains "campaign:reconnect" $campaign "func _on_reconnect_succeeded()"
@@ -135,7 +135,7 @@ Check-Contains "campaign:reconnect" $campaign "func _on_reconnect_succeeded()"
 Write-Output ""
 Write-Output "== Authority RPC surface =="
 $authority = Read-ProjectFile "game/scripts/network/battle_authority.gd"
-Check-Contains "authority:server_guard" $authority "if multiplayer.get_unique_id() != 1:"
+Check-Contains "authority:server_guard" $authority "if multiplayer.get_unique_id() != NetworkManager.host_peer_id():"
 Check-Contains "authority:skill_rpc" $authority "func _server_skill_cast("
 Check-Contains "authority:hit_rpc" $authority "func _server_hit_event("
 Check-Contains "authority:enemy_damage_rpc" $authority "func _server_enemy_damage("

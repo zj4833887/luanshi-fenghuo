@@ -1,6 +1,6 @@
 # PROGRESS — 乱世烽火
 
-> 最后更新：2026-12-17，代码提交 `f8eab47` 之后（本次改动待提交）。
+> 最后更新：2026-12-17，Steam 上架补齐轮完成（本次改动待提交）。
 > 本文件记录**当前真实状态**；细节以代码和 `tests/` 里的冒烟结果为准。
 > `docs/` 下部分旧文档（如 `docs/status-report.md` 的“主要缺口”章节）已滞后，
 > 提到“倒地救援未实现”“2.5D 未接主线”的地方不要再照做。
@@ -9,7 +9,7 @@
 
 三国题材的 **2D 横版 + 纵深走位（2.5D）合作肉鸽动作游戏**。
 
-- 1–4 人局域网联机，ENet 主机权威（Host 模拟敌人与结算，客户端只发输入）。
+- 1–4 人联机：ENet 局域网 / IPv6 直连 + Steam Lobby / P2P，主机权威。
 - 7 章 45 关：5 章主线 + 2 章隐藏支线，分支选关。
 - 6 名可选武将（关羽/赵云/张飞/黄忠/诸葛亮/华佗），每人一套技能表。
 - 10 个 Boss（含双人 Boss 拆分为颜良、文丑、孟获、祝融）。
@@ -59,9 +59,9 @@ DY/luanshi-fenghuo/
 │  ├─ backgrounds/                  # 章节背景 + layers/ 五层视差
 │  ├─ portraits/                    # 头像
 │  ├─ ui/                           # 面板、图标、HUD 切件
-│  └─ audio/                        # 105 个采样音效（wav/ogg）
+│  └─ audio/                        # 112 个采样/音乐文件（含 7 条 Boss 专属 BGM）
 ├─ data/                            # items.csv、skills.csv、dialogue.csv
-├─ tests/                           # 92 个冒烟场景（*.tscn + *.gd）
+├─ tests/                           # 69 个冒烟场景，共 104 个测试/诊断场景
 ├─ tools/                           # 切图/背景/头像等素材管线
 ├─ art_incoming/                    # 画师原始投放（大图不入库，见 .gitignore）
 ├─ docs/                            # 设计、状态、美术需求、交接文档
@@ -108,6 +108,8 @@ DY/luanshi-fenghuo/
 - 章节机制已落地六个：火攻蔓延 `fire_spread.gd`、夜袭视野 `night_vision.gd`、
   风向 `wind_zone.gd`、毒瘴 `poison_zone.gd`、攻城齐射 `siege_barrage.gd`、
   冰霜场 `frost_field.gd`，由 `chapter_mechanics.gd` 挂到关卡；
+  新增关卡参数覆盖（`c2_night` 火+夜、`c4_fire_ship`/`c4_chain` 风+火、
+  `c5_final` 齐射+火）和 6 组游戏内触发/应对教学提示；
   测试 `chapter_mechanics_smoke.tscn`。
 
 ### 4.4 敌人与 Boss
@@ -119,6 +121,12 @@ DY/luanshi-fenghuo/
 - 10 个 Boss：`campaign/boss_database.gd`、`enemies/boss_generic.gd`、
   `enemies/boss_zhangjiao.gd`；每个 Boss 有 7 招、0.6–0.9s 地面预警、
   二阶段表现（`boss_visual_state.gd`）。
+- Boss 专属场地：`environment/boss_arena.gd`，10 个 Boss 映射 7 种场地机制
+  （符雷柱、冲锋狭道、交叉火、火海、八门阵、兽火、镜花阵），伤害只经
+  `BattleAuthority` 结算，客户端只同步预警/命中表现；
+  测试 `boss_arena_smoke.tscn` 117/0。
+- 专属 Boss BGM：7 条 WAV（张角、吕布、颜良文丑、周瑜、司马懿、孟获祝融、
+  左慈），`tools/make_boss_music.py` 可重建；缺文件时回退 `music_boss`。
 - Boss 正式序列帧：`assets/actors/bosses/` 下 9 个目录（双人 Boss 已拆分）。
 
 ### 4.5 道具与经济
@@ -165,6 +173,13 @@ DY/luanshi-fenghuo/
   Lobby 状态同步与重连；使用测试 App ID 480（`steam_appid.txt`），
   正式上架前需换自己的 App ID。`tests/steam_transport_smoke.tscn`
   在有 Steam 客户端时会真实创建并离开 Lobby（29 PASS）。
+- **Steam 平台层**：`meta/steam_platform.gd`（autoload）封装 12 个成就、
+  Steam Cloud 局外存档（settings/progression/meta）、Rich Presence
+  （菜单/大厅/战斗/Boss）；App ID 支持环境变量 `LUANSHI_STEAM_APP_ID`、
+  `steam_appid.txt`、最后回退 480；测试 `steam_platform_smoke.tscn` 76/0。
+- **主机退出交接**：`network/session_handoff.gd` 每秒广播本局快照，房主离开
+  或重连耗尽后客户端合并自身金币/道具并保存，可从主菜单继续单人；
+  不等同于主机迁移。测试 `host_leave_smoke.tscn` 26/0。
 - **不同网络（公网）**：
   - IPv6 直连：`network/network_transport.gd` 自动挑本机可全球路由的
     IPv6（跳过 Tailscale / Clash `Meta` TUN / 链路本地），房主面板显示
@@ -182,6 +197,10 @@ DY/luanshi-fenghuo/
     “地址解析失败 / 连不上 / 连接被断开 / 端口被占用”的具体提示。
   - 注意：本机装了 Clash 类代理（`Meta` TUN 抢默认路由），公网 IP 探测
     会返回代理出口 IP；IPv6 地址来自本机网卡，不受此影响。
+- **4 进程自动化长稳**：`tests/run_quad.ps1` 起 1 主机 + 3 客户端，覆盖
+  迟加入、战斗同步、倒地救援、交接快照、第 4 人断线重连；30 秒实跑
+  host 22/0、client 14/0、14/0、17/0，PASS。这是本机 4 进程自动化，
+  仍不等于 4 名真人跨网络实测。
 
 ### 4.7 表现、UI 与音频
 
@@ -190,17 +209,21 @@ DY/luanshi-fenghuo/
   `environment/light_occluders.gd`。
 - UI：`ui/ui_factory.gd`、`ui/ui_skin.gd`、`settings_panel.gd`（音量/画质/
   分辨率/键位）、`pause_menu.gd`、`result_screen_v2.gd`。
-- 音频 105 个采样文件、Boss 阶段/咆哮等提示音，由
+- 本地化：`meta/localization.gd` + `data/i18n.csv`，设置面板可切中/英文，
+  主菜单、设置、HUD 关键文案已接入；测试 `localization_smoke.tscn` 33/0。
+- 音频 112 个采样/音乐文件、Boss 阶段/咆哮提示音、7 条 Boss 专属 BGM，由
   `game/scripts/audio/audio_director.gd` 调度。
 - 主菜单/章节页 Ken Burns 推拉 + 余烬粒子。
 
 ### 4.8 工程化
 
-- 92 个冒烟测试场景；`tests/artifact`、日志、构建产物均已 gitignore。
+- 69 个 `*_smoke.tscn`（共 104 个测试/诊断场景）；`tests/artifacts/`、
+  日志、构建产物均已 gitignore。
 - Windows 导出配置已就绪，本机已产出
   `build/windows/LuanshiFenghuo.exe`（约 259 MB，产物不入库）。
 - 素材管线：`tools/slice_actor_sheets.py`（角色/杂兵/Boss 切片）、
-  `tools/ingest_backgrounds.py`、`tools/slice_portraits.py`。
+  `tools/ingest_backgrounds.py`、`tools/slice_portraits.py`、
+  `tools/make_boss_music.py`、`tools/make_steam_store_assets.py`。
 
 ## 5. 还没完成的功能
 
@@ -208,20 +231,22 @@ DY/luanshi-fenghuo/
 
 ### P0 — 影响“别人能玩到”
 
-1. **可分发包未在干净机器验证**：`export_presets.cfg` 与本地 exe 已有，
-   但没在没装 Godot 的电脑上双击验证过；也还没做安装包/压缩包分发。
+1. **4.4.1 可分发包未重新导出验证**：`export_presets.cfg` 已更新到 0.6.0，
+   但本机仍是 4.2.2 时期导出的旧 exe；Godot 4.4.1 导出模板（约 1GB）
+   尚未下载，需下载后重新打包并在没装 Godot 的电脑双击验证。
 2. ~~Steam 传输层未接~~ —— 已接：Steam Lobby + 公开房间列表 + 邀请浮层 +
    `SteamMultiplayerPeer` P2P（提交 `f8eab47`），测试 App ID 480。
-   仍缺：换成正式 App ID、Steam 成就/云存档/Rich Presence、两个真实
-   Steam 账号跨机整局验证。
-3. **4 人真机联机未验证**：自动化最多 2 进程；没有 4 台机器/4 个真人
-   跑完一整局，真实延迟与长局稳定性未知。
+   已补 Steam 平台层封装（成就/云存档/Rich Presence），仍缺：换成正式
+   App ID、Steamworks 后台配置和两个真实 Steam 账号跨机整局验证。
+3. **4 人真机联机未验证**：已有 1 主机 + 3 客户端自动化 30 秒长稳；
+   仍没有 4 台机器/4 个真人跑完一整局，真实延迟与长局稳定性未知。
 
 ### P1 — 内容深度
 
-4. **Boss 专属战场/阶段仍不足**：技能有差异，但多数 Boss 仍复用通用
-   场景与 AI 骨架，缺少专属机制与专属配乐。
-5. **章节机制偏浅**：六个机制已能运行，但缺关卡级调参、组合与教学提示。
+4. **Boss 同质化仍存在**：已有 7 种场地机制 + 7 条专属 BGM，但 10 个
+   Boss 仍共用通用 AI 骨架，部分场地机制按 Boss 家族复用，需要真人调平衡。
+5. **章节机制仍需实测**：已有 4 个关卡组合和教学提示，但组合深度、
+   难度曲线和不同人数下体验尚未经过真人多局验证。
 6. ~~精英词缀的召唤/火矢行为未生效~~ —— 已核实为**误报**：四个词缀全部有
    真实行为，`tests/affix_smoke.tscn` 19/0 覆盖召唤刷兵与火矢点燃。
 7. ~~遗物没有 Boss 专属保底池~~ —— 已做：每个 Boss 在 `boss_database.gd`
@@ -233,14 +258,16 @@ DY/luanshi-fenghuo/
 
 9. **UI 未完全 Theme 化**：设计稿与切件已接入一部分，九宫格与统一
    Theme 还没全部落地。
-10. **音乐**：有音效与 Boss 提示音，但没有完整 BGM 体系与混音总线。
-11. **平衡**：数值分散在脚本与数据表，缺统一曲线和长时间调平。
+10. **平衡/混音**：已新增 `balance_config.gd` 集中曲线与 7 条 Boss BGM，
+    但仍需真人多局调平和独立混音总线。
 12. **存档健壮性**：局外进度可存；局内金币/道具不持久化（设计如此，
     但缺“继续上局”的完整校验）。
 13. **无障碍**：色盲模式、字幕、UI 缩放、手柄焦点顺序未做。
-14. **多语言**：未做。
-15. **性能/长稳**：没有 4 人 60 分钟长局与内存曲线测试。
-16. **上架项**：Steam 商店页、成就、云存档、Steam 输入、Rich Presence 未接。
+14. **多语言覆盖不全**：目前覆盖主菜单/设置/HUD，章节内剧情、角色技能、
+    道具说明和结算文案仍是中文。
+15. **性能/长稳**：只有 4 进程 30 秒自动化，缺 4 人 60 分钟长局与内存曲线。
+16. **上架项**：正式 App ID、Steamworks 后台成就/云配置、真实双账号
+    跨机整局、Steam Deck 实机验证尚未完成。
 
 ### 美术缺口（需画师，非代码）
 
@@ -249,33 +276,38 @@ DY/luanshi-fenghuo/
 - 部分 Boss 仍共用/占位图集，需逐 Boss 替换。
 - 道具图标 53 件已全部有专属图；但新增 12 件是脚本生成的扁平图标，
   若画师出正式图，按 `icon_<ID>.png` 同名覆盖即可。
-- `docs/art-request-v8.md` 仍是给画师的最新需求文档。
+- `docs/art-request-v9-steam.md` 是最新给画师/ Muse 的需求文档；
+  `docs/steam-store/` 已有可预览的合成商店素材与 6 张当前版本游戏截图，
+  正式主视觉到位后同名覆盖。
 
 ## 6. 最后正在做的事
 
-1. 拉取并适配远程 Steam 提交 `f8eab47`：引擎升级到 Godot 4.4.1，
-   本机引擎放在 `D:\DY\tools\godot44`（不占 C 盘）。
-2. 修复 Steam 建房后误触发“客户端加入”的真实 bug：
-   `steam_session.gd` 只在 `pending_join_id` 匹配时才发出 `lobby_joined_ok`。
-3. 新增 Boss 专属神装保底：`boss_database.gd` 每个 Boss 配 `relic`，
-   `boss_generic.gd` 优先掉专属遗物，已拥有再回退任意未拥有遗物。
-4. 更新 `AGENTS.md` / `PROGRESS.md` 到 4.4.1 + Steam + 56 道具的真实状态。
-5. 回归（Godot 4.4.1）：`steam_transport_smoke` 29/0（含真实建/离 Lobby）、
-   `relic_smoke` 23/0、`boss_variety_smoke` 101/0、`ui_flow_smoke` 167/0、
-   `all_levels_smoke` 309/0、`campaign_smoke` 45 关全 PASS、`affix_smoke` 19/0。
+1. 三路并行完成 Boss 场地/专属 BGM、章节组合/平衡配置、主机退出交接、
+   4 进程长稳、本地化、Steam 成就/云存档/Rich Presence。
+2. 生成 `docs/steam-store/` 商店胶囊/头图/库背景/透明 Logo/商店背景和
+   6 张当前 0.6.0 游戏内截图，并写好 `docs/art-request-v9-steam.md`。
+3. 更新 `export_presets.cfg`（0.6.0、公司/版权、包含 `steam_appid.txt`）
+   和 `docs/steamworks-checklist.md`（App ID、成就表、Cloud、分级、
+   隐私政策、版本策略、Steam Deck 注意点）。
+4. Godot 4.4.1 导入与回归：`steam_platform_smoke` 76/0、`boss_arena_smoke`
+   117/0、`host_leave_smoke` 26/0、`localization_smoke` 33/0、
+   `steam_transport_smoke` 29/0（真实建/离 Lobby）、`all_levels_smoke` 309/0、
+   `campaign_smoke` 45 关全 PASS、`ui_flow_smoke` 167/0；4 进程 30 秒
+   `QUAD_SOAK_RESULT=PASS`；`verify_network_surface.ps1` 90 checks / 0 failed。
 
 ## 7. 下一步建议
 
-1. **验证 Steam 跨网络联机**：用两个 Steam 账号实测“公开建房 → 搜索加入 /
-   好友邀请 → 打一关”，确认 `SteamMultiplayerPeer` 的 host peer id 在大厅、
-   战斗、重连全程一致；IPv6 直连保留作无 Steam 时的兜底。
-2. **先验证可分发**：把 `build/windows/LuanshiFenghuo.exe` 拷到没装 Godot
-   的电脑双击，确认能进主菜单、能开一局；再打成 zip 发给朋友。
-3. **4 人真机跑一局**：局域网 4 台机器，重点看迟加入、掉线重连、倒地救援。
-4. **做一个 Boss 的专属战场 + 专属阶段**（建议吕布或张角），验证模板后再铺开。
-5. **挑 1–2 个章节机制做透**（火攻蔓延最有表现力），其余保持现状。
-6. **UI Theme 统一**：把 `ui_skin.gd` 扩成完整 Theme + 九宫格，替换默认控件。
-7. Steam 正式 App ID、成就、云存档、多语言留到上架阶段。
+1. **下载 Godot 4.4.1 导出模板并重新打 exe/zip**，先解决“最新代码能直接玩”。
+2. **用两个真实 Steam 账号跨网络跑完整一局**（公开建房、邀请、加入、Boss、
+   掉线重连、通关结算），再切换正式 App ID 并配置 Steamworks 后台。
+3. **4 名真人局域网/Steam 跑一整局**，重点观察 4 人难度、主机退出交接、
+   长局内存与延迟；在现有 `run_quad.ps1` 基础上延长到 30–60 分钟。
+4. **让 Muse 按 `docs/art-request-v9-steam.md` 交正式商店图**，同名覆盖
+   `docs/steam-store/`，并补 8 张正式截图/预告片素材。
+5. **继续打磨 Boss 专属阶段与章节组合**：优先把吕布/张角和火攻+风向
+   做成能明显改变打法的机制，而不是只换颜色。
+6. **补全英文覆盖与 UI Theme**：章节剧情、角色/道具说明、结算页，以及
+   统一九宫格和游戏内设置页样式。
 
 ## 8. 本机环境速查
 

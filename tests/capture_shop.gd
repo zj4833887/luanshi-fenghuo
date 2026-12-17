@@ -25,6 +25,13 @@ func _ready() -> void:
     scene.add_child(shop)
     shop.global_position = anchor + Vector2(170.0, 0.0)
     await get_tree().create_timer(0.5).timeout
+    var hud := scene.get_node_or_null("HUD")
+    if hud != null:
+        var dialogue_layer = hud.get("dialogue_layer")
+        if dialogue_layer != null and is_instance_valid(dialogue_layer):
+            dialogue_layer.call("skip")
+    await get_tree().process_frame
+    await get_tree().process_frame
     await RenderingServer.frame_post_draw
     var image := get_viewport().get_texture().get_image()
     var path := ProjectSettings.globalize_path("res://tests/artifacts/shop_in_game.png")

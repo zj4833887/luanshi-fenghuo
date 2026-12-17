@@ -5,6 +5,7 @@ const UISkin := preload("res://game/scripts/ui/ui_skin.gd")
 const RoomMapPanel := preload("res://game/scripts/environment/room_map_panel.gd")
 const DialogueBoxScene := preload("res://game/scenes/story/dialogue_box.tscn")
 const DialogueDatabaseScript := preload("res://game/scripts/story/dialogue_database.gd")
+const Localization := preload("res://game/scripts/meta/localization.gd")
 
 const INK := Color(0.035, 0.043, 0.050)
 const PAPER := Color(0.93, 0.90, 0.82)
@@ -221,8 +222,22 @@ func _build_ui() -> void:
     var counter_panel := _chip_panel(root, Vector2(370, 80), Color(0.45, 0.36, 0.20, 0.9))
     _anchor(counter_panel, 1.0, 0.0, 1.0, 0.0, -406, 26, -36, 106)
     kill_label = _label(counter_panel, "击杀: 0", 18, PAPER, Vector2(14, 24), Vector2(112, 32))
-    gold_label = _label(counter_panel, "金币: 0", 18, PAPER, Vector2(130, 24), Vector2(112, 32))
-    item_label = _label(counter_panel, "道具: 0", 18, PAPER, Vector2(246, 24), Vector2(112, 32))
+    gold_label = _label(
+        counter_panel,
+        Localization.format("hud.gold", {"value": 0}),
+        18,
+        PAPER,
+        Vector2(130, 24),
+        Vector2(112, 32)
+    )
+    item_label = _label(
+        counter_panel,
+        Localization.format("hud.items", {"count": 0}),
+        18,
+        PAPER,
+        Vector2(246, 24),
+        Vector2(112, 32)
+    )
     # The label is drawn on top of the painted camp, which is a busy sepia plate:
     # 13pt with a 3px outline turned to mush. Give it the same dark plate the
     # rest of the HUD uses and a size that survives at 1080p.
@@ -920,7 +935,7 @@ func _on_player_died(player_node: Node) -> void:
 func _on_player_gold_changed(current: int, player_node: Node) -> void:
     if player_node != player:
         return
-    gold_label.text = "金币: %d" % current
+    gold_label.text = Localization.format("hud.gold", {"value": current})
     player_gold = current
 
 
@@ -932,16 +947,20 @@ func _on_player_item_acquired(_item_id: String, item_name: String, player_node: 
     if player_node != player:
         return
     item_count += 1
-    item_label.text = "道具: %d" % item_count
+    item_label.text = Localization.format("hud.items", {"count": item_count})
     item_label.tooltip_text = "最近拾取：%s" % item_name
 
 
 func _on_host_left() -> void:
-    _return_to_menu_after_disconnect("房主已离开\n2 秒后返回主菜单")
+    var key := "hud.host_left_saved" if RunState != null and RunState.has_save() else "hud.host_left"
+    _return_to_menu_after_disconnect(Localization.t(key))
 
 
 func _on_reconnect_failed() -> void:
-    _return_to_menu_after_disconnect("与房主断开且重连失败\n2 秒后返回主菜单")
+    var key := "hud.reconnect_failed"
+    if RunState != null and RunState.has_save():
+        key = "hud.reconnect_failed_saved"
+    _return_to_menu_after_disconnect(Localization.t(key))
 
 
 func _return_to_menu_after_disconnect(message: String) -> void:

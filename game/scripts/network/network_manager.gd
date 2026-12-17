@@ -30,6 +30,7 @@ signal lan_scan_finished(rooms: Array)
 signal steam_lobby_ready(lobby_id: int)
 signal steam_rooms_ready(rooms: Array)
 signal steam_failed(reason: String)
+signal handoff_snapshot_received(snapshot: Dictionary)
 
 const DEFAULT_PORT := 24565
 const MAX_PLAYERS := 4
@@ -39,6 +40,7 @@ const BATTLE_READY_GRACE_SECONDS := 10.0
 const TRANSPORT_SCRIPT := preload("res://game/scripts/network/network_transport.gd")
 const DISCOVERY_SCRIPT := preload("res://game/scripts/network/lan_discovery.gd")
 const STEAM_SESSION_SCRIPT := preload("res://game/scripts/network/steam_session.gd")
+const SESSION_HANDOFF_SCRIPT := preload("res://game/scripts/network/session_handoff.gd")
 
 var is_host: bool = false
 var connected_players: Array[int] = []
@@ -66,6 +68,10 @@ var discovery: Node = null
 var steam: Node = null
 var transport_mode: String = "enet"
 var steam_lobby_id: int = 0
+## Latest authoritative run snapshot broadcast by the host. Clients merge this
+## with their own hero loot when the host leaves, so the run can continue solo.
+var last_handoff_snapshot: Dictionary = {}
+var _handoff_broadcast_elapsed: float = 0.0
 
 
 func _ready() -> void:
@@ -109,6 +115,45 @@ func _on_lan_room_found(address: String, port: int, room_name: String) -> void:
 func _on_lan_scan_finished(rooms: Array) -> void:
     lan_scan_finished.emit(rooms)
 
+func _process(delta: float) -> void:
+    if not is_network_active() or not multiplayer.is_server():
+        return
+    if multiplayer.get_peers().is_empty() or not _should_broadcast_handoff():
+        return
+    _handoff_broadcast_elapsed += delta
+    if _handoff_broadcast_elapsed < 1.0:
+        return
+    _handoff_broadcast_elapsed = 0.0
+    broadcast_handoff_snapshot(SESSION_HANDOFF_SCRIPT.build_host_snapshot())
+
+func _should_broadcast_handoff() -> bool:
+    var tree := get_tree()
+    if tree == null:
+        return false
+    var scene := tree.current_scene
+    if scene == null or not is_instance_valid(scene):
+        return false
+    var scene_path := scene.scene_file_path
+    if scene_path.ends_with("main_menu.tscn") or scene_path.ends_with("network_lobby.tscn"):
+        return false
+    if RunState != null and RunState.active:
+        return true
+    return scene_path.ends_with("campaign_map.tscn") \
+        or scene_path.ends_with("test_plain.tscn") \
+        or ("level_id" in scene)
+
+func broadcast_handoff_snapshot(snapshot: Dictionary) -> void:
+    if snapshot.is_empty() or not is_network_active() or not multiplayer.is_server():
+        return
+    _client_handoff_snapshot.rpc(snapshot)
+
+@rpc("authority", "call_remote", "reliable")
+func _client_handoff_snapshot(snapshot: Dictionary) -> void:
+    if not (snapshot is Dictionary) or snapshot.is_empty():
+        return
+    last_handoff_snapshot = snapshot.duplicate(true)
+    handoff_snapshot_received.emit(last_handoff_snapshot)
+
 func is_steam_available() -> bool:
     return steam != null and steam.ensure_ready()
 
@@ -131,6 +176,8 @@ func host_steam_room(
         return ERR_UNAVAILABLE
     transport_mode = "steam"
     steam_lobby_id = 0
+    last_handoff_snapshot.clear()
+    _handoff_broadcast_elapsed = 0.0
     _host_left_intentionally = false
     local_room_rejected = false
     _overflow_peers.clear()
@@ -148,6 +195,8 @@ func join_steam_lobby(lobby_id: int) -> Error:
         steam_failed.emit(steam_status())
         return ERR_UNAVAILABLE
     transport_mode = "steam"
+    last_handoff_snapshot.clear()
+    _handoff_broadcast_elapsed = 0.0
     _host_left_intentionally = false
     local_room_rejected = false
     _overflow_peers.clear()
@@ -267,6 +316,8 @@ func host_game(port: int = DEFAULT_PORT) -> Error:
     _host_left_intentionally = false
     local_room_rejected = false
     _overflow_peers.clear()
+    last_handoff_snapshot.clear()
+    _handoff_broadcast_elapsed = 0.0
     transport_mode = "enet"
     steam_lobby_id = 0
     var peer := ENetMultiplayerPeer.new()
@@ -294,6 +345,8 @@ func join_game(address: String = "127.0.0.1", port: int = DEFAULT_PORT) -> Error
     _host_left_intentionally = false
     local_room_rejected = false
     _overflow_peers.clear()
+    last_handoff_snapshot.clear()
+    _handoff_broadcast_elapsed = 0.0
     transport_mode = "enet"
     steam_lobby_id = 0
     last_server_address = address
@@ -395,10 +448,14 @@ func leave_game() -> void:
         transport.close_room()
     if discovery != null:
         discovery.stop()
-    if is_host and is_network_active() and multiplayer.is_server() \
-            and not multiplayer.get_peers().is_empty():
-        _notify_host_leaving.rpc()
-        await get_tree().create_timer(0.25).timeout
+    if is_host and is_network_active() and multiplayer.is_server():
+        if not multiplayer.get_peers().is_empty():
+            broadcast_handoff_snapshot(SESSION_HANDOFF_SCRIPT.build_host_snapshot())
+            SESSION_HANDOFF_SCRIPT.persist_on_host_left()
+            _notify_host_leaving.rpc()
+            await get_tree().create_timer(0.25).timeout
+        else:
+            SESSION_HANDOFF_SCRIPT.persist_on_host_left()
     _reset_to_offline_peer()
     is_host = false
     connected_players.clear()
@@ -412,6 +469,7 @@ func _notify_host_leaving() -> void:
     _trace("host_left")
     _host_left_intentionally = true
     _cancel_reconnect()
+    SESSION_HANDOFF_SCRIPT.persist_on_host_left()
     _reset_to_offline_peer()
     is_host = false
     connected_players.clear()
@@ -713,6 +771,7 @@ func _attempt_reconnect(token: int) -> void:
         is_reconnecting = false
         _reconnect_attempt_active = false
         _trace("reconnect_exhausted")
+        SESSION_HANDOFF_SCRIPT.persist_on_host_left()
         reconnect_failed.emit()
 
 ## Steam 重连：joinLobby 回调失败后继续下一次尝试，成功后由 _on_steam_lobby_joined 收尾。
@@ -723,6 +782,7 @@ func _attempt_steam_reconnect(token: int) -> void:
     if _reconnect_attempt >= RECONNECT_MAX_ATTEMPTS:
         is_reconnecting = false
         _trace("steam reconnect_exhausted")
+        SESSION_HANDOFF_SCRIPT.persist_on_host_left()
         reconnect_failed.emit()
         return
     _attempt_reconnect(token)

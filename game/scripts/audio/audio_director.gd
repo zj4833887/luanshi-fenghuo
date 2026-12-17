@@ -42,6 +42,31 @@ const MUSIC_TRACKS := {
     "results": "music_results",
 }
 
+## Boss-specific themes. Missing files fall back to the generic "boss" bed, so
+## a partially delivered audio pack never breaks a fight.
+const BOSS_MUSIC := {
+    "zhangjiao": "music_boss_zhangjiao",
+    "lvbu": "music_boss_lvbu",
+    "yanliang_wenchou": "music_boss_yanliang_wenchou",
+    "yanliang": "music_boss_yanliang_wenchou",
+    "wenchou": "music_boss_yanliang_wenchou",
+    "zhouyu": "music_boss_zhouyu",
+    "simayi": "music_boss_simayi",
+    "menghuo": "music_boss_menghuo",
+    "zhurong": "music_boss_menghuo",
+    "zuoci": "music_boss_zuoci",
+}
+
+const CHAPTER_BOSS_MUSIC := {
+    "chapter1": "zhangjiao",
+    "chapter2": "lvbu",
+    "chapter3": "yanliang_wenchou",
+    "chapter4": "zhouyu",
+    "chapter5": "simayi",
+    "hidden_nazhong": "menghuo",
+    "hidden_beimang": "zuoci",
+}
+
 ## Minimum gap between two plays of the same key, in milliseconds.
 const RETRIGGER_GUARD_MS := 24
 
@@ -122,6 +147,14 @@ func _load_streams() -> void:
         var music_stream := _load_music_stream(basename)
         if music_stream != null:
             _streams["music_" + track_key] = music_stream
+    var loaded_boss_streams: Dictionary = {}
+    for boss_key in BOSS_MUSIC.keys():
+        var boss_basename: String = BOSS_MUSIC[boss_key]
+        if not loaded_boss_streams.has(boss_basename):
+            loaded_boss_streams[boss_basename] = _load_music_stream(boss_basename)
+        var boss_stream = loaded_boss_streams[boss_basename]
+        if boss_stream != null:
+            _streams["boss_music:" + str(boss_key)] = boss_stream
 
 ## Prefer recorded takes. OGG is checked before WAV because the shipped CC0
 ## impact pack is OGG Vorbis; the synthesized fallbacks stay as WAV.
@@ -341,6 +374,52 @@ func play_music(track: String = "battle") -> void:
     _music.set_meta("track", track)
     _music.volume_db = music_volume_db
     _music.play()
+
+func _resolve_boss_music_id(chapter_or_boss: String, boss_id: String = "") -> String:
+    if boss_id != "" and BOSS_MUSIC.has(boss_id):
+        return boss_id
+    if BOSS_MUSIC.has(chapter_or_boss):
+        return chapter_or_boss
+    if CHAPTER_BOSS_MUSIC.has(chapter_or_boss):
+        return str(CHAPTER_BOSS_MUSIC[chapter_or_boss])
+    return ""
+
+## Plays a boss-specific bed. Pass a chapter id (resolved through the chapter
+## table) or a boss id, optionally both. Falls back to the generic boss track.
+func play_boss_music(chapter_or_boss: String = "", boss_id: String = "") -> void:
+    if not _ready_done or _music == null:
+        return
+    if _track_muted:
+        return
+    var resolved := _resolve_boss_music_id(chapter_or_boss, boss_id)
+    var track_key := "boss"
+    var stream: AudioStream = null
+    if resolved != "":
+        var key := "boss_music:" + resolved
+        if _streams.has(key):
+            stream = _streams[key] as AudioStream
+            track_key = "boss_" + resolved
+    if stream == null:
+        stream = _streams.get("music_boss", null) as AudioStream
+    if stream == null:
+        stream = _synthesize_music("boss")
+        if stream == null:
+            return
+        _streams["music_boss"] = stream
+    if _music.playing and str(_music.get_meta("track", "")) == track_key:
+        return
+    _music.stream = stream
+    _music.set_meta("track", track_key)
+    _music.volume_db = music_volume_db
+    _music.play()
+
+func get_current_music_track() -> String:
+    if _music == null:
+        return ""
+    return str(_music.get_meta("track", ""))
+
+func has_boss_music(boss_id: String) -> bool:
+    return _streams.has("boss_music:" + boss_id)
 
 ## Mutes music without forgetting the current track, so the same bed can be
 ## resumed after a pause overlay.

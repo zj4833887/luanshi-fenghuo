@@ -4,6 +4,7 @@ signal boss_defeated
 signal boss_phase_changed(phase: int)
 
 const BossDatabase := preload("res://game/scripts/campaign/boss_database.gd")
+const BalanceConfig := preload("res://game/scripts/campaign/balance_config.gd")
 const ARROW_SCENE := preload("res://game/scenes/enemies/arrow.tscn")
 const ENEMY_SCENE := preload("res://game/scenes/enemies/enemy.tscn")
 const ARCHER_SCENE := preload("res://game/scenes/enemies/archer.tscn")
@@ -171,20 +172,26 @@ func _build_skill_list(configured: Variant, fallback: Dictionary) -> Array[Strin
 ## before the boss enters the tree, and keep client copies in sync via the
 ## broadcast stats.
 func apply_run_difficulty(tier: int) -> void:
-    var steps := float(clampi(tier, 1, 5) - 1)
-    if steps <= 0.0:
+    var clamped_tier := clampi(tier, 1, BalanceConfig.MAX_DIFFICULTY_TIER)
+    if clamped_tier <= 1:
         return
     maximum_health = maxi(
-        int(round(float(maximum_health) * (1.0 + 0.12 * steps))), maximum_health
+        int(round(float(maximum_health) * BalanceConfig.difficulty_health_multiplier(clamped_tier))),
+        maximum_health
     )
     current_health = maximum_health
     attack_damage = maxi(
-        int(round(float(attack_damage) * (1.0 + 0.06 * steps))), attack_damage
+        int(round(float(attack_damage) * BalanceConfig.difficulty_damage_multiplier(clamped_tier))),
+        attack_damage
     )
     coin_count = maxi(
-        int(round(float(coin_count) * (1.0 + 0.08 * steps))), coin_count
+        int(round(float(coin_count) * BalanceConfig.difficulty_coin_multiplier(clamped_tier))),
+        coin_count
     )
-    skill_interval = maxf(skill_interval * (1.0 - 0.04 * steps), MIN_SKILL_INTERVAL)
+    skill_interval = maxf(
+        skill_interval * BalanceConfig.difficulty_skill_interval_multiplier(clamped_tier),
+        MIN_SKILL_INTERVAL
+    )
 
 ## Squad scaling for the finale. Authored boss health is the solo tuning, so a
 ## 4-person room deleted a boss in roughly a quarter of the time and the fight
@@ -199,15 +206,12 @@ func apply_squad_size(player_total: int) -> void:
     if _squad_scaling_applied:
         return
     _squad_scaling_applied = true
-    var ratio := minf(
-        1.0 + EXTRA_PLAYER_HEALTH_SHARE * float(player_total - 1),
-        MAX_BOSS_SQUAD_MULTIPLIER
-    )
+    var ratio := BalanceConfig.squad_health_multiplier(player_total)
     maximum_health = maxi(int(round(float(maximum_health) * ratio)), maximum_health)
     current_health = maximum_health
     # Damage per hit stays authored; the pressure comes from acting more often.
     skill_interval = maxf(
-        skill_interval * (1.0 - ABILITY_RAMP_PER_PLAYER * float(player_total - 1)),
+        skill_interval * BalanceConfig.squad_skill_interval_multiplier(player_total),
         skill_interval * MIN_ABILITY_RAMP_FLOOR
     )
 
@@ -1708,8 +1712,14 @@ func _enter_phase_two(visual_only: bool = false) -> void:
     queue_redraw()
     if not visual_only:
         move_speed *= 1.1
-        attack_damage = maxi(int(float(attack_damage) * 1.15), attack_damage)
-        skill_interval = maxf(skill_interval * 0.9, MIN_SKILL_INTERVAL)
+        attack_damage = maxi(
+            int(float(attack_damage) * float(BalanceConfig.BOSS_PHASE["damage_multiplier"])),
+            attack_damage
+        )
+        skill_interval = maxf(
+            skill_interval * float(BalanceConfig.BOSS_PHASE["skill_interval_multiplier"]),
+            MIN_SKILL_INTERVAL
+        )
     _ability_timer = maxf(minf(_ability_timer, 2.0), MIN_SKILL_INTERVAL)
     if sprite != null:
         _base_modulate = _base_modulate * PHASE_TINT

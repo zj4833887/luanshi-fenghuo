@@ -14,6 +14,9 @@ var gold: int = 0
 var item_ids: Array[String] = []
 var talisman: Dictionary = {}
 var levels_cleared: int = 0
+## Last campaign-map layer reached. Kept separately from levels_cleared so a
+## handoff snapshot can resume at the right room on the map.
+var chapter_layer: int = 0
 
 func begin_run(starting_gold: int = 0) -> void:
     active = true
@@ -21,6 +24,7 @@ func begin_run(starting_gold: int = 0) -> void:
     item_ids.clear()
     talisman.clear()
     levels_cleared = 0
+    chapter_layer = 0
     clear_save()
     changed.emit(gold, item_ids.size())
 
@@ -30,6 +34,7 @@ func end_run() -> void:
     item_ids.clear()
     talisman.clear()
     levels_cleared = 0
+    chapter_layer = 0
     clear_save()
     changed.emit(gold, item_ids.size())
 
@@ -88,6 +93,7 @@ func to_dict() -> Dictionary:
         "item_ids": item_ids.duplicate(),
         "talisman": talisman.duplicate(true),
         "levels_cleared": levels_cleared,
+        "chapter_layer": chapter_layer,
         "chapter_id": GameState.selected_chapter,
         "character_id": GameState.selected_character,
         "difficulty": GameState.selected_difficulty,
@@ -106,9 +112,14 @@ func from_dict(data: Dictionary) -> void:
     var raw_talisman = data.get("talisman", {})
     talisman = raw_talisman.duplicate(true) if raw_talisman is Dictionary else {}
     levels_cleared = maxi(int(data.get("levels_cleared", 0)), 0)
+    chapter_layer = maxi(int(data.get("chapter_layer", 0)), 0)
     var chapter := str(data.get("chapter_id", ""))
     if chapter != "":
         GameState.selected_chapter = chapter
+        if chapter_layer > 0 and Progression != null:
+            var existing_layer := Progression.get_chapter_layer(chapter)
+            if chapter_layer > existing_layer:
+                Progression.chapter_layer_progress[chapter] = chapter_layer
     var character := str(data.get("character_id", ""))
     if character != "":
         GameState.selected_character = character
@@ -117,14 +128,14 @@ func from_dict(data: Dictionary) -> void:
     GameState.cycle_count = maxi(int(data.get("cycle_count", 0)), 0)
     changed.emit(gold, item_ids.size())
 
-func save_run() -> void:
+func save_run(force: bool = false) -> bool:
     if not active:
-        return
-    if NetworkManager != null and NetworkManager.is_network_active():
-        return
+        return false
+    if not force and NetworkManager != null and NetworkManager.is_network_active():
+        return false
     var config := ConfigFile.new()
     config.set_value("run", "data", to_dict())
-    config.save(SAVE_PATH)
+    return config.save(SAVE_PATH) == OK
 
 func load_run() -> bool:
     var config := ConfigFile.new()

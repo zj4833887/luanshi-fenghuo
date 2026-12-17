@@ -223,6 +223,16 @@ git push origin main
 - 目标机制：坚守、守城、斩将、夺旗、突围、护送、焚粮、Boss、血祭祭坛。
 - 5 层视差背景 + 地面 tile（9 个背景 ID）。
 - 手柄映射、音频调度、打击手感（顿帧/震屏/闪白）。
+- Boss 场地机制 7 种覆盖 10 个 Boss（`environment/boss_arena.gd`）+
+  7 条专属 BGM；章节机制新增 4 个关卡组合与 6 组教学提示。
+- Steam 平台层：12 个成就、Steam Cloud 局外存档、Rich Presence、
+  可配置 App ID（`meta/steam_platform.gd`、`network/steam_session.gd`）。
+- 主机退出交接保存（可单人继续，不等同于主机迁移）与 4 进程自动化长稳
+  （`tests/run_quad.ps1`，30 秒实跑 PASS）。
+- 中/英文核心界面切换（`meta/localization.gd` + `data/i18n.csv`，覆盖主菜单/
+  设置/HUD）。
+- 可预览 Steam 商店素材 `docs/steam-store/` 与 Muse 需求单
+  `docs/art-request-v9-steam.md`。
 
 **最近几轮已落地**：
 - 房间掉落更“胡”：战斗房掉率 55%，精英房 2 件，宝箱房 3 件；新增神装遗物 `R06 太平要术`、`R07 霸王戟`、`R08 青囊天书`。
@@ -234,13 +244,16 @@ git push origin main
 | 优先级 | 任务 | 说明 |
 | --- | --- | --- |
 | P0 | **Steam 正式 App ID** | 目前用测试 App ID 480（Spacewar），上架前换成自己的 App ID 并重新导出 |
-| P0 | **4 人真机联机验证** | 自动化只到 2 进程；Steam 跨账号真机整局还没跑过 |
-| P1 | **Boss 专属战场/阶段** | 技能差异已有，但多数 Boss 仍复用通用场景与 AI 骨架 |
-| P1 | **章节机制做深** | 六个机制都能运行，但关卡级调参、组合与教学提示偏浅 |
-| P2 | UI 设计稿 → Godot `Theme` + 九宫格 | 设计稿在 `docs/ui-design.md` |
-| P2 | 音乐体系、无障碍、多语言、性能长稳 | 见 `PROGRESS.md` |
+| P0 | **4.4.1 重新导出 exe** | 导出模板尚未下载；旧 exe 是 4.2.2 时期产物 |
+| P0 | **4 人/双账号真机验证** | 已有 4 进程 30 秒自动化，仍缺真实 4 人整局和双 Steam 账号跨网络 |
+| P1 | **Boss 深度** | 已有 7 种场地机制与专属 BGM，但 10 个 Boss 仍共用通用 AI 骨架 |
+| P1 | **章节机制组合与调平** | 已有 4 个组合和教学提示，仍需真人多局调参 |
+| P2 | UI Theme + 九宫格 | 设计稿在 `docs/ui-design.md` |
+| P2 | 英文覆盖、无障碍、长局性能 | 目前仅核心界面英文；缺 60 分钟长局与内存曲线 |
+| P2 | 正式 Steamworks 后台 | 正式 App ID、成就/云配置、Steam Deck 验证未完成 |
 
-**美术缺口**（需画师，非代码任务）：部分 Boss 仍共用/占位图集、新增 12 件道具图标是脚本生成的扁平图。
+**美术缺口**（需画师，非代码任务）：部分 Boss 仍共用/占位图集、新增 12 件道具图标是脚本生成的扁平图；
+商店图目前是仓库素材合成预览版，Muse 正式图按 `docs/art-request-v9-steam.md` 交付。
 
 ---
 

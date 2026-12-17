@@ -11,6 +11,7 @@ const WindZone := preload("res://game/scripts/environment/wind_zone.gd")
 const PoisonZone := preload("res://game/scripts/environment/poison_zone.gd")
 const SiegeBarrage := preload("res://game/scripts/environment/siege_barrage.gd")
 const FrostField := preload("res://game/scripts/environment/frost_field.gd")
+const ChapterMechanics := preload("res://game/scripts/environment/chapter_mechanics.gd")
 
 const OWNER_ID := 41
 
@@ -32,6 +33,9 @@ func _ready() -> void:
     await _test_poison_zone()
     await _test_siege_barrage()
     await _test_frost_field()
+    await _test_tutorial_tips()
+    await _test_level_combos()
+    await _test_tutorial_hint_emission()
     await _test_objective_hint_channel()
     await _test_chapter_mounting()
 
@@ -230,10 +234,89 @@ func _test_objective_hint_channel() -> void:
     var texts: Array[String] = []
     manager.objective_progress.connect(func(text): texts.append(text))
     await get_tree().physics_frame
-    manager.notify_mechanic_progress("瘴气侵蚀：持续掉血并减速", 0.2)
+    manager.notify_mechanic_progress("瘴气！掉血还减速", 0.2)
     _check("hint_emits_objective_progress", "瘴气" in " ".join(texts))
     await _wait_physics(0.4)
     _check("hint_does_not_stop_objective", texts.size() >= 2)
+    manager.queue_free()
+    await get_tree().process_frame
+
+func _test_tutorial_tips() -> void:
+    var expected := {
+        "fire": ["火起！别站在火里", "火会扩散，边打边挪"],
+        "night": ["夜袭，视野受限", "靠近敌人才能看清"],
+        "wind": ["风向变了，箭会飘", "瞄的时候留出偏移"],
+        "siege": ["箭雨来袭，看红圈", "见圈就闪，落地再上"],
+        "poison": ["瘴气！掉血还减速", "绕开绿雾，别久留"],
+        "frost": ["冰雾伤身又冻箭", "避开冰区，留位移"],
+    }
+    for mechanic_id in expected.keys():
+        var tip: Dictionary = ChapterMechanics.TUTORIAL_TIPS.get(mechanic_id, {})
+        var trigger := str(tip.get("trigger", ""))
+        var response := str(tip.get("response", ""))
+        _check("tip_%s_trigger" % mechanic_id,
+            trigger == expected[mechanic_id][0] and trigger.length() <= 20)
+        _check("tip_%s_response" % mechanic_id,
+            response == expected[mechanic_id][1] and response.length() <= 20)
+
+func _test_level_combos() -> void:
+    var fire_ship_ids := ChapterMechanics.get_mechanic_ids("chapter4", "c4_fire_ship")
+    _check("c4_fire_ship_has_wind", fire_ship_ids.has("wind"))
+    _check("c4_fire_ship_has_fire", fire_ship_ids.has("fire"))
+    var chain_ids := ChapterMechanics.get_mechanic_ids("chapter4", "c4_chain")
+    _check("c4_chain_has_wind", chain_ids.has("wind"))
+    _check("c4_chain_has_fire", chain_ids.has("fire"))
+    var final_ids := ChapterMechanics.get_mechanic_ids("chapter5", "c5_final")
+    _check("c5_final_has_siege", final_ids.has("siege"))
+    _check("c5_final_has_fire", final_ids.has("fire"))
+    var night_ids := ChapterMechanics.get_mechanic_ids("chapter2", "c2_night")
+    _check("c2_night_has_night", night_ids.has("night"))
+    _check("c2_night_has_fire", night_ids.has("fire"))
+
+    var night_config := ChapterMechanics.get_mechanic_config("chapter3", "c3_night", "night")
+    _check("c3_night_vision_override",
+        is_equal_approx(float(night_config.get("vision_radius", 0.0)), 360.0))
+    var final_siege := ChapterMechanics.get_mechanic_config("chapter5", "c5_final", "siege")
+    _check("c5_final_siege_override",
+        int(final_siege.get("arrows_per_volley", 0)) == 10
+            and is_equal_approx(float(final_siege.get("volley_interval", 0.0)), 3.4))
+
+    var mechanics := ChapterMechanics.new()
+    mechanics.name = "ComboProbe"
+    get_tree().root.add_child(mechanics)
+    mechanics.setup("chapter4", "c4_fire_ship", null, 77)
+    _check("combo_probe_mounts_wind", mechanics.has_mechanic("wind"))
+    _check("combo_probe_mounts_fire", mechanics.has_mechanic("fire"))
+    var wind: Node = mechanics.get_mechanic("wind")
+    var fire: Node = mechanics.get_mechanic("fire")
+    if wind != null:
+        _check("combo_probe_wind_override", is_equal_approx(float(wind.strength), 145.0))
+    if fire != null:
+        _check("combo_probe_fire_override",
+            int(fire.max_fires) == 12 and is_equal_approx(float(fire.fire_radius), 104.0))
+    mechanics.queue_free()
+    await get_tree().process_frame
+
+func _test_tutorial_hint_emission() -> void:
+    var manager := MANAGER.instantiate()
+    get_tree().root.add_child(manager)
+    manager.objective_type = manager.ObjectiveType.SURVIVE
+    manager.survive_duration = 999.0
+    var texts: Array[String] = []
+    manager.objective_progress.connect(func(text): texts.append(str(text)))
+    await get_tree().physics_frame
+    texts.clear()
+    var mechanics := ChapterMechanics.new()
+    mechanics.name = "TipProbe"
+    get_tree().root.add_child(mechanics)
+    mechanics.setup("chapter3", "c3_night", manager, 11)
+    await get_tree().process_frame
+    _check("tutorial_trigger_emitted",
+        "夜袭，视野受限" in " ".join(texts))
+    await _wait_physics(2.6)
+    _check("tutorial_response_emitted",
+        "靠近敌人才能看清" in " ".join(texts))
+    mechanics.queue_free()
     manager.queue_free()
     await get_tree().process_frame
 

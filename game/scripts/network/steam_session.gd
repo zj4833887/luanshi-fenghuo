@@ -11,7 +11,11 @@ signal lobby_list_ready(rooms: Array)
 signal members_changed
 signal join_requested(lobby_id: int)
 
-const APP_ID := 480
+const DEFAULT_APP_ID := 480
+const APP_ID_ENV := "LUANSHI_STEAM_APP_ID"
+const APP_ID_FILE := "steam_appid.txt"
+const INIT_RETRY_INTERVAL_MSEC := 5000
+const MAX_CLOUD_FILE_BYTES := 4 * 1024 * 1024
 const MAX_MEMBERS := 4
 const KEY_NAME := "room_name"
 const KEY_CHAPTER := "chapter"
@@ -23,6 +27,7 @@ const KEY_HOST := "host_name"
 var available: bool = false
 var initialized: bool = false
 var detail: String = ""
+var active_app_id: int = DEFAULT_APP_ID
 var lobby_id: int = 0
 var pending_join_id: int = 0
 var player_name: String = "房主"
@@ -30,6 +35,7 @@ var player_name: String = "房主"
 var _pending_name: String = "乱世烽火"
 var _pending_chapter: String = "chapter1"
 var _pending_difficulty: int = 0
+var _last_init_attempt_msec: int = -INIT_RETRY_INTERVAL_MSEC
 
 
 func _ready() -> void:
@@ -43,35 +49,47 @@ func _process(_delta: float) -> void:
 
 ## 惰性初始化。返回 false 时把原因写进 detail，调用方直接展示即可。
 func ensure_ready() -> bool:
-    if initialized:
-        return available
-    initialized = true
+    if initialized and available:
+        return true
     if not ClassDB.class_exists("Steam"):
-        available = false
-        detail = "未安装 GodotSteam 插件"
-        availability_changed.emit(false, detail)
+        return _set_availability(false, "未安装 GodotSteam 插件")
+    if not Steam.isSteamRunning():
+        return _set_availability(false, "未检测到 Steam 客户端，请先启动 Steam")
+    var now := Time.get_ticks_msec()
+    if initialized and now - _last_init_attempt_msec < INIT_RETRY_INTERVAL_MSEC:
         return false
-    var result: Variant = Steam.steamInitEx(APP_ID, false)
+    _last_init_attempt_msec = now
+    active_app_id = resolve_app_id()
+    var result: Variant = Steam.steamInitEx(active_app_id, false)
     var status := 1
+    var init_detail := ""
     if result is Dictionary:
         status = int(result.get("status", 1))
-        detail = str(result.get("verbal", ""))
-    var running := bool(Steam.isSteamRunning())
-    available = status == 0 and running
-    if available:
+        init_detail = str(result.get("verbal", ""))
+    var running: bool = Steam.isSteamRunning()
+    if status == 0 and running:
         _connect_steam_signals()
         set_process(true)
         player_name = str(Steam.getPersonaName())
         if player_name == "":
             player_name = "房主"
-        if detail == "":
-            detail = "Steam 已连接"
-    else:
-        if not running:
-            detail = "未检测到 Steam 客户端，请先启动 Steam"
-        elif detail == "":
-            detail = "Steam 初始化失败（状态码 %d）" % status
-    availability_changed.emit(available, detail)
+        if init_detail == "":
+            init_detail = "Steam 已连接"
+        return _set_availability(true, init_detail)
+    if not running:
+        init_detail = "未检测到 Steam 客户端，请先启动 Steam"
+    elif init_detail == "":
+        init_detail = "Steam 初始化失败（状态码 %d）" % status
+    return _set_availability(false, init_detail)
+
+
+func _set_availability(next_available: bool, next_detail: String) -> bool:
+    var changed := not initialized or available != next_available or detail != next_detail
+    initialized = true
+    available = next_available
+    detail = next_detail
+    if changed:
+        availability_changed.emit(available, detail)
     return available
 
 
@@ -215,6 +233,144 @@ func set_room_summary(chapter: String, difficulty: int) -> void:
         return
     Steam.setLobbyData(lobby_id, KEY_CHAPTER, chapter)
     Steam.setLobbyData(lobby_id, KEY_DIFFICULTY, str(difficulty))
+
+
+func unlock_achievement(achievement_id: String) -> bool:
+    var clean := achievement_id.strip_edges()
+    if clean == "" or not ensure_ready():
+        return false
+    var unlocked: bool = Steam.setAchievement(clean)
+    if unlocked:
+        Steam.storeStats()
+    return unlocked
+
+
+func is_achievement_unlocked(achievement_id: String) -> bool:
+    var clean := achievement_id.strip_edges()
+    if clean == "" or not ensure_ready():
+        return false
+    var result: Variant = Steam.getAchievement(clean)
+    if result is Dictionary:
+        return result.get("achieved", false) == true
+    return false
+
+
+func clear_achievement(achievement_id: String) -> bool:
+    var clean := achievement_id.strip_edges()
+    if clean == "" or not ensure_ready():
+        return false
+    var cleared: bool = Steam.clearAchievement(clean)
+    if cleared:
+        Steam.storeStats()
+    return cleared
+
+
+static func is_valid_cloud_file_name(file_name: String) -> bool:
+    var clean := file_name.strip_edges()
+    if clean == "":
+        return false
+    if clean.begins_with("/") or clean.begins_with("\\") or clean.contains(":"):
+        return false
+    if clean.contains(".."):
+        return false
+    return true
+
+
+func cloud_file_exists(file_name: String) -> bool:
+    var clean := file_name.strip_edges()
+    if not is_valid_cloud_file_name(clean) or not ensure_ready():
+        return false
+    return Steam.fileExists(clean)
+
+
+func save_cloud_file(file_name: String, bytes: PackedByteArray) -> bool:
+    var clean := file_name.strip_edges()
+    if not is_valid_cloud_file_name(clean) or bytes.is_empty():
+        return false
+    if bytes.size() > MAX_CLOUD_FILE_BYTES or not ensure_ready():
+        return false
+    return Steam.fileWrite(clean, bytes, bytes.size())
+
+
+func load_cloud_file(file_name: String) -> PackedByteArray:
+    var clean := file_name.strip_edges()
+    if not is_valid_cloud_file_name(clean) or not ensure_ready():
+        return PackedByteArray()
+    if not Steam.fileExists(clean):
+        return PackedByteArray()
+    var size := int(Steam.getFileSize(clean))
+    if size <= 0 or size > MAX_CLOUD_FILE_BYTES:
+        return PackedByteArray()
+    var result: Variant = Steam.fileRead(clean, size)
+    if not (result is Dictionary):
+        return PackedByteArray()
+    if int(result.get("ret", 0)) <= 0:
+        return PackedByteArray()
+    return _coerce_bytes(result.get("buf", PackedByteArray()))
+
+
+func set_rich_presence(key: String, value: String) -> bool:
+    var clean := key.strip_edges()
+    if clean == "" or not ensure_ready():
+        return false
+    return Steam.setRichPresence(clean, value)
+
+
+func clear_rich_presence() -> void:
+    if not ensure_ready():
+        return
+    Steam.clearRichPresence()
+
+
+static func _coerce_bytes(raw: Variant) -> PackedByteArray:
+    if raw is PackedByteArray:
+        return raw
+    if raw is Array:
+        var out := PackedByteArray()
+        out.resize(raw.size())
+        for index in raw.size():
+            out[index] = int(raw[index]) & 0xFF
+        return out
+    return PackedByteArray()
+
+
+static func parse_app_id(raw: String) -> int:
+    var clean := raw.strip_edges()
+    if not clean.is_valid_int():
+        return 0
+    var value := int(clean)
+    return value if value > 0 else 0
+
+
+static func resolve_app_id_from(
+    env_value: String, primary_content: String, secondary_content: String,
+    fallback: int = DEFAULT_APP_ID
+) -> int:
+    for raw in [env_value, primary_content, secondary_content]:
+        var parsed := parse_app_id(str(raw))
+        if parsed > 0:
+            return parsed
+    return fallback
+
+
+## App ID 优先级：环境变量 > 主位置 steam_appid.txt > 次位置 steam_appid.txt > 480。
+## 编辑器/工程内运行时主位置是 res://，导出包运行时主位置是可执行文件同目录，
+## 这样正式包无需重打包也能用外置 steam_appid.txt 覆盖测试 App ID。
+static func resolve_app_id() -> int:
+    var env_value := OS.get_environment(APP_ID_ENV)
+    var res_content := _read_text_if_exists("res://%s" % APP_ID_FILE)
+    var exe_content := _read_text_if_exists(
+        OS.get_executable_path().get_base_dir().path_join(APP_ID_FILE)
+    )
+    if OS.has_feature("editor"):
+        return resolve_app_id_from(env_value, res_content, exe_content, DEFAULT_APP_ID)
+    return resolve_app_id_from(env_value, exe_content, res_content, DEFAULT_APP_ID)
+
+
+static func _read_text_if_exists(path: String) -> String:
+    if path == "" or not FileAccess.file_exists(path):
+        return ""
+    return FileAccess.get_file_as_string(path)
 
 
 static func build_version() -> String:

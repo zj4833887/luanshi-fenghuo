@@ -3,7 +3,11 @@ extends Control
 const NETWORK_LOBBY_SCENE := preload("res://game/scenes/network/network_lobby.tscn")
 const SETTINGS_SCENE := preload("res://game/scenes/ui/settings_panel.tscn")
 const SOUL_SCENE := preload("res://game/scenes/ui/soul_tree_panel.tscn")
+const Localization := preload("res://game/scripts/meta/localization.gd")
 
+@onready var kicker_label: Label = $LeftColumn/Kicker
+@onready var title_label: Label = $LeftColumn/Title
+@onready var subtitle_label: Label = $LeftColumn/Subtitle
 @onready var host_button: Button = $LeftColumn/MenuBox/HostButton
 @onready var steam_host_button: Button = $LeftColumn/MenuBox/SteamHostButton
 @onready var steam_rooms_button: Button = $LeftColumn/MenuBox/SteamRoomsButton
@@ -13,6 +17,7 @@ const SOUL_SCENE := preload("res://game/scenes/ui/soul_tree_panel.tscn")
 @onready var share_address: LineEdit = $LeftColumn/MenuBox/SharePanel/ShareBox/ShareAddress
 @onready var share_address_v6: LineEdit = $LeftColumn/MenuBox/SharePanel/ShareBox/ShareAddressV6
 @onready var share_hint: Label = $LeftColumn/MenuBox/SharePanel/ShareBox/ShareHint
+@onready var share_title: Label = $LeftColumn/MenuBox/SharePanel/ShareBox/ShareTitle
 @onready var scan_button: Button = $LeftColumn/MenuBox/ScanButton
 @onready var address_input: LineEdit = $LeftColumn/MenuBox/AddressInput
 @onready var join_button: Button = $LeftColumn/MenuBox/JoinButton
@@ -21,6 +26,8 @@ const SOUL_SCENE := preload("res://game/scenes/ui/soul_tree_panel.tscn")
 @onready var settings_button: Button = $LeftColumn/MenuBox/SettingsButton
 @onready var quit_button: Button = $LeftColumn/MenuBox/QuitButton
 @onready var status_label: Label = $LeftColumn/MenuBox/StatusLabel
+@onready var info_title_label: Label = $InfoPanel/InfoBox/InfoTitle
+@onready var info_text_label: Label = $InfoPanel/InfoBox/InfoText
 @onready var version_label: Label = $VersionLabel
 
 var last_address: String = "127.0.0.1"
@@ -32,6 +39,7 @@ var _steam_status: Label = null
 
 func _ready() -> void:
 	UIFactory.style_screen(self, "res://assets/backgrounds/chapter2.png")
+	_apply_language()
 	UIFactory.prepare_button(single_player_button)
 	UIFactory.prepare_button(continue_button)
 	UIFactory.prepare_button(host_button)
@@ -79,6 +87,8 @@ func _ready() -> void:
 	NetworkManager.steam_lobby_ready.connect(_on_steam_lobby_ready)
 	NetworkManager.steam_rooms_ready.connect(_on_steam_rooms_ready)
 	NetworkManager.steam_failed.connect(_on_steam_failed)
+	if GameSettings != null and not GameSettings.language_changed.is_connected(_on_language_changed):
+		GameSettings.language_changed.connect(_on_language_changed)
 	share_panel.visible = false
 	share_address.gui_input.connect(_on_share_address_input)
 	share_address_v6.gui_input.connect(_on_share_address_v6_input)
@@ -87,6 +97,35 @@ func _ready() -> void:
 		continue_button.grab_focus()
 		return
 	single_player_button.grab_focus()
+
+func _apply_language() -> void:
+	kicker_label.text = Localization.t("menu.kicker")
+	title_label.text = Localization.t("menu.title")
+	subtitle_label.text = Localization.t("menu.subtitle")
+	single_player_button.text = Localization.t("menu.single")
+	host_button.text = Localization.t("menu.host")
+	steam_host_button.text = Localization.t("menu.steam_host")
+	steam_rooms_button.text = Localization.t("menu.steam_rooms")
+	share_title.text = Localization.t("menu.share_title")
+	scan_button.text = Localization.t("menu.scan")
+	address_input.placeholder_text = Localization.t("menu.address_placeholder")
+	join_button.text = Localization.t("menu.join")
+	codex_button.text = Localization.t("menu.codex")
+	soul_button.text = Localization.t("menu.soul")
+	settings_button.text = Localization.t("menu.settings")
+	quit_button.text = Localization.t("menu.quit")
+	info_title_label.text = Localization.t("menu.info_title")
+	info_text_label.text = Localization.t("menu.info_text")
+	if status_label.text == "" or status_label.text == "未连接" or status_label.text == "Not connected":
+		status_label.text = Localization.t("menu.status")
+	if share_address.text == "":
+		share_address.placeholder_text = Localization.t("menu.share_wait")
+	if share_address_v6.text == "":
+		share_address_v6.placeholder_text = Localization.t("menu.share_v6_wait")
+	_refresh_continue_button()
+
+func _on_language_changed(_language: String) -> void:
+	_apply_language()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _settings_panel != null and is_instance_valid(_settings_panel) and _settings_panel.visible:
@@ -101,7 +140,7 @@ func _refresh_continue_button() -> void:
 	var has_run := RunState != null and RunState.has_save()
 	continue_button.visible = has_run
 	if not has_run:
-		continue_button.text = "继续本局"
+		continue_button.text = Localization.t("menu.continue")
 		return
 	var data := RunState.peek_save()
 	var chapter := str(data.get("chapter_id", "chapter1"))
@@ -111,7 +150,13 @@ func _refresh_continue_button() -> void:
 	var info: Dictionary = level_db.get_chapter(chapter)
 	if not info.is_empty():
 		chapter_name = str(info.get("name", chapter))
-	continue_button.text = "继续本局 ｜ %s · 已过 %d 关" % [chapter_name, layer]
+	var translated_chapter := Localization.t("chapter.%s" % chapter)
+	if translated_chapter != "chapter.%s" % chapter:
+		chapter_name = translated_chapter
+	continue_button.text = Localization.format("menu.continue_with_run", {
+		"chapter": chapter_name,
+		"count": layer,
+	})
 
 func _on_continue_pressed() -> void:
 	if RunState == null or not RunState.load_run():
@@ -389,6 +434,7 @@ func _on_settings_pressed() -> void:
 	_settings_panel.open()
 
 func _on_settings_closed() -> void:
+	_apply_language()
 	settings_button.grab_focus()
 
 func _on_quit_pressed() -> void:

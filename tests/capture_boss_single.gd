@@ -22,6 +22,13 @@ func _ready() -> void:
         player.global_position = Vector2(1150, 520)
     for i in range(24):
         await get_tree().process_frame
+    var hud := scene.get_node_or_null("HUD")
+    if hud != null:
+        var dialogue_layer = hud.get("dialogue_layer")
+        if dialogue_layer != null and is_instance_valid(dialogue_layer):
+            dialogue_layer.call("skip")
+    await get_tree().process_frame
+    await get_tree().process_frame
     await RenderingServer.frame_post_draw
     var image := get_viewport().get_texture().get_image()
     DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://tests/artifacts"))

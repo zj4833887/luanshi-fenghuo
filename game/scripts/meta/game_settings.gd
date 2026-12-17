@@ -1,5 +1,7 @@
 extends Node
 
+signal language_changed(language: String)
+
 ## Persistent player settings with an immediate apply path, so the options panel
 ## can preview a change without restarting.
 ##
@@ -12,7 +14,9 @@ extends Node
 ## player's configuration.
 
 const SAVE_PATH := "user://settings.cfg"
-const SETTINGS_VERSION := 2
+const SETTINGS_VERSION := 3
+const LANGUAGES := ["zh", "en"]
+const LANGUAGE_LABELS := ["简体中文", "English"]
 
 ## Common desktop resolutions. Index 0 means "follow the desktop", which is the
 ## safe default on a machine whose native size we cannot guess.
@@ -53,6 +57,8 @@ var key_bindings: Dictionary = {}
 var screen_shake: float = 1.0
 ## Damage numbers on/off. Accessibility and a readability aid.
 var damage_numbers: bool = true
+## Interface language code: "zh" (default) or "en".
+var language: String = "zh"
 
 func _ready() -> void:
     load_settings()
@@ -83,6 +89,9 @@ func load_settings() -> void:
     frame_cap = clampi(int(config.get_value("display", "frame_cap", frame_cap)), 30, 240)
     screen_shake = clampf(float(config.get_value("access", "screen_shake", screen_shake)), 0.0, 1.0)
     damage_numbers = bool(config.get_value("access", "damage_numbers", damage_numbers))
+    if version >= 3:
+        var stored_language := str(config.get_value("ui", "language", language)).strip_edges().to_lower()
+        language = stored_language if LANGUAGES.has(stored_language) else "zh"
     if version >= 2:
         resolution_index = clampi(
             int(config.get_value("display", "resolution_index", resolution_index)),
@@ -113,6 +122,7 @@ func save_settings() -> void:
     config.set_value("display", "quality_index", quality_index)
     config.set_value("access", "screen_shake", screen_shake)
     config.set_value("access", "damage_numbers", damage_numbers)
+    config.set_value("ui", "language", language)
     for action in key_bindings.keys():
         config.set_value("bindings", str(action), int(key_bindings[action]))
     config.save(SAVE_PATH)
@@ -279,6 +289,17 @@ func set_screen_shake(value: float) -> void:
 func set_damage_numbers(enabled: bool) -> void:
     damage_numbers = enabled
     save_settings()
+
+func set_language(code: String) -> void:
+    var normalized := code.strip_edges().to_lower()
+    if not LANGUAGES.has(normalized):
+        normalized = "zh"
+    language = normalized
+    language_changed.emit(language)
+    save_settings()
+
+func language_index() -> int:
+    return maxi(LANGUAGES.find(language), 0)
 
 static func _to_db(value: float) -> float:
     if value <= 0.001:
