@@ -236,7 +236,9 @@ DY/luanshi-fenghuo/
    `build/windows/LuanshiFenghuo.exe`（303,885,040 字节）并打成
    `build/windows/LuanshiFenghuo_v0.6.0_win64.zip`（238,275,528 字节）。
    新目录解压后无头与 Vulkan 离屏窗口启动均为退出码 0；还需拷到另一台
-   没装 Godot 的电脑验证。
+   没装 Godot 的电脑验证。可分发 zip 已上传到 GitHub Release
+   `v0.6.0-preview`：`https://github.com/zj4833887/luanshi-fenghuo/releases/tag/v0.6.0-preview`
+   ，SHA-256 `79864727C014F225FF7F6FD236F568739779028E75F18377A864004F5B7F6AF4`。
 2. ~~Steam 传输层未接~~ —— 已接：Steam Lobby + 公开房间列表 + 邀请浮层 +
    `SteamMultiplayerPeer` P2P（提交 `f8eab47`），测试 App ID 480。
    已补 Steam 平台层封装（成就/云存档/Rich Presence），仍缺：换成正式
@@ -299,7 +301,8 @@ DY/luanshi-fenghuo/
    `QUAD_SOAK_RESULT=PASS`；`verify_network_surface.ps1` 90 checks / 0 failed。
 5. 下载 Godot 4.4.1 Windows 导出模板并通过目录联接接入不占 C 盘；排除
    `*.bak` 后重新导出 0.6.0 单 exe，并连同 GodotSteam DLL/说明打成 zip；
-   全新目录解压后 `--headless` 与 Vulkan 离屏窗口均启动成功、退出码 0。
+   全新目录解压后 `--headless` 与 Vulkan 离屏窗口均启动成功、退出码 0；
+   已创建预发布 `v0.6.0-preview` 并上传附件，GitHub 远端 SHA-256 与本地一致。
 
 ## 7. 下一步建议
 
