@@ -197,7 +197,7 @@ func _test_cloud_helpers() -> void:
 func _test_export_config() -> void:
     _check(
         "project_version_060",
-        str(ProjectSettings.get_setting("application/config/version", "")) == "0.6.0"
+        str(ProjectSettings.get_setting("application/config/version", "")) == "0.6.1"
     )
     _check(
         "autoload_configured",
@@ -227,9 +227,9 @@ func _test_export_config() -> void:
         )
         _check(
             "preset_%d_file_version" % index,
-            str(config.get_value(option_section, "application/file_version", "")) == "0.6.0.0"
+            str(config.get_value(option_section, "application/file_version", "")) == "0.6.1.0"
         )
         _check(
             "preset_%d_product_version" % index,
-            str(config.get_value(option_section, "application/product_version", "")) == "0.6.0.0"
+            str(config.get_value(option_section, "application/product_version", "")) == "0.6.1.0"
         )

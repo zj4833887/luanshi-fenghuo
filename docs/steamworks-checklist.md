@@ -1,6 +1,6 @@
 # Steamworks 上架清单与平台层说明
 
-> 适用版本：`0.6.0`（Godot 4.4.1 + GodotSteam 4.24）
+> 适用版本：`0.6.1`（Godot 4.4.1 + GodotSteam 4.24）
 > 当前测试 App ID：`480`（Spacewar）。正式上架前必须换成 Steamworks 后台分配的真实 App ID。
 > 本文是工程与后台配置清单，不替代 Valve 官方文档、IARC 问卷或法律意见。
 
@@ -10,8 +10,8 @@
 | --- | --- |
 | `game/scripts/network/steam_session.gd` | App ID 解析、惰性初始化、Lobby、成就、Steam Cloud、Rich Presence 的底层封装；Steam 不可用时返回 false / 空数据。 |
 | `game/scripts/meta/steam_platform.gd` | 自动加载 `SteamPlatform`；成就常量与条件刷新、云存档 helper、Rich Presence 状态联动、事件监听。 |
-| `project.godot` | `config/version="0.6.0"`；`[autoload]` 末尾注册 `SteamPlatform`。 |
-| `export_presets.cfg` | 两个 Windows 预设已填公司名、版权、`0.6.0.0` 版本号，并把 `steam_appid.txt` 加入 `include_filter`。 |
+| `project.godot` | `config/version="0.6.1"`；`[autoload]` 末尾注册 `SteamPlatform`。 |
+| `export_presets.cfg` | 两个 Windows 预设已填公司名、版权、`0.6.1.0` 版本号，并把 `steam_appid.txt` 加入 `include_filter`。 |
 | `steam_appid.txt` | 仓库内保持 `480`，供自动化测试与本地 Spacewar 联调；**不能作为正式包的唯一 App ID 来源**。 |
 | `tests/steam_platform_smoke.tscn` | 76 项冒烟：App ID 解析、成就常量、无 Steam no-op、云存档 helper、导出字段、自动加载可加载。 |
 
@@ -202,8 +202,8 @@
 
 ## 8. 版本号策略
 
-- 游戏版本使用语义化版本 `MAJOR.MINOR.PATCH`：当前 `project.godot` 为 `0.6.0`。
-- Windows 文件版本/产品版本使用四段式：`0.6.0.0`，两个导出预设（`Windows Desktop`、`Windows Debug`）保持一致。
+- 游戏版本使用语义化版本 `MAJOR.MINOR.PATCH`：当前 `project.godot` 为 `0.6.1`。
+- Windows 文件版本/产品版本使用四段式：`0.6.1.0`，两个导出预设（`Windows Desktop`、`Windows Debug`）保持一致。
 - 功能/内容批次升 MINOR，修复升 PATCH，正式上架后破坏性变更才升 MAJOR。
 - **联机协议或房间字段变化必须升版本**：Steam 房间列表按 `ProjectSettings` 的 `application/config/version` 过滤（`SteamSession.KEY_VERSION`），不同版本互相看不到房间。所有玩家需使用同一版本。
 - 每次发布流程：改 `project.godot` 与 `export_presets.cfg` 两处版本号 → 跑回归 → 导出 Windows/Linux → 上传 SteamPipe depot → 设置 beta 分支测试 → 再 set live。
@@ -223,7 +223,7 @@
 
 - [ ] 正式 App ID 已注入，导出包解析结果不是 `480`；没有把测试 `steam_appid.txt` 当成正式包唯一来源。
 - [ ] Steamworks 后台：App ID、Steam Cloud 配额、12 个成就（ID 完全一致 + 图标）、Rich Presence、年龄/内容问卷、隐私政策 URL 已配置。
-- [ ] `export_presets.cfg`：`company_name`、`copyright`、`file_version/product_version = 0.6.0.0`、`include_filter` 与 `exclude_filter` 复核。
+- [ ] `export_presets.cfg`：`company_name`、`copyright`、`file_version/product_version = 0.6.1.0`、`include_filter` 与 `exclude_filter` 复核。
 - [ ] GodotSteam 运行库随导出包带上：`addons/godotsteam/win64/steam_api64.dll` 与 `libgodotsteam.windows.template_release.x86_64.dll`（Linux 对应 `linux64`）。
 - [ ] 用**导出后的 exe** 从 Steam 库启动，测试覆盖层、Lobby 创建/加入/邀请/离开、公开房间列表版本过滤、重连。
 - [ ] 验证成就：真实 App ID 下至少手动触发 `first_clear`、`coop_4p`，确认 Steam 客户端弹出提示并持久化。
