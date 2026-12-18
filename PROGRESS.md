@@ -3,7 +3,7 @@
 > 最后更新：2026-12-18，Windows `v0.6.1` 预览包已发布（代码提交 `5587500`）。
 > 本轮完成：4 人长稳 10 分钟实跑全 PASS（含内存曲线）、大厅 UI 重做并重截
 > 4 人大厅图、8 张商店截图补齐、`store-copy.md` 文案草稿、`show_dialogue_once`
-> 冒烟结案（29/0）。本轮未改数值平衡/关卡波次/道具效果。
+> 冒烟结案（29/0）、33 秒预告片 v1 生成。本轮未改数值平衡/关卡波次/道具效果。
 > 本文件记录**当前真实状态**；细节以代码和 `tests/` 里的冒烟结果为准。
 > `docs/` 下部分旧文档（如 `docs/status-report.md` 的“主要缺口”章节）已滞后，
 > 提到“倒地救援未实现”“2.5D 未接主线”的地方不要再照做。
@@ -306,9 +306,13 @@ DY/luanshi-fenghuo/
   画师 v9 定版 8 张商店图已进入 `art_incoming/steam_store/` 并同名覆盖到
   `docs/steam-store/`；该目录现有 **8 张 0.6.1 游戏内截图**（01 主菜单、
   02 选将、03 战役地图、04 战斗、05 Boss、06 四人联机大厅、07 行囊、
-  08 倒地救援）+ `contact_sheet.png`，文案草稿在 `store-copy.md`。
+  08 倒地救援）+ `contact_sheet.png` + **预告片 v1**
+  `trailer/luanshi_trailer_v1.mp4`（33.1 秒、1920×1080 30fps、H.264+AAC，
+  由真实截图 + v9 主视觉 + 游戏 BGM 静帧剪辑，非实机录屏），文案草稿在
+  `store-copy.md`。
 - 美术剩余缺口与交付规范见 `docs/art-request-v10-steam-store-missing.md`
-  （同时作为 GitHub issue 正文通知 Muse）。
+  （已建 GitHub issue #1 通知 Muse，但 Muse 不是仓库协作者，需张杰加权限或
+  直接把文档发给画师）。
 
 ## 6. 最后正在做的事
 
@@ -337,7 +341,9 @@ DY/luanshi-fenghuo/
 8. **2026-12-18 本轮**：重做联机大厅 UI（水墨背景 + 出征队伍席位卡）；
    补拍并入库 8 张商店截图（06 为 ENet 本机 4 进程自动化演示、08 为测试
    注入队友触发的真实倒地/救援状态，均未写成真人联机）；新增
-   `docs/steam-store/store-copy.md`；`dialogue_once_smoke` 29/0 结案；
+   `docs/steam-store/store-copy.md`；新增 `tools/make_steam_trailer.py` 并
+   生成 `docs/steam-store/trailer/luanshi_trailer_v1.mp4`（33.1 秒、
+   1920×1080 30fps、H.264+AAC 192k、14.3 MB）；`dialogue_once_smoke` 29/0 结案；
    4 人 10 分钟长稳全 PASS；回归：`all_levels_smoke` 309/0、
    `campaign_smoke` 45 关全 PASS + 祭坛流程 9 PASS、`downed_revive_smoke` 13/13、
    `affix_smoke` 19/0、`panels_smoke` 28/0、`run_state_smoke` 28/0、
@@ -354,8 +360,8 @@ DY/luanshi-fenghuo/
    掉线重连、通关结算），再切换正式 App ID 并配置 Steamworks 后台。
 3. **4 名真人局域网/Steam 跑一整局**，重点观察 4 人难度、主机退出交接、
    长局内存与延迟；在现有 `run_quad.ps1` 基础上延长到 30–60 分钟。
-4. **录制 30–60 秒预告片**：8 张截图与胶囊/头图/库背景已就位；
-   预告片完全未录（需真人或自动化录屏 + 剪辑）。
+4. **预告片 v1 已生成（静帧剪辑版）**；如需更接近实机的效果，下一步用
+   0.6.1 导出包录 30–60 秒真实战斗/Boss 画面替换为 v2。
 5. **继续打磨 Boss 专属阶段与章节组合**：优先把吕布/张角和火攻+风向
    做成能明显改变打法的机制，而不是只换颜色。
 6. **补全英文覆盖与 UI Theme**：章节剧情、角色/道具说明、结算页，以及

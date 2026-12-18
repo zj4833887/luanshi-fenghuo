@@ -15,14 +15,15 @@
 - **长稳**：4 进程（1 主机 + 3 客户端）10 分钟自动化实跑 PASS，四端内存平稳。
 - **平台层**：12 个成就、Steam Cloud 局外存档、Rich Presence；中/英文核心界面。
 - **商店素材**：v9 定版 8 张胶囊/头图/库背景/Logo/商店背景 + 8 张 1920×1080
-  游戏内截图 + 文案草稿 `docs/steam-store/store-copy.md`。
+  游戏内截图 + 33 秒预告片 `docs/steam-store/trailer/luanshi_trailer_v1.mp4`
+  + 文案草稿 `docs/steam-store/store-copy.md`。
 
 ## 还没完成
 
 - 正式 Steam App ID 与 Steamworks 后台配置（成就/云存档/商店页上线）。
 - 4 人真人整局、双真实 Steam 账号跨机验证。
 - 导出包在没装 Godot 的干净电脑上双击验证。
-- 30–60 秒预告片（完全未录）。
+- 预告片 v1 是静帧剪辑版；实机录屏版（30–60 秒）待录。
 - 部分美术可替换项（张飞/华雄原创整版、精英将领与词缀色变层、手绘背景、
   水墨特效逐帧、透明头像、12 件道具图标）——见 `docs/art-request-v10-steam-store-missing.md`。
 

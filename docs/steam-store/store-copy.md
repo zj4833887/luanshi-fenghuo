@@ -84,7 +84,7 @@ A Three Kingdoms side-scrolling co-op roguelite for 1–4 players. Pick one of s
 
 ## 六、上线前待补
 
-- [ ] 预告片（30–60 秒，H.264 MP4，1920×1080）——尚未录制。
+- [x] 预告片 v1（33.1 秒，H.264 MP4，1920×1080 30fps）——`trailer/luanshi_trailer_v1.mp4`，静帧推拉剪辑版（真实 0.6.1 截图 + v9 主视觉 + 游戏 BGM）；实机录屏版待录。
 - [ ] 正式 App ID 与 Steamworks 后台配置（成就、云存档、Rich Presence）。
 - [ ] 4 人真人整局、双 Steam 账号跨机验证。
 - [ ] 按目标机器实测后修订系统需求。
