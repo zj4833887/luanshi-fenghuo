@@ -30,6 +30,7 @@ $env:LUANSHI_NET_CLIENT_INDEX = "0"
 $hostProc = Start-Process -FilePath $GodotPath `
     -ArgumentList @("--headless", "--path", $root, "res://tests/quad_soak.tscn") `
     -PassThru -WindowStyle Hidden -RedirectStandardOutput $hostOut -RedirectStandardError $hostErr
+$null = $hostProc.Handle
 Start-Sleep -Milliseconds 1200
 
 $clientProcs = @()
@@ -39,11 +40,13 @@ for ($index = 1; $index -le 3; $index++) {
     }
     $env:LUANSHI_NET_ROLE = "client"
     $env:LUANSHI_NET_CLIENT_INDEX = "$index"
-    $clientProcs += Start-Process -FilePath $GodotPath `
+    $clientProc = Start-Process -FilePath $GodotPath `
         -ArgumentList @("--headless", "--path", $root, "res://tests/quad_soak.tscn") `
         -PassThru -WindowStyle Hidden `
         -RedirectStandardOutput $clientOuts[$index - 1] `
         -RedirectStandardError $clientErrs[$index - 1]
+    $null = $clientProc.Handle
+    $clientProcs += $clientProc
 }
 Remove-Item Env:LUANSHI_NET_ROLE -ErrorAction SilentlyContinue
 Remove-Item Env:LUANSHI_NET_CLIENT_INDEX -ErrorAction SilentlyContinue

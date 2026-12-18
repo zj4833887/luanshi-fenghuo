@@ -28,10 +28,15 @@ var _pings_received: int = 0
 var _pongs_received: int = 0
 var _pong_peers: Dictionary = {}
 var _finish_requested: bool = false
+var _finish_ack_peers: Dictionary = {}
+var _finish_ack_count: int = 0
 var _session_reconnected_seen: bool = false
 var _handoff_snapshots: int = 0
 var _client_reconnected: bool = false
 var _client_reconnect_single_local: bool = false
+var _mem_tracking: bool = false
+var _mem_timer: float = 0.0
+var _mem_samples: Array[int] = []
 
 func _ready() -> void:
     await get_tree().process_frame
@@ -56,6 +61,11 @@ func _ready() -> void:
     _finish()
 
 func _process(delta: float) -> void:
+    if _mem_tracking:
+        _mem_timer += delta
+        if _mem_timer >= 10.0:
+            _mem_timer = 0.0
+            _sample_memory()
     if not _soak_active or role != "host":
         return
     if not NetworkManager.is_network_active() or not multiplayer.is_server():
@@ -141,6 +151,7 @@ func _run_host() -> void:
     _check("host_hud_local_data", hud_bound)
 
     var battle_started_msec := Time.get_ticks_msec()
+    _begin_memory_tracking()
     _soak_active = true
     await _verify_authority_revive()
     var end_msec := battle_started_msec + int(soak_seconds * 1000.0)
@@ -148,10 +159,22 @@ func _run_host() -> void:
         await tree.create_timer(0.1).timeout
     _soak_active = false
     await tree.create_timer(0.6).timeout
+    _end_memory_tracking("host")
 
     _check("host_pings_sent", _ping_sequence >= 3)
     _check("host_pongs_received", _pongs_received > 0)
     _check("host_pongs_all_clients", _pong_peers.size() >= 3)
+    var host_group_nodes := get_tree().get_nodes_in_group("players")
+    var host_live_ids := PackedStringArray()
+    for player_node in host_group_nodes:
+        if is_instance_valid(player_node):
+            host_live_ids.append("%d:%s" % [
+                int(player_node.get("network_owner_id")),
+                "local" if player_node.get("is_local_player") == true else "remote",
+            ])
+    print("HOST_END_STATE connected=%s players=%d nodes=%s" % [
+        str(NetworkManager.connected_players), host_group_nodes.size(), ",".join(host_live_ids),
+    ])
     _check("host_four_at_end",
         NetworkManager.connected_players.size() == 4
         and get_tree().get_nodes_in_group("players").size() == 4)
@@ -161,7 +184,13 @@ func _run_host() -> void:
             NetworkManager.connected_players.size() == 4
             and get_tree().get_nodes_in_group("players").size() == 4)
     _soak_finish.rpc()
-    await tree.create_timer(2.5).timeout
+    var waited_ack := 0.0
+    while waited_ack < 8.0 and _finish_ack_count < 3:
+        await tree.create_timer(0.1).timeout
+        waited_ack += 0.1
+    _check("host_clients_acked_finish", _finish_ack_count >= 3)
+    # 等客户端完成各自收尾并退出，再让主机退出。
+    await tree.create_timer(1.5).timeout
 
 func _verify_authority_revive() -> void:
     var host_owner := multiplayer.get_unique_id()
@@ -245,24 +274,42 @@ func _run_client(index: int) -> void:
     _check("client_hud_local_data", hud_bound)
 
     var battle_started_msec := Time.get_ticks_msec()
+    _begin_memory_tracking()
     if index >= 3 and soak_seconds >= RECONNECT_MIN_SOAK_SECONDS:
         var reconnect_delay := minf(8.0, soak_seconds * 0.35)
         await tree.create_timer(reconnect_delay).timeout
         await _perform_client_reconnect()
     var end_msec := battle_started_msec + int(soak_seconds * 1000.0) + 1000
-    while Time.get_ticks_msec() < end_msec and not _finish_requested:
+    # 客户端只等主机的结束信号（带兜底超时），避免某个客户端先退出导致
+    # 主机广播少一人的名单，被其他客户端在收尾瞬间读到。
+    while Time.get_ticks_msec() < end_msec + 20000 and not _finish_requested:
         await tree.create_timer(0.1).timeout
     await tree.create_timer(0.4).timeout
+    # 收尾阶段断开自动重连：主机即将退出，客户端不需要（也不应该）重连。
+    NetworkManager.auto_reconnect_enabled = false
 
+    _end_memory_tracking("client%d" % index)
     _check("client_pings_received", _pings_received >= 2)
     _check("client_handoff_snapshots", _handoff_snapshots >= 1)
     _check("client_still_connected", NetworkManager.is_connection_ready())
+    var group_nodes := get_tree().get_nodes_in_group("players")
+    var live_ids := PackedStringArray()
+    for player_node in group_nodes:
+        if is_instance_valid(player_node):
+            live_ids.append("%d:%s" % [
+                int(player_node.get("network_owner_id")),
+                "local" if player_node.get("is_local_player") == true else "remote",
+            ])
+    print("CLIENT_END_STATE index=%d connected=%s players=%d nodes=%s" % [
+        index, str(NetworkManager.connected_players), group_nodes.size(), ",".join(live_ids),
+    ])
     _check("client_four_at_end",
         NetworkManager.connected_players.size() == 4
         and get_tree().get_nodes_in_group("players").size() == 4)
     if index >= 3 and soak_seconds >= RECONNECT_MIN_SOAK_SECONDS:
         _check("client_reconnected_new_peer", _client_reconnected)
         _check("client_reconnect_single_local", _client_reconnect_single_local)
+    _soak_finish_ack.rpc_id(NetworkManager.host_peer_id(), multiplayer.get_unique_id())
 
 func _perform_client_reconnect() -> void:
     var before := _find_local_player()
@@ -394,6 +441,17 @@ func _soak_pong(peer_id: int, _sequence: int) -> void:
 func _soak_finish() -> void:
     _finish_requested = true
 
+@rpc("any_peer", "call_remote", "reliable")
+func _soak_finish_ack(peer_id: int) -> void:
+    if not multiplayer.is_server():
+        return
+    if multiplayer.get_remote_sender_id() != peer_id:
+        return
+    if _finish_ack_peers.has(peer_id):
+        return
+    _finish_ack_peers[peer_id] = true
+    _finish_ack_count += 1
+
 func _wait_until(condition: Callable, timeout: float) -> bool:
     var waited := 0.0
     while waited < timeout:
@@ -406,6 +464,46 @@ func _wait_until(condition: Callable, timeout: float) -> bool:
 func _check(label: String, passed: bool) -> void:
     checks.append("%s:%s" % [label, "PASS" if passed else "FAIL"])
     print("%s %s" % ["PASS" if passed else "FAIL", label])
+
+func _begin_memory_tracking() -> void:
+    _mem_samples.clear()
+    _mem_tracking = true
+    _mem_timer = 0.0
+    _sample_memory()
+
+func _sample_memory() -> void:
+    _mem_samples.append(int(OS.get_static_memory_usage()))
+
+func _end_memory_tracking(label: String) -> void:
+    _mem_tracking = false
+    _sample_memory()
+    var first_kb := int(_mem_samples[0] / 1024)
+    var last_kb := int(_mem_samples[_mem_samples.size() - 1] / 1024)
+    var peak_sample_kb := 0
+    for sample in _mem_samples:
+        peak_sample_kb = maxi(peak_sample_kb, int(sample / 1024))
+    var engine_peak_kb := int(OS.get_static_memory_peak_usage() / 1024)
+    var split := _mem_samples.size() / 2
+    var first_half_kb := 0
+    var second_half_kb := 0
+    if split > 0:
+        for i in range(split):
+            first_half_kb += int(_mem_samples[i] / 1024)
+        first_half_kb /= split
+        for i in range(split, _mem_samples.size()):
+            second_half_kb += int(_mem_samples[i] / 1024)
+        second_half_kb /= maxi(1, _mem_samples.size() - split)
+    var series := PackedStringArray()
+    for sample in _mem_samples:
+        series.append(str(int(sample / 1024)))
+    print("MEM role=%s samples=%d first_kb=%d last_kb=%d peak_sample_kb=%d engine_peak_kb=%d first_half_kb=%d second_half_kb=%d series_kb=%s" % [
+        label, _mem_samples.size(), first_kb, last_kb, peak_sample_kb, engine_peak_kb,
+        first_half_kb, second_half_kb, ",".join(series),
+    ])
+    var allowed_delta_kb := maxi(32768, int(first_kb * 0.5))
+    var growth_ok := last_kb - first_kb <= allowed_delta_kb \
+        and second_half_kb - first_half_kb <= maxi(24576, int(first_kb * 0.25))
+    _check("%s_memory_stable" % label, growth_ok)
 
 func _finish() -> void:
     var failed := 0

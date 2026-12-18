@@ -1,7 +1,7 @@
 # 《乱世烽火》Steam 商店页素材包
 
-> 生成日期：2026-12-17
-> 状态：**v9 定版商店图已到位**。8 张胶囊/头图/库背景/Logo/商店背景已由画师交付并从 `art_incoming/steam_store/` 同名覆盖；截图仍来自当前版本游戏内捕获。
+> 生成日期：2026-12-18（更新）
+> 状态：**v9 定版商店图已到位，8 张游戏内截图已补齐**。8 张胶囊/头图/库背景/Logo/商店背景已由画师交付并从 `art_incoming/steam_store/` 同名覆盖；8 张截图来自 `0.6.1` 游戏内捕获。
 > 来源记录：`art_incoming/steam_store/README.txt`。预发布合成脚本仍保留为无画师素材时的兜底。
 
 ## 文件清单
@@ -21,13 +21,20 @@
 | `screenshots/screenshot_03_campaign_map.png` | 1920×1080 | 战役地图 | 游戏内截图 |
 | `screenshots/screenshot_04_battle.png` | 1920×1080 | 战斗与 HUD | 游戏内截图 |
 | `screenshots/screenshot_05_boss.png` | 1920×1080 | Boss 战 | 游戏内截图 |
-| `screenshots/screenshot_06_loot_shop.png` | 1920×1080 | 军需铺与场景 | 游戏内截图 |
-| `screenshots/contact_sheet.png` | 自动排版 | 六张截图总览 | 审核辅助 |
+| `screenshots/screenshot_06_coop_lobby.png` | 1920×1080 | 4 人联机大厅（ENet 自动化 4 进程演示） | 游戏内截图 |
+| `screenshots/screenshot_07_loot_shop.png` | 1920×1080 | 行囊 / 道具与稀有度 | 游戏内截图 |
+| `screenshots/screenshot_08_revive_or_skill.png` | 1920×1080 | 倒地救援条 | 游戏内截图 |
+| `screenshots/contact_sheet.png` | 自动排版 | 八张截图总览 | 审核辅助 |
 
 ## 当前素材来源
 
 - 8 张商店图：画师 v9 定版，原始交付在 `art_incoming/steam_store/`；文件内不含生成文字、假 Logo 或评分。
 - 截图：`tests/artifacts/` 下由 `tests/capture_*.gd` 捕获的 1920×1080 游戏画面，复制到本目录入库；`tests/artifacts/` 本身仍被 `.gitignore` 排除。
+- 截图来源如实说明：
+  - `01_main_menu`、`02_character_select`、`03_campaign_map`、`04_battle`、`05_boss`：单人实机画面。
+  - `06_coop_lobby`：**ENet 本机 4 进程自动化演示**（1 个带窗口主机 + 3 个无头客户端），不是 4 人真人联机，也不是 Steam 正式联机截图。
+  - `07_loot_shop`：单人战斗场景打开行囊面板，展示 7 件不同稀有度道具与 320 金币。
+  - `08_revive_or_skill`：单人战斗场景内由测试注入队友并触发真实的倒地/救援状态（走 `BattleAuthority` 权威路径），不是真人双人局。
 - 合成兜底：`tools/make_steam_store_assets.py` 仍可用仓库分层背景、头像和系统字体重建预发布版；不要在已有 v9 定版时误运行覆盖正式图。
 
 ## 重新生成
@@ -43,9 +50,16 @@ $py='C:\Users\18406\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\py
 & $py tools\make_steam_store_assets.py --skip-screenshots
 ```
 
+只按 `screenshots/screenshot_*.png` 重新排版总览（不改动任何正式图）：
+
+```powershell
+& $py tools\make_steam_store_assets.py --contact-sheet-only
+```
+
 ## 送审前检查规则
 
 1. 画师后续修订先投 `art_incoming/steam_store/`，验收后按本目录同名覆盖，尺寸不得变化。
 2. 核对主胶囊缩小到 308×176 后仍能辨认标题与三名主角，透明 Logo 的 alpha 通道正常。
 3. 截图必须来自当前版本游戏，不叠加宣传文字；每张保留 1920×1080、无拉伸、无鼠标指针。
 4. Steamworks 后台仍缺正式 App ID、年龄问卷、隐私政策、成就/云存档配置；这些不在图片包内，见 `docs/steamworks-checklist.md`。
+5. 文案草稿在 `store-copy.md`（中文短/长描述、5 条特性、系统需求、英文短描述）；预告片尚未录制。

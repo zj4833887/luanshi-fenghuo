@@ -355,6 +355,34 @@ def render_logo() -> Image.Image:
     return canvas
 
 
+def build_contact_sheet(shots_dir: Path, paths: list[Path]) -> None:
+    if not paths:
+        return
+    columns = 2
+    rows = math.ceil(len(paths) / columns)
+    thumb_w, thumb_h = 768, 432
+    gap = 24
+    sheet = Image.new("RGB", (columns * thumb_w + (columns + 1) * gap, rows * (thumb_h + 40) + gap), (12, 14, 16))
+    draw = ImageDraw.Draw(sheet)
+    for index, path in enumerate(paths):
+        row, column = divmod(index, columns)
+        x = gap + column * (thumb_w + gap)
+        y = gap + row * (thumb_h + 40 + gap)
+        thumb = Image.open(path).convert("RGB").resize((thumb_w, thumb_h), Image.Resampling.LANCZOS)
+        sheet.paste(thumb, (x, y))
+        draw.text((x + 8, y + thumb_h + 10), path.stem, font=font(BODY_FONT, 16), fill=(230, 222, 204))
+    sheet.save(shots_dir / "contact_sheet.png", optimize=True)
+
+
+def rebuild_contact_sheet() -> None:
+    shots_dir = OUT / "screenshots"
+    paths = sorted(
+        path for path in shots_dir.glob("screenshot_*.png") if path.name != "contact_sheet.png"
+    )
+    build_contact_sheet(shots_dir, paths)
+    print(f"CONTACT_SHEET_REBUILT count={len(paths)}")
+
+
 def save_screenshots() -> None:
     sources = [
         ("screenshot_01_main_menu.png", ARTIFACTS / "main_menu.png"),
@@ -375,29 +403,19 @@ def save_screenshots() -> None:
         target = shots_dir / output_name
         image.save(target, optimize=True)
         saved.append(target)
-    if not saved:
-        return
-    columns = 2
-    rows = math.ceil(len(saved) / columns)
-    thumb_w, thumb_h = 768, 432
-    gap = 24
-    sheet = Image.new("RGB", (columns * thumb_w + (columns + 1) * gap, rows * (thumb_h + 40) + gap), (12, 14, 16))
-    draw = ImageDraw.Draw(sheet)
-    for index, path in enumerate(saved):
-        row, column = divmod(index, columns)
-        x = gap + column * (thumb_w + gap)
-        y = gap + row * (thumb_h + 40 + gap)
-        thumb = Image.open(path).convert("RGB").resize((thumb_w, thumb_h), Image.Resampling.LANCZOS)
-        sheet.paste(thumb, (x, y))
-        draw.text((x + 8, y + thumb_h + 10), path.stem, font=font(BODY_FONT, 16), fill=(230, 222, 204))
-    sheet.save(shots_dir / "contact_sheet.png", optimize=True)
+    build_contact_sheet(shots_dir, saved)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--skip-screenshots", action="store_true")
+    parser.add_argument("--contact-sheet-only", action="store_true")
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
+
+    if args.contact_sheet_only:
+        rebuild_contact_sheet()
+        return
 
     key_art = render_key_art(1920, 1080)
     key_art.convert("RGB").save(OUT / "key_art_master.png", optimize=True)

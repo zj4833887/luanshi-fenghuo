@@ -62,6 +62,10 @@ var _battle_ready_timeout_warned: bool = false
 var _last_peer_for_session: Dictionary = {}
 var _overflow_peers: Dictionary = {}
 var local_room_rejected: bool = false
+## 玩家名单的单调修订号：主机每次广播自增，客户端只接受更新的名单，
+## 避免迟到的可靠包把名单回退到旧状态（4 人长稳中曾出现）。
+var _player_list_revision: int = 0
+var _player_list_sync_elapsed: float = 0.0
 
 var transport: Node = null
 var discovery: Node = null
@@ -116,7 +120,14 @@ func _on_lan_scan_finished(rooms: Array) -> void:
     lan_scan_finished.emit(rooms)
 
 func _process(delta: float) -> void:
-    if not is_network_active() or not multiplayer.is_server():
+    if not is_network_active():
+        return
+    if multiplayer.is_server():
+        _player_list_sync_elapsed += delta
+        if _player_list_sync_elapsed >= 2.0:
+            _player_list_sync_elapsed = 0.0
+            _broadcast_player_list()
+    if not multiplayer.is_server():
         return
     if multiplayer.get_peers().is_empty() or not _should_broadcast_handoff():
         return
@@ -588,7 +599,10 @@ func _register_player(peer_id: int) -> void:
     player_registered.emit(peer_id)
 
 func _on_peer_connected(peer_id: int) -> void:
-    _trace("peer_connected peer=%d" % peer_id)
+    _trace("peer_connected peer=%d server=%s self=%d before=%s" % [
+        peer_id, str(multiplayer.is_server()), multiplayer.get_unique_id(),
+        str(connected_players),
+    ])
     battle_ready_peers.erase(peer_id)
     if connected_players.size() >= MAX_PLAYERS:
         _wait_for_reconnect_or_reject(peer_id)
@@ -597,7 +611,10 @@ func _on_peer_connected(peer_id: int) -> void:
     _broadcast_player_list()
 
 func _on_peer_disconnected(peer_id: int) -> void:
-    _trace("peer_disconnected peer=%d" % peer_id)
+    _trace("peer_disconnected peer=%d server=%s self=%d before=%s" % [
+        peer_id, str(multiplayer.is_server()), multiplayer.get_unique_id(),
+        str(connected_players),
+    ])
     _overflow_peers.erase(peer_id)
     var was_registered := connected_players.has(peer_id)
     var session_id := str(peer_sessions.get(peer_id, ""))
@@ -609,6 +626,7 @@ func _on_peer_disconnected(peer_id: int) -> void:
         return
     connected_players.erase(peer_id)
     player_removed.emit(peer_id)
+    _trace("peer_disconnected applied peer=%d after=%s" % [peer_id, str(connected_players)])
     _broadcast_player_list()
 
 func _wait_for_reconnect_or_reject(peer_id: int) -> void:
@@ -916,11 +934,26 @@ func _return_to_map() -> void:
 func _broadcast_player_list() -> void:
     if not multiplayer.is_server() or not is_network_active():
         return
-    _sync_player_list.rpc(connected_players)
+    _player_list_revision += 1
+    _trace("broadcast_player_list list=%s peers=%s" % [
+        str(connected_players), str(multiplayer.get_peers()),
+    ])
+    _sync_player_list.rpc(connected_players, _player_list_revision)
 
 @rpc("authority", "call_remote", "reliable")
-func _sync_player_list(players: Array) -> void:
+func _sync_player_list(players: Array, revision: int = 0) -> void:
+    if revision != 0 and revision < _player_list_revision:
+        _trace("sync_player_list ignored stale revision=%d current=%d" % [
+            revision, _player_list_revision,
+        ])
+        return
+    if revision != 0:
+        _player_list_revision = revision
     var previous := connected_players.duplicate()
+    _trace("sync_player_list server=%s self=%d prev=%s new=%s" % [
+        str(multiplayer.is_server()), multiplayer.get_unique_id(),
+        str(previous), str(players),
+    ])
     connected_players.clear()
     for peer_id in players:
         connected_players.append(int(peer_id))
@@ -935,7 +968,9 @@ func _sync_player_list(players: Array) -> void:
 func _request_player_list() -> void:
     if not multiplayer.is_server():
         return
-    _sync_player_list.rpc_id(multiplayer.get_remote_sender_id(), connected_players)
+    _sync_player_list.rpc_id(
+        multiplayer.get_remote_sender_id(), connected_players, _player_list_revision
+    )
 
 @rpc("authority", "call_local", "reliable")
 func _start_game(scene_path: String) -> void:

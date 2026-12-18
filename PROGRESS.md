@@ -1,6 +1,9 @@
 # PROGRESS — 乱世烽火
 
-> 最后更新：2026-12-17，Windows `v0.6.1` 预览包已发布（代码提交 `5587500`）。
+> 最后更新：2026-12-18，Windows `v0.6.1` 预览包已发布（代码提交 `5587500`）。
+> 本轮完成：4 人长稳 10 分钟实跑全 PASS（含内存曲线）、大厅 UI 重做并重截
+> 4 人大厅图、8 张商店截图补齐、`store-copy.md` 文案草稿、`show_dialogue_once`
+> 冒烟结案（29/0）。本轮未改数值平衡/关卡波次/道具效果。
 > 本文件记录**当前真实状态**；细节以代码和 `tests/` 里的冒烟结果为准。
 > `docs/` 下部分旧文档（如 `docs/status-report.md` 的“主要缺口”章节）已滞后，
 > 提到“倒地救援未实现”“2.5D 未接主线”的地方不要再照做。
@@ -198,9 +201,18 @@ DY/luanshi-fenghuo/
   - 注意：本机装了 Clash 类代理（`Meta` TUN 抢默认路由），公网 IP 探测
     会返回代理出口 IP；IPv6 地址来自本机网卡，不受此影响。
 - **4 进程自动化长稳**：`tests/run_quad.ps1` 起 1 主机 + 3 客户端，覆盖
-  迟加入、战斗同步、倒地救援、交接快照、第 4 人断线重连；30 秒实跑
-  host 22/0、client 14/0、14/0、17/0，PASS。这是本机 4 进程自动化，
-  仍不等于 4 名真人跨网络实测。
+  迟加入、战斗同步、倒地救援、交接快照、第 4 人断线重连；**2026-12-18 已实跑
+  10 分钟（600 秒）全 PASS**：host 24/0、client1 15/0、client2 15/0、
+  client3 18/0，`QUAD_SOAK_RESULT=PASS`。四端内存平稳（采样 62 次）：
+  host 283,519→275,899 KB（峰值采样 283,519 / 引擎峰值 295,902），
+  client1 257,229→256,629 KB，client2 257,228→256,630 KB，
+  client3 258,017→259,924 KB；四端 `*_memory_stable` 均 PASS。
+  - 本轮修掉两个问题：① `battle_authority.gd` 3 处多行 `rpc_id(1, ...)`
+    改为 `NetworkManager.host_peer_id()`（Steam 主机 peer id 不是 1）；
+    ② 玩家名单加单调修订号（`_player_list_revision`）+ 主机每 2 秒重发，
+    客户端忽略过期名单；同时修了测试收尾阶段未关闭自动重连导致的
+    名单中间态（现在客户端等主机结束信号、主机等 3 个客户端 ack 后退出）。
+  - 这是本机 4 进程自动化，仍不等于 4 名真人跨网络实测。
 
 ### 4.7 表现、UI 与音频
 
@@ -242,6 +254,11 @@ DY/luanshi-fenghuo/
    双击验证完整流程。可分发 zip 已上传到 GitHub Release
    `v0.6.1-preview`：`https://github.com/zj4833887/luanshi-fenghuo/releases/tag/v0.6.1-preview`
    ，SHA-256 `2259AC7C55C40D55EBFC44818F57A679BB4F0FC460662D45C69026F1E57F375C`。
+   **2026-12-18 核对**：`gh release view` 显示附件大小 238,299,351 字节、
+   digest `sha256:2259ac7c...`，与本地导出记录一致；但本机网络到
+   GitHub release-assets CDN 多次中断（下载到 8 MB / 10 MB / 55 MB 断流），
+   未能完整下载解压核对内容，此项**仍未完成**，需在另一台网络正常的机器上
+   下载后解压检查 exe / GodotSteam DLL / `steam_appid.txt` / 玩家说明。
 2. ~~Steam 传输层未接~~ —— 已接：Steam Lobby + 公开房间列表 + 邀请浮层 +
    `SteamMultiplayerPeer` P2P（提交 `f8eab47`），测试 App ID 480。
    已补 Steam 平台层封装（成就/云存档/Rich Presence），仍缺：换成正式
@@ -273,7 +290,8 @@ DY/luanshi-fenghuo/
 13. **无障碍**：色盲模式、字幕、UI 缩放、手柄焦点顺序未做。
 14. **多语言覆盖不全**：主菜单到选关/选将/暂停/结算的完整菜单链路已支持
     中英文；关卡名与目标文案、道具/敌人说明、剧情对话和配音仍未覆盖。
-15. **性能/长稳**：只有 4 进程 30 秒自动化，缺 4 人 60 分钟长局与内存曲线。
+15. **性能/长稳**：已有 4 进程 10 分钟自动化长稳与四端内存曲线（见 4.6）；
+    仍缺 4 人真人 40–60 分钟整局验证。
 16. **上架项**：正式 App ID、Steamworks 后台成就/云配置、真实双账号
     跨机整局、Steam Deck 实机验证尚未完成。
 
@@ -284,16 +302,20 @@ DY/luanshi-fenghuo/
 - 部分 Boss 仍共用/占位图集，需逐 Boss 替换。
 - 道具图标 53 件已全部有专属图；但新增 12 件是脚本生成的扁平图标，
   若画师出正式图，按 `icon_<ID>.png` 同名覆盖即可。
-- `docs/art-request-v9-steam.md` 是最新给画师/ Muse 的需求文档；
+- `docs/art-request-v9-steam.md` 是给画师/ Muse 的商店图需求文档；
   画师 v9 定版 8 张商店图已进入 `art_incoming/steam_store/` 并同名覆盖到
-  `docs/steam-store/`；该目录另有 6 张当前版本游戏内截图。
+  `docs/steam-store/`；该目录现有 **8 张 0.6.1 游戏内截图**（01 主菜单、
+  02 选将、03 战役地图、04 战斗、05 Boss、06 四人联机大厅、07 行囊、
+  08 倒地救援）+ `contact_sheet.png`，文案草稿在 `store-copy.md`。
+- 美术剩余缺口与交付规范见 `docs/art-request-v10-steam-store-missing.md`
+  （同时作为 GitHub issue 正文通知 Muse）。
 
 ## 6. 最后正在做的事
 
 1. 三路并行完成 Boss 场地/专属 BGM、章节组合/平衡配置、主机退出交接、
    4 进程长稳、本地化、Steam 成就/云存档/Rich Presence。
 2. 生成 `docs/steam-store/` 商店胶囊/头图/库背景/透明 Logo/商店背景和
-   6 张当前 0.6.0 游戏内截图，并写好 `docs/art-request-v9-steam.md`。
+   游戏内截图，并写好 `docs/art-request-v9-steam.md`。
 3. 更新 `export_presets.cfg`（0.6.0、公司/版权、包含 `steam_appid.txt`）
    和 `docs/steamworks-checklist.md`（App ID、成就表、Cloud、分级、
    隐私政策、版本策略、Steam Deck 注意点）。
@@ -312,6 +334,17 @@ DY/luanshi-fenghuo/
 7. 把版本升到 `0.6.1`，从提交 `5587500` 重新导出 Windows 包并上传为
    GitHub Release `v0.6.1-preview`；独立解压启动退出码 0，远端附件大小与
    SHA-256 均与本地一致。
+8. **2026-12-18 本轮**：重做联机大厅 UI（水墨背景 + 出征队伍席位卡）；
+   补拍并入库 8 张商店截图（06 为 ENet 本机 4 进程自动化演示、08 为测试
+   注入队友触发的真实倒地/救援状态，均未写成真人联机）；新增
+   `docs/steam-store/store-copy.md`；`dialogue_once_smoke` 29/0 结案；
+   4 人 10 分钟长稳全 PASS；回归：`all_levels_smoke` 309/0、
+   `campaign_smoke` 45 关全 PASS + 祭坛流程 9 PASS、`downed_revive_smoke` 13/13、
+   `affix_smoke` 19/0、`panels_smoke` 28/0、`run_state_smoke` 28/0、
+   `heavy_units_smoke` 47/0、`relic_smoke` 23/0、`enemy_roster_smoke` 51/0、
+   `network_4p_smoke` 12/0、`host_leave_smoke` 26/0、`ui_flow_smoke` 167/0、
+   `localization_flow_smoke` 39/0、`steam_transport_smoke` 全部 PASS、
+   `verify_network_surface.ps1` 90/0、`lobby_host/lobby_client` PASS。
 
 ## 7. 下一步建议
 
@@ -321,8 +354,8 @@ DY/luanshi-fenghuo/
    掉线重连、通关结算），再切换正式 App ID 并配置 Steamworks 后台。
 3. **4 名真人局域网/Steam 跑一整局**，重点观察 4 人难度、主机退出交接、
    长局内存与延迟；在现有 `run_quad.ps1` 基础上延长到 30–60 分钟。
-4. **用新版本重截 Steam 商店截图并制作预告片**：v9 胶囊/头图/库背景已定版，
-   但现有 6 张截图早于本轮本地化与 `v0.6.1-preview` 包，更新包后需重截。
+4. **录制 30–60 秒预告片**：8 张截图与胶囊/头图/库背景已就位；
+   预告片完全未录（需真人或自动化录屏 + 剪辑）。
 5. **继续打磨 Boss 专属阶段与章节组合**：优先把吕布/张角和火攻+风向
    做成能明显改变打法的机制，而不是只换颜色。
 6. **补全英文覆盖与 UI Theme**：章节剧情、角色/道具说明、结算页，以及

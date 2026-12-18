@@ -1,4 +1,4 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://game/scripts/network/network_lobby.gd" id="1_lobby"]
 
@@ -17,35 +17,207 @@ position = Vector2(900, 500)
 [node name="SpawnPoint4" type="Node2D" parent="."]
 position = Vector2(1200, 500)
 
+[node name="BackdropLayer" type="CanvasLayer" parent="."]
+layer = -10
+
+[node name="Backdrop" type="Control" parent="BackdropLayer"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Background" type="ColorRect" parent="BackdropLayer/Backdrop"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.02, 0.025, 0.032, 0.78)
+
 [node name="UILayer" type="CanvasLayer" parent="."]
 
-[node name="LobbyBox" type="VBoxContainer" parent="UILayer"]
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -220.0
-offset_top = -140.0
-offset_right = 220.0
-offset_bottom = 140.0
+[node name="LobbyRoot" type="Control" parent="UILayer"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="TopRule" type="ColorRect" parent="UILayer/LobbyRoot"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 3.0
+grow_horizontal = 2
+mouse_filter = 2
+color = Color(0.84, 0.66, 0.28, 0.9)
+
+[node name="BottomRule" type="ColorRect" parent="UILayer/LobbyRoot"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -3.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+color = Color(0.38, 0.28, 0.12, 0.8)
+
+[node name="LeftColumn" type="VBoxContainer" parent="UILayer/LobbyRoot"]
+layout_mode = 0
+offset_left = 96.0
+offset_top = 128.0
+offset_right = 850.0
+offset_bottom = 940.0
 theme_override_constants/separation = 16
 
-[node name="Title" type="Label" parent="UILayer/LobbyBox"]
-theme_override_font_sizes/font_size = 36
+[node name="Kicker" type="Label" parent="UILayer/LobbyRoot/LeftColumn"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.66, 0.28, 1)
+theme_override_font_sizes/font_size = 17
+text = "CO-OP EXPEDITION · 1–4 PLAYERS"
+
+[node name="Title" type="Label" parent="UILayer/LobbyRoot/LeftColumn"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.94, 0.8, 1)
+theme_override_colors/font_outline_color = Color(0.02, 0.02, 0.03, 0.9)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 88
 text = "联机大厅"
-horizontal_alignment = 1
 
-[node name="PlayersLabel" type="Label" parent="UILayer/LobbyBox"]
+[node name="Rule" type="ColorRect" parent="UILayer/LobbyRoot/LeftColumn"]
+custom_minimum_size = Vector2(360, 3)
+layout_mode = 2
+size_flags_horizontal = 0
+mouse_filter = 2
+color = Color(0.84, 0.66, 0.28, 0.75)
+
+[node name="Subtitle" type="Label" parent="UILayer/LobbyRoot/LeftColumn"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.87, 0.78, 1)
+theme_override_font_sizes/font_size = 26
+text = "群雄逐鹿 · 四人同袍 · 以战养战"
+
+[node name="Desc" type="Label" parent="UILayer/LobbyRoot/LeftColumn"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.7, 0.7, 1)
+theme_override_font_sizes/font_size = 19
+text = "与好友并肩踏入乱世。房主创建房间，同袍受邀加入。\n最多 4 人同行：共享军需、相互救援、合击破敌。"
+autowrap_mode = 3
+
+[node name="Spacer" type="Control" parent="UILayer/LobbyRoot/LeftColumn"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="TipsPanel" type="PanelContainer" parent="UILayer/LobbyRoot/LeftColumn"]
+custom_minimum_size = Vector2(640, 0)
+layout_mode = 2
+size_flags_horizontal = 0
+
+[node name="TipsBox" type="VBoxContainer" parent="UILayer/LobbyRoot/LeftColumn/TipsPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="TipsTitle" type="Label" parent="UILayer/LobbyRoot/LeftColumn/TipsPanel/TipsBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.66, 0.28, 1)
+theme_override_font_sizes/font_size = 17
+text = "同袍须知"
+
+[node name="TipsText" type="Label" parent="UILayer/LobbyRoot/LeftColumn/TipsPanel/TipsBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.84, 0.78, 1)
+theme_override_font_sizes/font_size = 17
+text = "· 队友倒地后靠近按住 E 可扶起\n· 2–4 人同行时敌人会按人数增强\n· 房主离开后，可在主菜单继续单人本局"
+
+[node name="RightPanel" type="PanelContainer" parent="UILayer/LobbyRoot"]
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -1000.0
+offset_top = -392.0
+offset_right = -90.0
+offset_bottom = 392.0
+grow_horizontal = 0
+grow_vertical = 2
+
+[node name="LobbyBox" type="VBoxContainer" parent="UILayer/LobbyRoot/RightPanel"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="Header" type="HBoxContainer" parent="UILayer/LobbyRoot/RightPanel/LobbyBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="UILayer/LobbyRoot/RightPanel/LobbyBox/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 0.94, 0.8, 1)
+theme_override_font_sizes/font_size = 34
+text = "出征队伍"
+
+[node name="PlayersLabel" type="Label" parent="UILayer/LobbyRoot/RightPanel/LobbyBox/Header"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.84, 0.66, 0.28, 1)
+theme_override_font_sizes/font_size = 20
 text = "在线玩家 (1/4)"
-horizontal_alignment = 1
+horizontal_alignment = 2
 
-[node name="SeedInput" type="LineEdit" parent="UILayer/LobbyBox"]
+[node name="SeatsGrid" type="GridContainer" parent="UILayer/LobbyRoot/RightPanel/LobbyBox"]
+custom_minimum_size = Vector2(0, 324)
+layout_mode = 2
+theme_override_constants/h_separation = 14
+theme_override_constants/v_separation = 14
+columns = 2
+
+[node name="Sep" type="ColorRect" parent="UILayer/LobbyRoot/RightPanel/LobbyBox"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.84, 0.66, 0.28, 0.35)
+
+[node name="SeedRow" type="HBoxContainer" parent="UILayer/LobbyRoot/RightPanel/LobbyBox"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="SeedLabel" type="Label" parent="UILayer/LobbyRoot/RightPanel/LobbyBox/SeedRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.66, 0.28, 1)
+theme_override_font_sizes/font_size = 18
+text = "出征种子"
+
+[node name="SeedInput" type="LineEdit" parent="UILayer/LobbyRoot/RightPanel/LobbyBox/SeedRow"]
+layout_mode = 2
+size_flags_horizontal = 3
 placeholder_text = "随机种子（房主可编辑）"
 
-[node name="StartButton" type="Button" parent="UILayer/LobbyBox"]
-text = "开始战斗"
-
-[node name="StatusLabel" type="Label" parent="UILayer/LobbyBox"]
+[node name="StatusLabel" type="Label" parent="UILayer/LobbyRoot/RightPanel/LobbyBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.66, 0.28, 1)
+theme_override_font_sizes/font_size = 18
 text = ""
 horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="StartButton" type="Button" parent="UILayer/LobbyRoot/RightPanel/LobbyBox"]
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+text = "开始战斗"
+
+[node name="LeaveButton" type="Button" parent="UILayer/LobbyRoot/RightPanel/LobbyBox"]
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+text = "返回主菜单"

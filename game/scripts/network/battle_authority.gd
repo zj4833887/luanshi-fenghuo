@@ -54,7 +54,7 @@ func request_skill_cast(
         _emit_skill_cast_for(owner_id, character_id, skill_name, cast_position)
     elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
         _server_skill_cast.rpc_id(
-            1, owner_id, character_id, skill_name, cast_position
+            NetworkManager.host_peer_id(), owner_id, character_id, skill_name, cast_position
         )
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -134,7 +134,7 @@ func request_enemy_damage(enemy: Node, amount: int, source_position: Vector2) ->
         _apply_enemy_damage(enemy_path, amount, source_position)
     elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
         _server_enemy_damage.rpc_id(
-            1, enemy_path, amount, source_position, multiplayer.get_unique_id()
+            NetworkManager.host_peer_id(), enemy_path, amount, source_position, multiplayer.get_unique_id()
         )
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -178,7 +178,7 @@ func request_hit_event(
         _emit_hit_event_for(owner_id, enemy_path, amount, attack_kind, attack_id, proc, is_crit)
     elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
         _server_hit_event.rpc_id(
-            1, owner_id, enemy_path, amount, attack_kind, attack_id, proc, is_crit
+            NetworkManager.host_peer_id(), owner_id, enemy_path, amount, attack_kind, attack_id, proc, is_crit
         )
 
 @rpc("any_peer", "call_remote", "reliable")
