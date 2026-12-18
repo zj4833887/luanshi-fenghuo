@@ -8,6 +8,7 @@ class_name CombatReadabilityOverlay
 const OVERLAY_NAME := "CombatReadabilityOverlay"
 const OVERLAY_SCENE := "res://game/scenes/ui/combat_readability_overlay.tscn"
 const DAMAGE_ARC := preload("res://game/scripts/ui/damage_direction_arc.gd")
+const Localization := preload("res://game/scripts/meta/localization.gd")
 
 const LOW_HEALTH_RATIO := 0.30
 const SLOT_COUNT := 4
@@ -144,7 +145,9 @@ func _make_synergy_chip(chip_name: String) -> PanelContainer:
     style.content_margin_bottom = 3.0
     chip.add_theme_stylebox_override("panel", style)
     var label := Label.new()
-    label.text = "组合 · %s" % chip_name
+    label.text = Localization.format("overlay.combo_prefix", {
+        "name": Localization.t_or("synergy.%s" % chip_name, chip_name)
+    })
     label.add_theme_font_size_override("font_size", 17)
     label.add_theme_color_override("font_color", accent)
     label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.9))
@@ -458,7 +461,7 @@ func _set_combo(step: int) -> void:
         fade.tween_property(combo_label, "modulate:a", 0.0, 0.16)
         return
     combo_streak = step
-    combo_label.text = "连击 %d" % step
+    combo_label.text = Localization.format("overlay.combo", {"step": step})
     combo_label.modulate.a = 1.0
     combo_label.scale = Vector2(1.22, 1.22)
     combo_label.pivot_offset = Vector2(combo_label.size.x, combo_label.size.y * 0.5)
@@ -468,13 +471,15 @@ func _set_combo(step: int) -> void:
 
 func _on_wave_started(index: int, total: int) -> void:
     if total > 0:
-        _show_wave_banner("第 %d / %d 波" % [index + 1, total], Color(0.96, 0.92, 0.80))
+        _show_wave_banner(Localization.format("overlay.wave", {
+            "index": index + 1, "total": total
+        }), Color(0.96, 0.92, 0.80))
 
 func _on_wave_cleared(index: int, total: int) -> void:
     if index + 1 >= total:
-        _show_wave_banner("敌将已破", Color(1.0, 0.82, 0.42))
+        _show_wave_banner(Localization.t("overlay.wave_general_down"), Color(1.0, 0.82, 0.42))
     else:
-        _show_wave_banner("清场", Color(0.82, 0.92, 0.86))
+        _show_wave_banner(Localization.t("overlay.wave_clear"), Color(0.82, 0.92, 0.86))
     AudioDirector.play_varied("wave_clear", -6.0)
 
 func _show_wave_banner(text: String, color: Color) -> void:

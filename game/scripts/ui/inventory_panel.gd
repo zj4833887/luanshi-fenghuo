@@ -110,6 +110,7 @@ func set_item_ids(ids: Array) -> void:
 func open() -> void:
     visible = true
     mouse_filter = Control.MOUSE_FILTER_STOP
+    refresh()
     if _close_button != null:
         _close_button.grab_focus()
     if not get_tree().paused:
@@ -120,6 +121,7 @@ func close() -> void:
     visible = false
     mouse_filter = Control.MOUSE_FILTER_IGNORE
     _hide_tooltip()
+    refresh()
     if get_tree().paused and not _other_modal_open():
         get_tree().paused = false
     inventory_toggled.emit(false)
@@ -164,7 +166,8 @@ func refresh() -> void:
     if _capacity_label != null:
         _capacity_label.text = "%d / %d" % [mini(source.size(), SLOT_COUNT), SLOT_COUNT]
     if _hint_label != null:
-        _hint_label.text = "Tab 关闭行囊" if visible else "Tab 打开行囊"
+        _hint_label.text = Localization.t("inventory.tab_close") if visible \
+            else Localization.t("inventory.tab_open")
 
 func _build_ui() -> void:
     var backdrop := ColorRect.new()
@@ -221,7 +224,7 @@ func _build_ui() -> void:
 
     var title := Label.new()
     title.name = "TitleLabel"
-    title.text = "行囊"
+    title.text = Localization.t("inventory.title")
     title.add_theme_font_size_override("font_size", 44)
     title.add_theme_color_override("font_color", Color(1.0, 0.93, 0.76))
     title.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.9))
@@ -230,7 +233,7 @@ func _build_ui() -> void:
 
     var subtitle := Label.new()
     subtitle.name = "SubtitleLabel"
-    subtitle.text = "战利品 · 六乘四格"
+    subtitle.text = Localization.t("inventory.subtitle")
     subtitle.add_theme_font_size_override("font_size", 16)
     subtitle.add_theme_color_override("font_color", Color(0.74, 0.68, 0.52))
     title_box.add_child(subtitle)
@@ -249,7 +252,7 @@ func _build_ui() -> void:
 
     _close_button = Button.new()
     _close_button.name = "CloseButton"
-    _close_button.text = "返 回"
+    _close_button.text = Localization.t("ui.back")
     _close_button.custom_minimum_size = Vector2(108, 46)
     _close_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
     _style_button(_close_button, "button_6", "button_2")
@@ -276,7 +279,7 @@ func _build_ui() -> void:
 
     _hint_label = Label.new()
     _hint_label.name = "HintLabel"
-    _hint_label.text = "Tab 关闭行囊"
+    _hint_label.text = Localization.t("inventory.tab_close")
     _hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     _hint_label.add_theme_font_size_override("font_size", 15)
     _hint_label.add_theme_color_override("font_color", Color(0.58, 0.56, 0.50))

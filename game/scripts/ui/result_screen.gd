@@ -144,8 +144,8 @@ func _apply_localization(_language: String = "") -> void:
         )
 
 func _populate_stats(detail: String, stats: Dictionary) -> void:
-    var kills := _extract_int("击杀\\s*(\\d+)", detail)
-    var gold := _extract_int("金币\\s*(\\d+)", detail)
+    var kills := _extract_int("(?:击杀|Kills)\\s*(\\d+)", detail)
+    var gold := _extract_int("(?:金币|Gold)\\s*(\\d+)", detail)
     var damage_taken := 0
     var duration_text := "--"
     var has_damage := stats.has("damage_taken")

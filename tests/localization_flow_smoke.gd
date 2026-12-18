@@ -11,6 +11,7 @@ const Localization := preload("res://game/scripts/meta/localization.gd")
 const DataStrings := preload("res://game/scripts/meta/localization_data.gd")
 const CODEX_SCREEN := preload("res://game/scenes/menus/codex_screen.tscn")
 const INVENTORY_PANEL := preload("res://game/scenes/ui/inventory_panel.tscn")
+const SHOP_PANEL := preload("res://game/scenes/ui/shop_panel.tscn")
 const DIALOGUE_BOX := preload("res://game/scenes/story/dialogue_box.tscn")
 
 var _checks: Array[String] = []
@@ -36,6 +37,7 @@ func _ready() -> void:
     _check_data_tables()
     await _check_codex_en()
     await _check_inventory_en()
+    await _check_shop_en()
     await _check_dialogue_en()
     await _check_map_level_names()
     await _check_zh_data_spots()
@@ -185,6 +187,17 @@ func _check_result_classic() -> void:
         and _labels_contain(screen, "Damage Taken"))
     _check("result_classic_buttons_en", restart != null and restart.text == "Retry Battle"
         and map_button != null and map_button.text == "Back to Campaign Map")
+    var summary_en := Localization.format("hud.result_summary", {
+        "kills": 12, "gold": 340, "items": 3
+    })
+    _check("result_classic_summary_en_format", summary_en == "Kills 12 | Gold 340 | Items 3")
+    screen.call("show_result", true, summary_en)
+    await get_tree().process_frame
+    var kill_value := screen.find_child("KillLabel", true, false) as Label
+    var gold_value := screen.find_child("GoldLabel", true, false) as Label
+    _check("result_classic_summary_en_parsed",
+        kill_value != null and kill_value.text == "12"
+        and gold_value != null and gold_value.text == "340")
     await _free_scene(screen)
 
 func _free_scene(scene: Node) -> void:
@@ -264,11 +277,38 @@ func _check_inventory_en() -> void:
     var name_label := panel.get("_tooltip_name") as Label
     var desc_label := panel.get("_tooltip_desc") as Label
     var rarity_label := panel.get("_tooltip_rarity") as Label
+    var title_label := panel.find_child("TitleLabel", true, false) as Label
+    var subtitle_label := panel.find_child("SubtitleLabel", true, false) as Label
+    var hint_label := panel.find_child("HintLabel", true, false) as Label
+    var close_button := panel.find_child("CloseButton", true, false) as Button
     _check("inventory_item_name_en", name_label != null and name_label.text == "Sharpened Arrowhead")
     _check("inventory_item_desc_en", desc_label != null and desc_label.text.contains("80% ATK"))
     _check("inventory_item_rarity_en", rarity_label != null and rarity_label.text == "Rarity · Common")
     _check("inventory_item_en_no_cjk", name_label != null and not _has_cjk(name_label.text)
         and desc_label != null and not _has_cjk(desc_label.text))
+    _check("inventory_title_en", title_label != null and title_label.text == "Inventory")
+    _check("inventory_subtitle_en", subtitle_label != null and not _has_cjk(subtitle_label.text))
+    _check("inventory_hint_en", hint_label != null and hint_label.text == "Tab Close Inventory")
+    _check("inventory_close_en", close_button != null and close_button.text == "BACK")
+    panel.call("close")
+    await _free_scene(panel)
+
+func _check_shop_en() -> void:
+    var panel := SHOP_PANEL.instantiate()
+    get_tree().root.add_child(panel)
+    await get_tree().process_frame
+    panel.call("open")
+    await get_tree().process_frame
+    var title_label := panel.find_child("TitleLabel", true, false) as Label
+    var subtitle_label := panel.find_child("SubtitleLabel", true, false) as Label
+    var status_label := panel.find_child("StatusLabel", true, false) as Label
+    var close_button := panel.find_child("CloseButton", true, false) as Button
+    var buy_button := panel.find_child("BuyButton", true, false) as Button
+    _check("shop_title_en", title_label != null and title_label.text == "Quartermaster")
+    _check("shop_subtitle_en", subtitle_label != null and not _has_cjk(subtitle_label.text))
+    _check("shop_status_en", status_label != null and not _has_cjk(status_label.text))
+    _check("shop_close_en", close_button != null and close_button.text == "BACK")
+    _check("shop_buy_en", buy_button != null and buy_button.text == "BUY")
     panel.call("close")
     await _free_scene(panel)
 

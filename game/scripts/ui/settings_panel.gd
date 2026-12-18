@@ -729,4 +729,5 @@ const ACTION_NAMES := {
 }
 
 static func _action_display_name(action: String) -> String:
-    return str(ACTION_NAMES.get(action, action))
+    var fallback := str(ACTION_NAMES.get(action, action))
+    return Localization.t_or("action.%s" % action, fallback)

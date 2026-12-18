@@ -113,11 +113,12 @@ func purchase(index: int) -> bool:
     var price := int(entry["price"])
     var item := ItemDatabase.get_item(str(entry["id"]))
     if item.is_empty():
-        purchase_failed.emit("道具缺失")
+        purchase_failed.emit(Localization.t("shop.no_item"))
         return false
     if current_gold() < price:
-        _set_status("金币不足", Color(0.86, 0.28, 0.22))
-        purchase_failed.emit("金币不足")
+        var no_gold_text := Localization.t("shop.no_gold")
+        _set_status(no_gold_text, Color(0.86, 0.28, 0.22))
+        purchase_failed.emit(no_gold_text)
         return false
     if player != null and is_instance_valid(player):
         var owner_id := int(player.get("network_owner_id"))
@@ -217,7 +218,7 @@ func _build_ui() -> void:
     header.add_child(title_box)
     var title := Label.new()
     title.name = "TitleLabel"
-    title.text = "军需铺"
+    title.text = Localization.t("shop.title")
     title.add_theme_font_size_override("font_size", 46)
     title.add_theme_color_override("font_color", Color(1.0, 0.93, 0.76))
     title.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.9))
@@ -225,7 +226,7 @@ func _build_ui() -> void:
     title_box.add_child(title)
     var subtitle := Label.new()
     subtitle.name = "SubtitleLabel"
-    subtitle.text = "Gold and steel · 三件珍品"
+    subtitle.text = Localization.t("shop.subtitle")
     subtitle.add_theme_font_size_override("font_size", 16)
     subtitle.add_theme_color_override("font_color", Color(0.74, 0.68, 0.52))
     title_box.add_child(subtitle)
@@ -250,7 +251,7 @@ func _build_ui() -> void:
 
     _status_label = Label.new()
     _status_label.name = "StatusLabel"
-    _status_label.text = "选择一件，即刻入囊。"
+    _status_label.text = Localization.t("shop.status")
     _status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     _status_label.add_theme_font_size_override("font_size", 15)
     _status_label.add_theme_color_override("font_color", Color(0.66, 0.62, 0.52))
@@ -259,7 +260,7 @@ func _build_ui() -> void:
 
     _close_button = Button.new()
     _close_button.name = "CloseButton"
-    _close_button.text = "返 回"
+    _close_button.text = Localization.t("ui.back")
     _close_button.custom_minimum_size = Vector2(240, 54)
     _close_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
     _style_button(_close_button)
@@ -389,7 +390,7 @@ func _make_card(index: int) -> Panel:
 
     var buy := Button.new()
     buy.name = "BuyButton"
-    buy.text = "购 入"
+    buy.text = Localization.t("shop.buy")
     buy.custom_minimum_size = Vector2(0, 58)
     _style_button(buy)
     buy.pressed.connect(purchase.bind(index))

@@ -161,7 +161,8 @@ Check-Contains "combat:reconnect_restore" $controller "func _restore_reconnected
 Check-Contains "combat:reconnect_resync" $controller "func _reset_client_battle_snapshot("
 $hud = Read-ProjectFile "game/scripts/game_hud.gd"
 Check-Contains "hud:shield_signal" $hud "shield_changed.connect"
-Check-Contains "hud:shield_text" $hud "护体"
+Check-Contains "hud:shield_text" $hud "hud.shield_hp"
+Check-Contains "hud:shield_text_zh" (Read-ProjectFile "data/i18n.csv") "护体 {shield}"
 
 $spawner = Read-ProjectFile "game/scripts/enemy_spawner.gd"
 Check-Contains "spawner:host_only" $spawner "if not BattleAuthority.is_authority:"

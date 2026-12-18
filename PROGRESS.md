@@ -1,7 +1,7 @@
 # PROGRESS — 乱世烽火
 
-> 最后更新：2026-12-18（v10 任务轮次，晚间补记 30 分钟长稳结果）。Windows `v0.6.1` 预览包已重新打包，
-> 代码工作区位于 `D:\UserData\ChatGPT\kapiao`，远端仍是 `main`。
+> 最后更新：2026-12-18（v10 任务轮次，晚间补记 30 分钟长稳修复 + 动态 UI 本地化收尾）。
+> Windows `v0.6.1` 预览包已重新打包，代码工作区位于 `D:\DY\luanshi-fenghuo`，远端仍是 `main`。
 > 本轮完成：v10 美术入库（张飞/华雄/精英将领 + 4 词缀层、13 张透明头像）、
 > 4.1 英文覆盖补齐（数据表 465 key，`localization_flow_smoke` 72/0）、
 > 4.2 统一 UI Theme（九宫格按钮/面板 + OptionButton/CheckBox/ScrollBar 等，
@@ -9,10 +9,11 @@
 > 二阶段专属机制（`boss_phase_smoke` 50/0）、4.4 无障碍基础（UI 缩放、
 > 菜单焦点链、事件字幕，`accessibility_smoke` 65/0；色盲模式只做调研，
 > 见 `docs/accessibility-colorblind-research.md`）、4.5 四进程 30 分钟长稳见 4.6
-> （host 24/0、client2 15/0、client3 18/0，**client1 15 项中 `client_four_at_end` 1 项 FAIL**，
-> 收尾瞬间其名单少了重连后的 client3，`QUAD_SOAK_RESULT=FAIL`，未掩盖、未重跑刷 PASS）、
-> Release zip 重新打包并核对远端元数据/解压内容；修正 `hud_clarity_smoke`
-> 的终点房旧断言后全 PASS。
+> （名单同步修订号跨会话残留已修，重跑 30 分钟四端全部 `failed=0`，
+> `QUAD_SOAK_RESULT=PASS`，内存平稳）、动态 UI 中文硬编码清理
+> （HUD / 行囊 / 商店 / 战斗提示 / 关卡选择 / 重连提示，`localization_flow_smoke`
+> 83/0、`localization_smoke` 33/0）；Release zip 重新打包并核对远端元数据/解压内容；
+> 修正 `hud_clarity_smoke` 的终点房旧断言后全 PASS。
 > **未冒充完成**：干净机验证、两个真实 Steam 账号跨机整局、4 名真人跨网整局、
 > 正式 App ID 与 Steamworks 后台、实机录屏预告片 v2、真人平衡调优。
 > 本轮未改数值平衡/关卡波次/道具效果（Boss 阶段阈值沿用 `0.5` 配置）。
@@ -230,32 +231,28 @@ DY/luanshi-fenghuo/
     会返回代理出口 IP；IPv6 地址来自本机网卡，不受此影响。
 - **4 进程自动化长稳**：`tests/run_quad.ps1` 起 1 主机 + 3 客户端，覆盖
   迟加入、战斗同步、倒地救援、交接快照、第 4 人断线重连。**2026-12-18 实跑
-  30 分钟（1800 秒，端口 24970，15:48:55–16:19:18）**：
-  - host `RESULT total=24 failed=0`；client2 `RESULT total=15 failed=0`；
-    client3 `RESULT total=18 failed=0`（`client_reconnected_new_peer`、
-    `client_reconnect_single_local` 均 PASS）。
-  - **client1 `RESULT total=15 failed=1`**：`client_four_at_end` FAIL，
-    `CLIENT_END_STATE index=1 connected=[1, 617486457, 585053906] players=3`
-    ——收尾瞬间 client1 的名单里没有重连后的 client3（1617586149），而同一时刻
-    host 与 client2、client3 的名单均为 4 人（host `HOST_END_STATE connected=[1, 617486457, 585053906, 1617586149] players=4`）。
-    属于“重连后名单同步在收尾窗口的竞态/边缘不一致”，已如实记录，未重跑掩盖；
-    后续需在 `network_manager.gd` 的名单修订号同步/收尾时序上定位修复。
-  - 因此 `QUAD_SOAK_RESULT=FAIL`（由 client1 单项导致）。
-  - 四端内存平稳（采样 181 次，10 秒间隔）：host 见日志、client1
-    251,641→251,293 KB（峰值采样 251,641 / 引擎峰值 253,962）、client2
-    251,642→251,351 KB（峰值采样 251,642 / 引擎峰值 253,962）、client3
-    251,520→252,712 KB（峰值采样 252,713 / 引擎峰值 253,967）；
-    四端 `*_memory_stable` 均 PASS，未见持续增长。
-  - 日志：`tests/artifacts/quad_soak_host.log`、`quad_soak_client1..3.log`
-    （已 gitignore，不随仓库提交）。
-  - 此前同日 10 分钟版本曾全 PASS（host 24/0、client1 15/0、client2 15/0、
-    client3 18/0），本轮 30 分钟复现出 client1 收尾名单少 1 人，说明该竞态
-    在长局/重连窗口下偶发，需继续修。
-  - 本轮修掉两个问题：① `battle_authority.gd` 3 处多行 `rpc_id(1, ...)`
+  30 分钟（1800 秒，端口 24963）修复版**：
+  - host `RESULT total=24 failed=0`；client1 `RESULT total=15 failed=0`；
+    client2 `RESULT total=15 failed=0`；client3 `RESULT total=18 failed=0`
+    （`client_reconnected_new_peer`、`client_reconnect_single_local` 均 PASS）。
+  - `QUAD_SOAK_RESULT=PASS`，四端收尾均为 4 人；
+    host/client1/client2/client3 的 `*_four_at_end` 全部 PASS。
+  - 四端内存平稳（采样 54 次，约 30 秒间隔）：host 约 282,773→273,872 KB；
+    client1 251,368→250,724 KB；client2 252,764→252,041 KB；
+    client3 251,598→251,679 KB；四端 `*_memory_stable` 全部 PASS，未见持续增长。
+  - 日志：`tests/artifacts/quad_30m_fix_summary.log`、`quad_soak_host.log`、
+    `quad_soak_client1..3.log`（已 gitignore，不随仓库提交）。
+  - 本轮修掉的问题：① `battle_authority.gd` 3 处多行 `rpc_id(1, ...)`
     改为 `NetworkManager.host_peer_id()`（Steam 主机 peer id 不是 1）；
     ② 玩家名单加单调修订号（`_player_list_revision`）+ 主机每 2 秒重发，
-    客户端忽略过期名单；同时修了测试收尾阶段未关闭自动重连导致的
-    名单中间态（现在客户端等主机结束信号、主机等 3 个客户端 ack 后退出）。
+    客户端忽略过期名单；③ 本地端切换主机/新会话时 `_player_list_revision` 未清零，
+    导致收尾名单同步被旧修订号拒绝——`network_manager.gd` 新增
+    `_reset_player_list_sync_state()` 在 `host_game()`/`join_game()`/
+    `_reset_to_offline_peer()` 调用；④ `tests/quad_soak.gd` 客户端收尾等待
+    名单与节点收敛到 4 人（最多 6 秒），并新增 `tests/roster_sync_smoke.tscn`
+    （11/0）覆盖修订号重置/过期忽略/重连/离线/新会话。
+  - 此前 30 分钟版本曾出现 client1 `client_four_at_end` FAIL（`QUAD_SOAK_RESULT=FAIL`），
+    根因即修订号跨会话残留；本次为修复后完整重跑，未掩盖旧失败记录。
   - 这是本机 4 进程自动化，仍不等于 4 名真人跨网络实测。
 
 ### 4.7 表现、UI 与音频
@@ -278,10 +275,14 @@ DY/luanshi-fenghuo/
 - **本地化（4.1）**：`meta/localization.gd` + `data/i18n.csv` +
   自动生成的 `meta/localization_data.gd`（465 个数据 key），覆盖
   关卡名/目标文案、道具名与说明、敌人/Boss 名、剧情对话、图鉴、行囊与
-  战役地图；`meta/localization_data.gd` 由 `tools/dump_localization_data.gd` →
+  战役地图，以及动态 HUD（击杀/房间进度/技能与锦囊/倒地与救援/网络状态/
+  护体/结算摘要/拾取提示）、行囊、军需铺、战斗连击与波次横幅、关卡选择
+  （休整/祭坛及其效果说明）、重连提示与结算后缀；`meta/localization_data.gd`
+  由 `tools/dump_localization_data.gd` →
   `tools/gen_localization_data.py` 重建，改数据表后不要手改。中文回归与英文
   逐屏检查：`localization_smoke.tscn` 33/0、`localization_flow_smoke.tscn`
-  72/0。
+  83/0（新增行囊标题/副标题/提示/返回与军需铺标题/副标题/状态/返回/购 入
+  英文断言，及英文本地化结算摘要解析）。
 - **无障碍基础（4.4）**：`meta/game_settings.gd` v4 新增
   `ui_scale_index`（100% / 125% / 150%，经 `Window.content_scale_factor`
   生效）与 `subtitles_enabled`；设置面板新增「界面缩放」「提示字幕」两项；
@@ -368,12 +369,14 @@ DY/luanshi-fenghuo/
     菜单链的人工验收也仍待补。
 14. **多语言覆盖已补齐，配音未做**：本轮补齐关卡名/目标、道具/敌人/Boss
     说明、剧情对话、图鉴/行囊/地图等共 465 个数据 key（`localization_data.gd`），
-    `localization_flow_smoke` 72/0、`localization_smoke` 33/0；仍缺
-    语音配音与少量动态 HUD 中文硬编码的逐项清理。
+    并清掉动态 HUD、行囊、军需铺、战斗连击/波次、关卡选择、重连提示与结算
+    后缀里的中文硬编码，`localization_flow_smoke` 83/0、`localization_smoke` 33/0；
+    仍缺语音配音，以及非中/英语言与数据表里个别描述性文案的复核。
 15. **性能/长稳**：见 4.6 的本轮 30 分钟四进程自动化结果；仍缺 4 人真人
     40–60 分钟整局验证与 Steam Deck 实机曲线。
-    30 分钟长稳本轮 `QUAD_SOAK_RESULT=FAIL`（client1 `client_four_at_end` 1 项），
-    内存曲线平稳但名单同步收尾竞态待修。
+    30 分钟长稳修复版 `QUAD_SOAK_RESULT=PASS`（四端全 `failed=0`、收尾均 4 人、
+    内存平稳）；旧版 `client1 client_four_at_end` 失败由名单修订号跨会话残留引起，
+    已由 `_reset_player_list_sync_state()` + `roster_sync_smoke` 覆盖。
 16. **上架项**：正式 App ID、Steamworks 后台成就/云配置、真实双账号
     跨机整局、Steam Deck 实机验证尚未完成。
 
@@ -449,6 +452,26 @@ DY/luanshi-fenghuo/
    `client_four_at_end` FAIL → `QUAD_SOAK_RESULT=FAIL`**，内存四端平稳）；
    核对 Release zip 本地/远端元数据与解压内容；修正 `hud_clarity_smoke`
    终点房旧断言后全 PASS；补充 `tests/capture_v10_art.*` 等入库。
+10. **2026-12-18 晚收尾轮**：修复名单修订号跨会话残留（
+   `network_manager.gd` 的 `_reset_player_list_sync_state()` 在 `host_game()`/
+   `join_game()`/`_reset_to_offline_peer()` 重置修订号；`quad_soak.gd` 收尾等待
+   名单收敛；新增 `tests/roster_sync_smoke.tscn` 11/0）；重跑 30 分钟四进程长稳
+   全 PASS（host 24/0、client1 15/0、client2 15/0、client3 18/0，收尾均 4 人，
+   `QUAD_SOAK_RESULT=PASS`，内存平稳）。同时清理动态 UI 中文硬编码：
+   `game_hud.gd`（击杀/房间/技能/锦囊/倒地救援/网络/护体/结算/拾取/元素/Boss 条）、
+   `inventory_panel.gd`（标题/副标题/提示/返回，并修 open/close 时提示刷新）、
+   `shop_panel.gd`（标题/副标题/状态/返回/购买/缺货）、
+   `combat_readability_overlay.gd`（连击/组合/波次/清场）、
+    `settings_panel.gd`（改键动作名）、`level_choice.gd`、
+    `test_scene_controller.gd`（休整/祭坛选择、重连提示、出口/城门、结算后缀）、
+    `result_screen.gd`（中英文结算摘要解析）；新增 key 写入 `data/i18n.csv`
+    与 `meta/localization.gd`。回归：`localization_smoke` 33/0、
+    `localization_flow_smoke` 83/0、`ui_flow_smoke` 167/0、`panels_smoke` 28/0、
+    `hud_clarity_smoke` failed=0、`all_levels_smoke` 309/0、`campaign_smoke` 45 关
+    全 PASS、`downed_revive_smoke` 13/13、`affix_smoke` 35/0、`run_state_smoke` 28/0、
+    `host_leave_smoke` 26/0、`network_4p_smoke` 12/0、`roster_sync_smoke` 11/0。
+   静态检查同步更新「护体」文案断言（改为检查 `hud.shield_hp` key 及
+   `data/i18n.csv` 中文原文）：`verify_network_surface.ps1` 91/0。
 
 ## 7. 下一步建议
 

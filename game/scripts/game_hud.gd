@@ -40,6 +40,16 @@ const BOSS_PORTRAIT_NAMES := {
     "祝融": "zhurong",
 }
 
+const ELEMENT_LABEL_KEYS := {
+    "金": "element.metal",
+    "木": "element.wood",
+    "水": "element.water",
+    "火": "element.fire",
+    "土": "element.earth",
+    "无": "element.无",
+    "诅咒": "element.诅咒",
+}
+
 var health_bar: ProgressBar
 var health_text: Label
 var kill_label: Label
@@ -177,7 +187,7 @@ func _build_ui() -> void:
     # Objective header ------------------------------------------------------
     var objective_panel := _panel(root, Vector2(840, 102), Color(0.56, 0.44, 0.22, 0.9))
     _anchor(objective_panel, 0.5, 0.0, 0.5, 0.0, -420, 22, 420, 124)
-    level_label = _label(objective_panel, "第一章", 27, GOLD, Vector2(20, 8), Vector2(800, 38), HORIZONTAL_ALIGNMENT_CENTER)
+    level_label = _label(objective_panel, "", 27, GOLD, Vector2(20, 8), Vector2(800, 38), HORIZONTAL_ALIGNMENT_CENTER)
     objective_label = _label(objective_panel, "", 16, PAPER, Vector2(24, 50), Vector2(792, 44), HORIZONTAL_ALIGNMENT_CENTER)
     _rule(objective_panel, Vector2(16, 94), Vector2(808, 1), Color(0.84, 0.66, 0.28, 0.55))
 
@@ -188,9 +198,9 @@ func _build_ui() -> void:
     # The chip is 250 wide and the title can reach 第 5 层 · 已探 12 间, which at
     # font 22 plus a 3px outline ran past the gold bracket and read as a clipped
     # label. 18pt with a 214px box fits every layer/room count in the campaign.
-    room_progress_label = _label(room_chip, "第 1 / 1 间", 18, GOLD,
+    room_progress_label = _label(room_chip, "", 18, GOLD,
         Vector2(18, 4), Vector2(214, 28), HORIZONTAL_ALIGNMENT_CENTER)
-    room_progress_hint = _label(room_chip, "房间进度", 11, MUTED,
+    room_progress_hint = _label(room_chip, Localization.t("hud.room_title"), 11, MUTED,
         Vector2(18, 34), Vector2(214, 16), HORIZONTAL_ALIGNMENT_CENTER)
     room_progress_bar = _bar(room_chip, Vector2(14, 56), Vector2(222, 6), GOLD_DARK, GOLD)
     room_progress_bar.max_value = 1.0
@@ -227,7 +237,7 @@ func _build_ui() -> void:
     # Top-right counters ----------------------------------------------------
     var counter_panel := _chip_panel(root, Vector2(370, 80), Color(0.45, 0.36, 0.20, 0.9))
     _anchor(counter_panel, 1.0, 0.0, 1.0, 0.0, -406, 26, -36, 106)
-    kill_label = _label(counter_panel, "击杀: 0", 18, PAPER, Vector2(14, 24), Vector2(112, 32))
+    kill_label = _label(counter_panel, Localization.format("hud.kills", {"count": 0}), 18, PAPER, Vector2(14, 24), Vector2(112, 32))
     gold_label = _label(
         counter_panel,
         Localization.format("hud.gold", {"value": 0}),
@@ -263,23 +273,23 @@ func _build_ui() -> void:
     player_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
     player_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
     card.add_child(player_portrait)
-    player_name_label = _label(card, "关羽", 27, PAPER, Vector2(132, 8), Vector2(282, 36))
-    player_role_label = _label(card, "武圣 · 近战重型", 13, MUTED, Vector2(132, 40), Vector2(282, 20))
+    player_name_label = _label(card, "", 27, PAPER, Vector2(132, 8), Vector2(282, 36))
+    player_role_label = _label(card, "", 13, MUTED, Vector2(132, 40), Vector2(282, 20))
     health_bar = _bar(card, Vector2(132, 64), Vector2(278, 22), BLOOD, BLOOD_LIGHT)
     health_text = _label(card, "1200 / 1200", 12, PAPER, Vector2(132, 65), Vector2(278, 20), HORIZONTAL_ALIGNMENT_CENTER)
-    element_label = _label(card, "五行：未激活", 13, MUTED, Vector2(132, 92), Vector2(278, 20))
-    _label(card, "WASD 移动 · 空格 跳跃 · J 普攻 · K 冲刺", 12, Color(0.62, 0.60, 0.55), Vector2(132, 126), Vector2(282, 36))
+    element_label = _label(card, Localization.t("hud.element_inactive"), 13, MUTED, Vector2(132, 92), Vector2(278, 20))
+    _label(card, Localization.t("hud.controls"), 12, Color(0.62, 0.60, 0.55), Vector2(132, 126), Vector2(282, 36))
 
     # Downed / revive overlay ----------------------------------------------
     downed_panel = _panel(root, Vector2(620, 180), Color(0.62, 0.18, 0.14, 0.96))
     _anchor(downed_panel, 0.5, 0.5, 0.5, 0.5, -310, -90, 310, 90)
     downed_panel.visible = false
-    downed_title = _label(downed_panel, "倒地！等待队友救援", 32, Color(1.0, 0.82, 0.64),
+    downed_title = _label(downed_panel, Localization.t("hud.downed_teammate"), 32, Color(1.0, 0.82, 0.64),
         Vector2(20, 14), Vector2(580, 48), HORIZONTAL_ALIGNMENT_CENTER)
     downed_timer = _label(downed_panel, "", 22, PAPER,
         Vector2(20, 60), Vector2(580, 30), HORIZONTAL_ALIGNMENT_CENTER)
     downed_bar = _bar(downed_panel, Vector2(80, 102), Vector2(460, 24), BLOOD, BLOOD_LIGHT)
-    downed_hint = _label(downed_panel, "队友靠近后按住 E 救援", 15, MUTED,
+    downed_hint = _label(downed_panel, Localization.t("hud.downed_hold_e"), 15, MUTED,
         Vector2(20, 134), Vector2(580, 30), HORIZONTAL_ALIGNMENT_CENTER)
 
     teammate_down_panel = _panel(root, Vector2(360, 132), Color(0.62, 0.18, 0.14, 0.92))
@@ -298,7 +308,8 @@ func _build_ui() -> void:
     skill_slot_bars.clear()
     for slot in 4:
         var state_label := _skill_slot(
-            dock, Vector2(slot * 106, 0), str(slot + 1), "技%d" % (slot + 1), false
+            dock, Vector2(slot * 106, 0), str(slot + 1),
+            Localization.format("hud.skill_slot", {"slot": slot + 1}), false
         )
         skill_slot_states.append(state_label)
         skill_slot_bars.append(
@@ -306,8 +317,8 @@ func _build_ui() -> void:
         )
     skill_state = skill_slot_states[0]
     skill_bar = skill_slot_bars[0]
-    rage_state = _skill_slot(dock, Vector2(424, 0), "U", "绝", true)
-    talisman_state = _skill_slot(dock, Vector2(538, 0), "T", "囊", false)
+    rage_state = _skill_slot(dock, Vector2(424, 0), "U", Localization.t("hud.skill_rage"), true)
+    talisman_state = _skill_slot(dock, Vector2(538, 0), "T", Localization.t("hud.skill_talisman"), false)
     talisman_bar = _bar(dock, Vector2(541, 101), Vector2(88, 4), JADE, Color(0.55, 0.92, 0.86))
     rage_bar = _bar(dock, Vector2(427, 101), Vector2(100, 4), Color(0.40, 0.10, 0.08), BLOOD_LIGHT)
     skill_bar.max_value = 100.0
@@ -505,7 +516,7 @@ func _skill_slot(parent: Control, pos: Vector2, key: String, title: String, ulti
         PAPER if not ultimate else Color(1.0, 0.76, 0.60),
         Vector2(0, slot_size.x - 30), Vector2(slot_size.x, 15), HORIZONTAL_ALIGNMENT_CENTER)
     title_label.name = "SkillTitle"
-    var state := _label(slot, "就绪", 10, MUTED,
+    var state := _label(slot, Localization.t("hud.ready"), 10, MUTED,
         Vector2(0, slot_size.x - 16), Vector2(slot_size.x, 13), HORIZONTAL_ALIGNMENT_CENTER)
     state.name = "SkillState"
     return state
@@ -635,7 +646,7 @@ func _refresh_player_identity(player_node: Node) -> void:
     var character_id := str(player_node.get("character_id"))
     var character := CharacterDatabase.get_character(character_id)
     player_name_label.text = Localization.t_or("character.%s.name" % character_id,
-            str(character.get("name", "武将")))
+            str(character.get("name", Localization.t("hud.hero_default"))))
     var passive: Dictionary = character.get("passive", {})
     var role_text := Localization.t_or("character.%s.role" % character_id,
             str(character.get("role", "")))
@@ -662,19 +673,24 @@ func _on_player_owner_ready(is_local: bool, player_node: Node) -> void:
 func _update_network_label() -> void:
     if not NetworkManager.is_network_active():
         var seed_value: int = GameState.run_seed if GameState != null else 0
-        network_label.text = "离线模式 · 种子 %d" % seed_value
+        network_label.text = Localization.format("hud.offline_seed", {"seed": seed_value})
         return
-    var role := "房主" if NetworkManager.is_host else "客户端"
+    var role := Localization.t("hud.role_host") if NetworkManager.is_host \
+        else Localization.t("hud.role_client")
     var seed_value: int = GameState.run_seed if GameState != null else 0
     var cycle_text := ""
     if GameState.cycle_count > 0:
-        cycle_text = " · 轮回 %d（敌强度 +%d%%）" % [
-            GameState.cycle_count, GameState.cycle_count * 30
-        ]
-    network_label.text = "%s · Peer %d · 在线 %d · 种子 %d%s" % [
-        role, multiplayer.get_unique_id(), NetworkManager.connected_players.size(),
-        seed_value, cycle_text
-    ]
+        cycle_text = Localization.format("hud.cycle", {
+            "cycle": GameState.cycle_count,
+            "pct": GameState.cycle_count * 30,
+        })
+    network_label.text = Localization.format("hud.network", {
+        "role": role,
+        "peer": multiplayer.get_unique_id(),
+        "online": NetworkManager.connected_players.size(),
+        "seed": seed_value,
+        "cycle": cycle_text,
+    })
 
 
 func _process(_delta: float) -> void:
@@ -686,7 +702,7 @@ func _process(_delta: float) -> void:
     var enemy_count := get_tree().get_nodes_in_group("enemies").size()
     if enemy_count < _last_enemy_count:
         kill_count += _last_enemy_count - enemy_count
-        kill_label.text = "击杀: %d" % kill_count
+        kill_label.text = Localization.format("hud.kills", {"count": kill_count})
     _last_enemy_count = enemy_count
     if player != null and is_instance_valid(player) and player.has_method("get_skill_loadout"):
         var loadout: Array = player.get_skill_loadout()
@@ -699,7 +715,8 @@ func _process(_delta: float) -> void:
                 skill_slot_bars[index].value = progress * 100.0
             var state_label: Label = skill_slot_states[index]
             if state_label != null:
-                state_label.text = "就绪" if progress >= 0.999 else "%d%%" % int(progress * 100.0)
+                state_label.text = Localization.t("hud.ready") \
+                    if progress >= 0.999 else "%d%%" % int(progress * 100.0)
             if state_label != null and state_label.get_parent() is Control:
                 var parent_slot := state_label.get_parent() as Control
                 var title_label := parent_slot.get_node_or_null("SkillTitle") as Label
@@ -721,13 +738,16 @@ func _process(_delta: float) -> void:
         var skill_progress: float = player.get_skill_progress()
         skill_bar.value = skill_progress * 100.0
         if skill_state != null:
-            skill_state.text = "就绪" if skill_progress >= 0.999 else "%d%%" % int(skill_progress * 100.0)
+            skill_state.text = Localization.t("hud.ready") \
+                if skill_progress >= 0.999 else "%d%%" % int(skill_progress * 100.0)
     if player != null and is_instance_valid(player) and player.has_method("get_talisman_progress"):
         talisman_bar.value = player.get_talisman_progress() * 100.0
         if talisman_state != null:
             talisman_state.text = "%d%%" % int(player.get_talisman_progress() * 100.0)
         if not player.talisman.is_empty():
-            talisman_bar.tooltip_text = "锦囊：%s（T 键）" % player.talisman.get("name", "")
+            talisman_bar.tooltip_text = Localization.format("hud.talisman_tip", {
+                "name": player.talisman.get("name", "")
+            })
     if player != null and is_instance_valid(player):
         var rage_value := clampi(int(player.get("rage")), 0, 100)
         rage_bar.max_value = 100.0
@@ -740,11 +760,16 @@ func _process(_delta: float) -> void:
         var active_names: Array[String] = []
         for element in sets.keys():
             if bool(sets[element]):
-                active_names.append(str(element))
+                active_names.append(Localization.t_or(
+                    str(ELEMENT_LABEL_KEYS.get(str(element), "")), str(element)
+                ))
         if active_names.is_empty():
-            element_label.text = "五行：未激活"
+            element_label.text = Localization.t("hud.element_inactive")
         else:
-            element_label.text = "五行：%s 三件套" % "、".join(active_names)
+            var joined := "、".join(active_names)
+            if Localization.current_language() == "en":
+                joined = ", ".join(active_names)
+            element_label.text = Localization.format("hud.element_active", {"name": joined})
     if objective_manager != null and objective_manager.has_signal("objective_progress"):
         var objective_text := str(objective_manager.get_progress_text())
         objective_label.text = objective_text if objective_text != "" else Localization.t("obj.default")
@@ -792,17 +817,19 @@ func _refresh_room_progress() -> void:
     if rooms.has_method("current_node"):
         var node: Dictionary = rooms.call("current_node")
         layer = int(node.get("layer", 0)) + 1
-    room_progress_label.text = "第 %d 层 · 已探 %d 间" % [layer, visited]
+    room_progress_label.text = Localization.format("hud.room_progress", {
+        "layer": layer, "visited": visited
+    })
     room_progress_bar.max_value = float(total)
     room_progress_bar.value = float(clampi(visited, 1, total))
     if bool(rooms.get("is_transitioning")):
-        room_progress_hint.text = "穿过门 · 前往下一间"
+        room_progress_hint.text = Localization.t("hud.room_door")
     elif rooms.has_method("is_last_room") and bool(rooms.call("is_last_room")):
-        room_progress_hint.text = "最后一间 · 击败敌将"
+        room_progress_hint.text = Localization.t("hud.room_last")
     elif rooms.has_method("doors_open") and int(rooms.call("doors_open")) > 0:
-        room_progress_hint.text = "已肃清 · 选一扇门继续"
+        room_progress_hint.text = Localization.t("hud.room_cleared")
     else:
-        room_progress_hint.text = "房间进度"
+        room_progress_hint.text = Localization.t("hud.room_title")
     _refresh_room_map(rooms)
 
 ## Keeps the branch map bound to the current room manager. The panel caches the
@@ -844,18 +871,25 @@ func _refresh_downed_overlay(delta: float = 0.0) -> void:
         var progress := clampf(float(player.get("revive_progress")), 0.0, 1.0)
         downed_panel.visible = true
         if _has_teammate():
-            downed_title.text = "倒地！等待救援"
-            downed_timer.text = "等待救援 %.0f 秒" % ceilf(remaining)
+            downed_title.text = Localization.t("hud.downed_teammate")
+            downed_timer.text = Localization.format("hud.downed_waiting", {
+                "seconds": "%.0f" % ceilf(remaining)
+            })
             downed_bar.value = progress * 100.0
-            downed_hint.text = "救援中 %d%%" % int(progress * 100.0) if progress > 0.0 \
-                else "队友靠近后按住 E 救援"
+            downed_hint.text = Localization.format("hud.downed_reviving", {
+                "percent": int(progress * 100.0)
+            }) if progress > 0.0 else Localization.t("hud.downed_hold_e")
         else:
-            downed_title.text = "倒地！单人 %d 秒后阵亡" % int(ceilf(_downed_display_total))
-            downed_timer.text = "阵亡倒计时 %.1f 秒" % remaining
+            downed_title.text = Localization.format("hud.downed_solo_title", {
+                "seconds": int(ceilf(_downed_display_total))
+            })
+            downed_timer.text = Localization.format("hud.downed_solo_timer", {
+                "seconds": "%.1f" % remaining
+            })
             downed_bar.value = clampf(
                 remaining / _downed_display_total * 100.0, 0.0, 100.0
             )
-            downed_hint.text = "单人模式 · 无人救援"
+            downed_hint.text = Localization.t("hud.downed_solo_hint")
     else:
         _downed_tracking = false
         _downed_display_remaining = 0.0
@@ -866,11 +900,11 @@ func _refresh_downed_overlay(delta: float = 0.0) -> void:
     for candidate in get_tree().get_nodes_in_group("players"):
         if candidate == player or not bool(candidate.get("is_downed")):
             continue
-        lines.append("%s 倒地 · 剩余 %.0fs · 救援 %d%%" % [
-            str(candidate.get("character_name")),
-            ceilf(float(candidate.get("downed_time_left"))),
-            int(float(candidate.get("revive_progress")) * 100.0),
-        ])
+        lines.append(Localization.format("hud.teammate_down", {
+            "name": str(candidate.get("character_name")),
+            "seconds": "%.0f" % ceilf(float(candidate.get("downed_time_left"))),
+            "percent": int(float(candidate.get("revive_progress")) * 100.0),
+        }))
     teammate_down_panel.visible = not lines.is_empty()
     teammate_down_label.text = "\n".join(lines)
 
@@ -917,13 +951,20 @@ func show_boss_bar(boss: Node) -> void:
     var config = boss.get("_config")
     if config is Dictionary:
         title = str(config.get("title", ""))
-    boss_label.text = str(boss.get("boss_name"))
+    var boss_id := str(boss.get("boss_id")) if boss.get("boss_id") != null else ""
+    var boss_name := str(boss.get("boss_name"))
+    if boss_id != "":
+        boss_name = Localization.t_or("boss.%s.name" % boss_id, boss_name)
+        title = Localization.t_or("boss.%s.title" % boss_id, title)
+    boss_label.text = boss_name
     if title != "":
         boss_label.text += " · " + title
     if boss_label.text == "":
-        boss_label.text = "敌将"
-    var lookup := boss_label.text.split(" · ")[0]
-    var portrait_name := str(BOSS_PORTRAIT_NAMES.get(lookup, "zhangjiao"))
+        boss_label.text = Localization.t("hud.boss_general")
+    var lookup := boss_id if boss_id != "" else str(boss.get("boss_name"))
+    var portrait_name := str(BOSS_PORTRAIT_NAMES.get(lookup, lookup))
+    if portrait_name == "":
+        portrait_name = "zhangjiao"
     var portrait_path := "res://assets/portraits/%s.png" % portrait_name
     if ResourceLoader.exists(portrait_path):
         boss_portrait.texture = load(portrait_path)
@@ -1005,9 +1046,11 @@ func _on_player_shield_changed(_current: int, player_node: Node) -> void:
 func _refresh_health_text(player_node: Node) -> void:
     var shield_value := int(player_node.get("shield_points"))
     if shield_value > 0:
-        health_text.text = "%d / %d  ·  护体 %d" % [
-            player_node.current_health, player_node.maximum_health, shield_value
-        ]
+        health_text.text = Localization.format("hud.shield_hp", {
+            "current": player_node.current_health,
+            "max": player_node.maximum_health,
+            "shield": shield_value,
+        })
     else:
         health_text.text = "%d / %d" % [
             player_node.current_health, player_node.maximum_health
@@ -1031,7 +1074,9 @@ func _on_player_gold_changed(current: int, player_node: Node) -> void:
 
 
 func get_result_summary() -> String:
-    return "击杀 %d | 金币 %d | 道具 %d" % [kill_count, player_gold, item_count]
+    return Localization.format("hud.result_summary", {
+        "kills": kill_count, "gold": player_gold, "items": item_count
+    })
 
 
 func _on_player_item_acquired(_item_id: String, item_name: String, player_node: Node) -> void:
@@ -1039,7 +1084,7 @@ func _on_player_item_acquired(_item_id: String, item_name: String, player_node: 
         return
     item_count += 1
     item_label.text = Localization.format("hud.items", {"count": item_count})
-    item_label.tooltip_text = "最近拾取：%s" % item_name
+    item_label.tooltip_text = Localization.format("hud.recent_pickup", {"name": item_name})
 
 
 func _on_host_left() -> void:

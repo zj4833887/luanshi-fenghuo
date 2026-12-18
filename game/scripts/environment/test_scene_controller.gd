@@ -917,7 +917,8 @@ func _setup_level_choice() -> void:
     _level_choice.choice_made.connect(_on_level_choice_made)
     if not _can_spawn_authoritative():
         _level_choice.setup(
-            "等待主机选择", "主机正在决定事件结果…", []
+            Localization.t("level_choice.wait_title"),
+            Localization.t("level_choice.wait_hint"), []
         )
         _request_level_choice()
         return
@@ -930,21 +931,21 @@ func _setup_level_choice() -> void:
 
 func _get_level_choice_title() -> String:
     if level_type == "rest":
-        return "休整营地"
-    return "废弃祭坛"
+        return Localization.t("level_choice.rest_title")
+    return Localization.t("level_choice.altar_title")
 
 func _get_level_choice_hint() -> String:
     if level_type == "rest":
-        return "全队回复 40% 生命，并选择一件补给"
-    return "三选一：接受一件战利品或承受代价"
+        return Localization.t("level_choice.rest_hint")
+    return Localization.t("level_choice.altar_hint")
 
 func _generate_level_choices() -> Array:
     var pool: Array = []
     if level_type == "rest":
         var heal := {
             "kind": "heal",
-            "title": "疗伤",
-            "desc": "全队回复 40% 生命",
+            "title": Localization.t("level_choice.heal_title"),
+            "desc": Localization.t("level_choice.heal_desc"),
             "heal_ratio": 0.4
         }
         pool.append(heal)
@@ -964,10 +965,12 @@ func _generate_level_choices() -> Array:
         if not duplicated:
             candidates.append(item)
     for item in candidates:
+        var item_id := str(item.get("id", ""))
         pool.append({
             "kind": "item",
-            "title": str(item.get("name", "战利品")),
-            "desc": _describe_item(item),
+            "title": Localization.data("item", item_id, "name",
+                    str(item.get("name", Localization.t("level_choice.loot_fallback")))),
+            "desc": Localization.data("item", item_id, "desc", _describe_item(item)),
             "item": item
         })
     return pool
@@ -976,28 +979,14 @@ func _describe_item(item: Dictionary) -> String:
     var custom := str(item.get("description", ""))
     if custom != "":
         return custom
-    match str(item.get("effect_type", "")):
-        "damage": return "攻击 +%d" % int(item.get("value", 0))
-        "damage_percent": return "攻击 +%d%%" % int(item.get("value", 0))
-        "crit_damage": return "暴击伤害 +%d" % int(item.get("value", 0))
-        "max_health": return "最大生命 +%d" % int(item.get("value", 0))
-        "speed": return "移速 +%d" % int(item.get("value", 0))
-        "skill_damage": return "技能伤害 +%d" % int(item.get("value", 0))
-        "heal": return "立即回复 %d 生命" % int(item.get("value", 0))
-        "heal_on_kill": return "击杀回复 %d 生命" % int(item.get("value", 0))
-        "regen": return "每秒回复 %d 生命" % int(item.get("value", 0))
-        "kill_attack_buff": return "击杀后攻击 +%d" % int(item.get("value", 0))
-        "talisman_fire": return "锦囊：火计（T 键）"
-        "talisman_dash": return "锦囊：疾行（T 键）"
-        "talisman_heal": return "锦囊：回春（T 键）"
-        "curse_attack_for_health": return "攻击 +%d，最大生命 -150" % int(item.get("value", 0))
-        "curse_skill_for_health": return "技能 +%d，最大生命 -120" % int(item.get("value", 0))
-        "curse_damage_for_speed": return "攻击 +%d，移速 -60" % int(item.get("value", 0))
-        "curse_attack_for_cooldown": return "攻击 +%d，普攻变慢" % int(item.get("value", 0))
-        "curse_health_cost_damage": return "攻击 +%d，立即受伤 100" % int(item.get("value", 0))
+    var effect_type := str(item.get("effect_type", ""))
+    if effect_type != "":
+        var key := "level_choice.effect.%s" % effect_type
+        if Localization.has_key(key):
+            return Localization.format(key, {"value": int(item.get("value", 0))})
     if item.get("talisman", false):
-        return "锦囊道具"
-    return "属性提升"
+        return Localization.t("level_choice.item_talisman")
+    return Localization.t("level_choice.item_stat")
 
 func _request_level_choice() -> void:
     await get_tree().create_timer(0.5).timeout
@@ -1060,7 +1049,9 @@ func _apply_level_choice(index: int) -> void:
         Progression.advance_chapter_layer(chapter_id, map_layer)
         Progression.save_progress()
         NetworkManager.sync_chapter_progress(chapter_id, map_layer + 1)
-    var summary: String = "%s | 选择：%s" % [_get_hud().get_result_summary(), str(option.get("title", ""))]
+    var summary: String = _get_hud().get_result_summary() + Localization.format(
+        "result.suffix_choice", {"title": str(option.get("title", ""))}
+    )
     result_screen.show_result(true, summary)
     if NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(self, "_client_show_result", [true, summary])
@@ -1352,20 +1343,26 @@ func _on_host_disconnected() -> void:
     if _finished or NetworkManager.is_reconnecting:
         return
     _finished = true
-    result_screen.show_connection_status("连接中断", "正在自动重连房主…")
+    result_screen.show_connection_status(
+        Localization.t("reconnect.disconnected_title"),
+        Localization.t("reconnect.disconnected_body")
+    )
 
 func _on_reconnecting(attempt: int, max_attempts: int) -> void:
     if result_screen == null or not is_instance_valid(result_screen):
         return
     result_screen.show_connection_status(
-        "重连中 %d/%d" % [attempt, max_attempts],
-        "正在恢复战斗进度，请稍候…"
+        Localization.format("reconnect.retrying", {"attempt": attempt, "max": max_attempts}),
+        Localization.t("reconnect.restoring")
     )
 
 func _on_reconnect_failed() -> void:
     if result_screen == null or not is_instance_valid(result_screen):
         return
-    result_screen.show_connection_status("重连失败", "房主可能已离开，请返回主菜单重新加入。")
+    result_screen.show_connection_status(
+        Localization.t("reconnect.failed_title"),
+        Localization.t("reconnect.failed_body")
+    )
 
 func _on_reconnect_succeeded() -> void:
     if not NetworkManager.is_network_active() or multiplayer.is_server():
@@ -2018,7 +2015,9 @@ func _apply_curse_choice(item: Dictionary) -> void:
         Progression.unlock_challenge("curse_accepted")
         Progression.save_progress()
         NetworkManager.sync_chapter_progress(chapter_id, map_layer + 1)
-    var detail: String = _get_hud().get_result_summary() + " | 诅咒：%s | 奖励宝箱已生成" % item["name"]
+    var detail: String = _get_hud().get_result_summary() + Localization.format(
+        "result.suffix_curse", {"name": item["name"]}
+    )
     result_screen.show_result(true, detail)
     if NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(self, "_client_curse_result", [item["name"], reward_position])
@@ -2049,7 +2048,9 @@ func _client_curse_result(item_name: String, reward_position: Vector2) -> void:
     reward_chest.item_count = 2
     add_child(reward_chest)
     reward_chest.global_position = reward_position
-    result_screen.show_result(true, _get_hud().get_result_summary() + " | 诅咒：%s | 奖励宝箱已生成" % item_name)
+    result_screen.show_result(true, _get_hud().get_result_summary() + Localization.format(
+        "result.suffix_curse", {"name": item_name}
+    ))
 
 func _spawn_boss() -> void:
     if _boss_node != null and is_instance_valid(_boss_node):
@@ -2249,7 +2250,7 @@ func _spawn_escape_exit() -> void:
     ])
     exit_node.add_child(banner)
     var label := Label.new()
-    label.text = "突围出口"
+    label.text = Localization.t("world.escape_exit")
     label.position = Vector2(-90, -196)
     label.size = Vector2(180, 32)
     label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2281,7 +2282,7 @@ func _spawn_defend_gate() -> void:
     collision.position = Vector2(0, -110)
     gate.add_child(collision)
     var label := Label.new()
-    label.text = "城门"
+    label.text = Localization.t("world.castle_gate")
     label.position = Vector2(-80, -262)
     label.size = Vector2(160, 30)
     label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2389,10 +2390,11 @@ func _on_objective_completed() -> void:
         Progression.advance_chapter_layer(chapter_id, map_layer)
         Progression.save_progress()
         NetworkManager.sync_chapter_progress(chapter_id, map_layer + 1)
-    result_screen.show_result(true, _get_hud().get_result_summary() + " | 目标完成")
+    var objective_suffix := Localization.t("result.suffix_objective")
+    result_screen.show_result(true, _get_hud().get_result_summary() + objective_suffix)
     if NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(
-            self, "_client_show_result", [true, _get_hud().get_result_summary() + " | 目标完成"]
+            self, "_client_show_result", [true, _get_hud().get_result_summary() + objective_suffix]
         )
 
 func _get_hud() -> Node:

@@ -285,6 +285,10 @@ func _run_client(index: int) -> void:
     while Time.get_ticks_msec() < end_msec + 20000 and not _finish_requested:
         await tree.create_timer(0.1).timeout
     await tree.create_timer(0.4).timeout
+    await _wait_until(func() -> bool:
+        return NetworkManager.connected_players.size() == 4 \
+            and get_tree().get_nodes_in_group("players").size() == 4
+    , 6.0)
     # 收尾阶段断开自动重连：主机即将退出，客户端不需要（也不应该）重连。
     NetworkManager.auto_reconnect_enabled = false
 

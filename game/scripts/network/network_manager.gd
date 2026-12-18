@@ -324,6 +324,7 @@ func steam_lobby_owner() -> int:
     return int(Steam.getLobbyOwner(steam_lobby_id))
 
 func host_game(port: int = DEFAULT_PORT) -> Error:
+    _reset_player_list_sync_state()
     _host_left_intentionally = false
     local_room_rejected = false
     _overflow_peers.clear()
@@ -353,6 +354,7 @@ func host_game(port: int = DEFAULT_PORT) -> Error:
     return OK
 
 func join_game(address: String = "127.0.0.1", port: int = DEFAULT_PORT) -> Error:
+    _reset_player_list_sync_state()
     _host_left_intentionally = false
     local_room_rejected = false
     _overflow_peers.clear()
@@ -491,12 +493,17 @@ func _notify_host_leaving() -> void:
     host_left.emit()
 
 func _reset_to_offline_peer() -> void:
+    _reset_player_list_sync_state()
     var peer := multiplayer.multiplayer_peer
     if peer != null and not (peer is OfflineMultiplayerPeer):
         peer.close()
     multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
     transport_mode = "enet"
     steam_lobby_id = 0
+
+func _reset_player_list_sync_state() -> void:
+    _player_list_revision = 0
+    _player_list_sync_elapsed = 0.0
 
 func notify_battle_ready() -> void:
     if not is_network_active():
