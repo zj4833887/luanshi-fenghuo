@@ -1,7 +1,7 @@
 # PROGRESS — 乱世烽火
 
 > 最后更新：2026-12-18（v10 任务轮次，晚间补记 30 分钟长稳修复 + 动态 UI 本地化收尾）。
-> Windows `v0.6.1` 预览包已重新打包，代码工作区位于 `D:\DY\luanshi-fenghuo`，远端仍是 `main`。
+> Windows `v0.6.2` 包已重新打包（基于 `1d4a142`，包含联机名单同步与动态界面本地化修复），代码工作区位于 `D:\DY\luanshi-fenghuo`，远端仍是 `main`。
 > 本轮完成：v10 美术入库（张飞/华雄/精英将领 + 4 词缀层、13 张透明头像）、
 > 4.1 英文覆盖补齐（数据表 465 key，`localization_flow_smoke` 72/0）、
 > 4.2 统一 UI Theme（九宫格按钮/面板 + OptionButton/CheckBox/ScrollBar 等，
@@ -300,14 +300,14 @@ DY/luanshi-fenghuo/
 - 73 个 `*_smoke.tscn`（共 114 个测试/诊断 `.tscn`）；`tests/artifacts/`、
   日志、构建产物均已 gitignore。
 - Windows 导出配置已就绪，本机已产出
-  `build/windows/LuanshiFenghuo.exe`（303,916,448 字节，版本 `0.6.1.0`，产物不入库）
-  与重新打包的 `build/verify/LuanshiFenghuo_v0.6.1_win64.zip`
-  （238,299,471 字节，SHA-256
-  `8f2f24edccbbadf54886575d22a4dd41fd0a0876bbabdeb9918b02be84e7a4ed`，
-  已补 `steam_appid.txt`=480；本机解压 `build/verify/extracted_v061/` 核对
+  `build/windows/LuanshiFenghuo.exe`（313,187,584 字节，版本 `0.6.2.0`，产物不入库）
+  与重新打包的 `build/verify/LuanshiFenghuo_v0.6.2_win64.zip`
+  （247,538,820 字节，SHA-256
+  `33da48fe1056cb887e7ccc16c8f748ab8d0ec76807aeeb5a41b78c30bb82bc73`，
+  已补 `steam_appid.txt`=480；本机解压 `build/verify/extracted_v062_new/` 核对
   含 exe、GodotSteam DLL、`steam_api64.dll`、`steam_appid.txt`、`README.txt`）。
-  GitHub Release `v0.6.1-preview` 远端附件名/大小/digest 与上述本地包一致
-  （asset id `RA_kwDOWFR3as41nq0z`；元数据核对不等于干净机实跑）。
+  该包尚未上传为新的 GitHub Release，也未在异地干净电脑实跑。
+  本机解压后以 `--headless --quit-after 120` 启动，退出码 0（仅已知退出噪音）。
 - 素材管线：`tools/slice_actor_sheets.py`（角色/杂兵/Boss 切片）、
   `tools/ingest_backgrounds.py`、`tools/slice_portraits.py`、
   `tools/make_boss_music.py`、`tools/make_steam_store_assets.py`。
@@ -318,16 +318,14 @@ DY/luanshi-fenghuo/
 
 ### P0 — 影响“别人能玩到”
 
-1. **4.4.1 分发包已重打包并核对元数据，仍缺异地干净电脑玩家验证**：
-   `build/verify/LuanshiFenghuo_v0.6.1_win64.zip`（238,299,471 字节，
-   SHA-256 `8f2f24edccbbadf54886575d22a4dd41fd0a0876bbabdeb9918b02be84e7a4ed`）
-   已补 `steam_appid.txt`=480；本机解压 `build/verify/extracted_v061/` 已看到
+1. **4.4.1 分发包已重打包并通过本机解压启动，仍缺异地干净电脑玩家验证**：
+   `build/verify/LuanshiFenghuo_v0.6.2_win64.zip`（247,538,820 字节，
+   SHA-256 `33da48fe1056cb887e7ccc16c8f748ab8d0ec76807aeeb5a41b78c30bb82bc73`）
+   已补 `steam_appid.txt`=480；本机解压 `build/verify/extracted_v062_new/` 已看到
    exe、GodotSteam DLL、`steam_api64.dll`、`steam_appid.txt`、`README.txt`。
-   GitHub Release `v0.6.1-preview`
-   （`https://github.com/zj4833887/luanshi-fenghuo/releases/tag/v0.6.1-preview`）
-   远端附件的名称/大小/SHA-256 digest 与本地包一致（asset id
-   `RA_kwDOWFR3as41nq0z`）。**仍未完成**：把该 zip 拷到没有装 Godot 的
-   另一台电脑双击跑完主菜单、开一局和联机入口。
+   解压后以 `--headless --quit-after 120` 启动，退出码 0。该包尚未上传为新的
+   GitHub Release。**仍未完成**：把该 zip 拷到没有装 Godot 的另一台电脑双击
+   跑完主菜单、开一局和联机入口。
 2. ~~Steam 传输层未接~~ —— 已接：Steam Lobby + 公开房间列表 + 邀请浮层 +
    `SteamMultiplayerPeer` P2P（提交 `f8eab47`），测试 App ID 480。
    已补 Steam 平台层封装（成就/云存档/Rich Presence），仍缺：换成正式
@@ -472,19 +470,26 @@ DY/luanshi-fenghuo/
     `host_leave_smoke` 26/0、`network_4p_smoke` 12/0、`roster_sync_smoke` 11/0。
    静态检查同步更新「护体」文案断言（改为检查 `hud.shield_hp` key 及
    `data/i18n.csv` 中文原文）：`verify_network_surface.ps1` 91/0。
+11. **2026-12-18 v0.6.2 重新打包**：将 `project.godot` 与 `export_presets.cfg`
+   从 `0.6.1` 升到 `0.6.2`，基于 `1d4a142` 重新导出
+   `build/windows/LuanshiFenghuo.exe`（313,187,584 字节），并打包
+   `build/verify/LuanshiFenghuo_v0.6.2_win64.zip`（247,538,820 字节，
+   SHA-256 `33da48fe1056cb887e7ccc16c8f748ab8d0ec76807aeeb5a41b78c30bb82bc73`）；
+   包内含 exe、两个 DLL、`steam_appid.txt` 与 `README.txt`；解压后无头启动退出码 0。
+   本次只改版本号并重导出，未重跑完整回归；该包未上传 GitHub Release、未做干净机验证。
 
 ## 7. 下一步建议
 
-1. **把重新打包的 `build/verify/LuanshiFenghuo_v0.6.1_win64.zip` 拷到另一台
+1. **把重新打包的 `build/verify/LuanshiFenghuo_v0.6.2_win64.zip` 拷到另一台
    没装 Godot 的电脑，双击验证主菜单、开一局和联机入口**；本机解压核对与
-   远端元数据已通过，仍缺干净机实跑。
+   无头启动已通过，仍缺干净机实跑。
 2. **用两个真实 Steam 账号跨网络跑完整一局**（公开建房、邀请、加入、Boss、
    掉线重连、通关结算），再切换正式 App ID 并配置 Steamworks 后台。
 3. **4 名真人局域网/Steam 跑一整局**，重点观察 4 人难度、主机退出交接、
    长局内存与延迟；本机 4 进程 30 分钟自动化已跑完，下一步需要真人整局，
    必要时再补 60 分钟自动化。
 4. **预告片 v1 已生成（静帧剪辑版）**；如需更接近实机的效果，下一步用
-   0.6.1 导出包录 30–60 秒真实战斗/Boss 画面替换为 v2。
+   0.6.2 导出包录 30–60 秒真实战斗/Boss 画面替换为 v2。
 5. **继续打磨其余 Boss 与真人平衡**：吕布/张角二阶段专属机制已落地，
    其余 Boss 仍共用通用 AI 骨架；火攻+风向等章节组合需要真人多局调参。
 6. **补色盲模式与真实手柄验收**：先落入

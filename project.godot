@@ -6,7 +6,7 @@ config/name="乱世烽火"
 run/main_scene="res://game/scenes/menus/main_menu.tscn"
 config/features=PackedStringArray("4.4")
 config/icon="res://icon.svg"
-config/version="0.6.1"
+config/version="0.6.2"
 run/max_fps=60
 
 [autoload]
