@@ -87,8 +87,8 @@
   },
   {
     "hero": "huaxiong",
-    "mode": "rebuild",
-    "source": "infantry_blue.png",
+    "mode": "original_v10",
+    "source": "v10 P0 original sheet (2026-12-18)",
     "actions": {
       "idle": {
         "frames": 8,
@@ -130,8 +130,8 @@
   },
   {
     "hero": "zhangfei",
-    "mode": "rebuild",
-    "source": "spearman_blue.png",
+    "mode": "original_v10",
+    "source": "v10 P0 original sheet (2026-12-18)",
     "actions": {
       "idle": {
         "frames": 8,
