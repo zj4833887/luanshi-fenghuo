@@ -1,6 +1,7 @@
 extends Control
 
 const ItemDatabase := preload("res://game/scripts/item_database.gd")
+const Localization := preload("res://game/scripts/meta/localization.gd")
 
 const CATALOG := [
     {"id": "G05", "price": 140},
@@ -131,7 +132,10 @@ func purchase(index: int) -> bool:
     else:
         gold -= price
         owned_item_ids.append(str(entry["id"]))
-    _set_status("购得 %s" % str(item.get("name", "道具")), Color(0.90, 0.74, 0.36))
+    _set_status(Localization.format("shop.bought", {
+        "name": Localization.data("item", str(item.get("id", "")), "name",
+                str(item.get("name", Localization.t("item.fallback"))))
+    }), Color(0.90, 0.74, 0.36))
     purchased.emit(item, price)
     refresh()
     return true
@@ -341,11 +345,14 @@ func _make_card(index: int) -> Panel:
     icon.offset_bottom = -18.0
     icon_holder.add_child(icon)
 
-    column.add_child(_name_band(str(item.get("name", "道具")), rarity))
+    column.add_child(_name_band(Localization.data("item", str(item.get("id", "")), "name",
+            str(item.get("name", Localization.t("item.fallback")))), rarity))
 
     var rarity_label := Label.new()
     rarity_label.name = "ItemRarity"
-    rarity_label.text = "稀有度 · %s" % rarity
+    rarity_label.text = Localization.format("item.rarity_format", {
+        "rarity": Localization.t_or("rarity.%s" % rarity, rarity)
+    })
     rarity_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     rarity_label.add_theme_font_size_override("font_size", 15)
     rarity_label.add_theme_color_override("font_color", accent)
@@ -353,7 +360,8 @@ func _make_card(index: int) -> Panel:
 
     var desc := Label.new()
     desc.name = "ItemDesc"
-    desc.text = str(item.get("description", ""))
+    desc.text = Localization.data("item", str(item.get("id", "")), "desc",
+            str(item.get("description", "")))
     desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     desc.custom_minimum_size = Vector2(0, 92)
     desc.add_theme_font_size_override("font_size", 15)

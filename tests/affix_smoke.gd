@@ -18,6 +18,7 @@ func _ready() -> void:
     await _check_fire_arrows()
     await _check_shielded()
     await _check_frenzied()
+    await _check_elite_art()
     print("RESULT total=%d failed=%d" % [_total, _failed])
     get_tree().quit(1 if _failed > 0 else 0)
 
@@ -45,6 +46,48 @@ func _check_summoner() -> void:
     _check("summoner_minion_is_enemy", minion.is_in_group("enemies"))
     _check("summoner_minion_health", int(minion.get("maximum_health")) == 40)
 
+    host.queue_free()
+    await get_tree().process_frame
+
+## v10 P0: affixed elites swap to the dedicated elite_general set and stack the
+## matching 256x420 affix overlay directly on the animated sprite.
+func _check_elite_art() -> void:
+    for file in ["affix_shield.png", "affix_berserk.png", "affix_summon.png", "affix_fire_arrow.png"]:
+        _check("elite_overlay_asset_" + file, ResourceLoader.exists("res://assets/actors/elite_general/" + file))
+    var host := Node2D.new()
+    add_child(host)
+
+    var plain: Node2D = ENEMY_SCENE.instantiate()
+    host.add_child(plain)
+    var plain_sprite: Node = plain.get_node("Sprite2D")
+    _check("plain_keeps_own_art", str(plain_sprite.get("actor_id")) != "elite_general")
+    _check("plain_has_no_overlay", plain_sprite.get_node_or_null("AffixOverlay") == null)
+
+    var elite: Node2D = ENEMY_SCENE.instantiate()
+    host.add_child(elite)
+    EnemyAffix.apply(elite, {"id": "shielded", "name": "护盾"})
+    var sprite: Node = elite.get_node("Sprite2D")
+    _check("elite_uses_elite_general_art", str(sprite.get("actor_id")) == "elite_general")
+    _check("elite_art_loaded", bool(sprite.call("has_art")))
+    var overlay: Sprite2D = sprite.get_node_or_null("AffixOverlay")
+    _check("elite_has_overlay", overlay != null)
+    if overlay != null:
+        _check("elite_overlay_visible", overlay.visible)
+        _check("elite_overlay_texture", overlay.texture != null \
+               and overlay.texture.resource_path.ends_with("affix_shield.png"))
+        _check("elite_overlay_centered", overlay.position == Vector2.ZERO)
+        _check("elite_overlay_child_of_sprite", overlay.get_parent() == sprite)
+    var sprite_scale: Vector2 = sprite.scale
+    _check("elite_sprite_scaled_square", sprite_scale.x > 0.0 and is_equal_approx(sprite_scale.x, sprite_scale.y))
+
+    var late: Node2D = ENEMY_SCENE.instantiate()
+    host.add_child(late)
+    EnemyAffix.apply(late, {"id": "fire_arrows", "name": "火矢"})
+    var late_sprite: Node = late.get_node("Sprite2D")
+    _check("late_affix_swaps_art", str(late_sprite.get("actor_id")) == "elite_general")
+    var late_overlay: Sprite2D = late_sprite.get_node_or_null("AffixOverlay")
+    _check("late_affix_overlay_fire", late_overlay != null and late_overlay.texture != null \
+           and late_overlay.texture.resource_path.ends_with("affix_fire_arrow.png"))
     host.queue_free()
     await get_tree().process_frame
 

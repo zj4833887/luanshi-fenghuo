@@ -1,6 +1,7 @@
 extends Node2D
 
 const CharacterDatabase := preload("res://game/scripts/characters/character_database.gd")
+const Localization := preload("res://game/scripts/meta/localization.gd")
 const RESULT_SCREEN_SCENE := preload("res://game/scenes/ui/result_screen.tscn")
 const BOSS_SCENE := preload("res://game/scenes/enemies/boss_generic.tscn")
 const BossDatabase := preload("res://game/scripts/campaign/boss_database.gd")
@@ -847,13 +848,13 @@ func _show_level_name() -> void:
     for layer in chapter.get("layers", []):
         for level in layer:
             if str(level.get("id", "")) == level_id:
-                display_name = str(level.get("name", ""))
+                display_name = Localization.t_or("level." + level_id, str(level.get("name", "")))
                 break
     if display_name == "":
-        display_name = str(chapter.get("name", ""))
+        display_name = Localization.t_or("chapter." + str(chapter_id), str(chapter.get("name", "")))
     var hud := _get_hud()
     if hud != null and hud.has_method("show_level_name"):
-        var chapter_name := str(chapter.get("name", ""))
+        var chapter_name := Localization.t_or("chapter." + str(chapter_id), str(chapter.get("name", "")))
         if display_name == chapter_name or display_name.begins_with(chapter_name):
             hud.show_level_name(display_name)
         else:

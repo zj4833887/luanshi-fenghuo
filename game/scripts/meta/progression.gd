@@ -1,6 +1,7 @@
 extends Node
 
 const SAVE_PATH := "user://progression_save.cfg"
+const Localization := preload("res://game/scripts/meta/localization.gd")
 
 var unlocked_chapters: Array[String] = ["chapter1"]
 ## 普通难度是基线，不该要求先通关一次才能选；否则新档只能玩「轻松」，
@@ -120,9 +121,12 @@ func has_challenge(challenge_id: String) -> bool:
     return challenge_flags.has(challenge_id)
 
 func get_codex_summary() -> String:
-    return "图鉴：道具 %d | 敌将 %d | 通关 %d 章 | 最高轮回 %d" % [
-        discovered_items.size(), discovered_enemies.size(), cleared_chapters.size(), highest_cycle
-    ]
+    return Localization.format("codex.summary", {
+        "items": discovered_items.size(),
+        "enemies": discovered_enemies.size(),
+        "chapters": cleared_chapters.size(),
+        "cycle": highest_cycle,
+    })
 
 func unlock_chapter(chapter_id: String) -> void:
     if not unlocked_chapters.has(chapter_id):

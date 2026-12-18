@@ -33,13 +33,26 @@ func _ready() -> void:
     UIFactory.style_screen(self, "res://assets/backgrounds/chapter1.png")
     status_label.visible = false
     _build_detail_panel()
+    var cards: Array[Control] = []
     for character_id in CharacterDatabase.CHARACTERS:
         var character: Dictionary = CharacterDatabase.CHARACTERS[character_id]
         var button := _make_character_card(character_id, character)
         options_box.add_child(button)
+        cards.append(button)
         if first_button == null:
             first_button = button
-    UIFactory.add_back_button(self, Localization.t("character.back"), _on_back_pressed)
+    var back_button := UIFactory.add_back_button(
+        self, Localization.t("character.back"), _on_back_pressed
+    )
+    UIFactory.link_focus_horizontal(cards)
+    for card in cards:
+        card.focus_neighbor_bottom = card.get_path_to(back_button)
+    if not cards.is_empty():
+        back_button.focus_neighbor_top = back_button.get_path_to(cards[0])
+        back_button.focus_next = back_button.get_path_to(cards[0])
+        back_button.focus_previous = back_button.get_path_to(cards[cards.size() - 1])
+        cards[cards.size() - 1].focus_next = cards[cards.size() - 1].get_path_to(back_button)
+        cards[0].focus_previous = cards[0].get_path_to(back_button)
     if first_button != null:
         first_button.grab_focus()
         _show_character(str(first_button.get_meta("character_id", "guanyu")))

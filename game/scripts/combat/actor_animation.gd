@@ -21,6 +21,11 @@ const BOSS_FRAME_FOOT_Y := 722.0
 const BOSS_FPS := 13.0
 const HERO_FRAME_DIR := "res://assets/actors/heroes/"
 const HERO_IDS := ["guanyu", "zhaoyun", "zhangfei", "huangzhong", "zhugeliang", "huaxiong"]
+## Non-playable actors that share the 256x420 six-action hero format but live
+## outside res://assets/actors/heroes/ (v10 elite_general + affix overlays).
+const EXTRA_ACTOR_DIRS := {
+    "elite_general": "res://assets/actors/elite_general/",
+}
 const HERO_ACTIONS := {
     "idle": 8, "walk": 8, "attack": 6, "skill": 10, "hit": 3, "death": 8,
 }
@@ -102,7 +107,8 @@ func set_actor_id(value: String) -> void:
     _load_placeholder_frames(value)
 
 func has_art() -> bool:
-    return not _boss_frames.is_empty() or not _hero_frames.is_empty() or _strip != null
+    return not _boss_frames.is_empty() or not _hero_frames.is_empty() \
+        or not _hero_strips.is_empty() or _strip != null
 
 ## Placeholder art is only used when no real sheet exists for this actor, so the
 ## generated stand-in can never shadow the hand-drawn strips.
@@ -131,9 +137,9 @@ func _load_placeholder_frames(value: String) -> bool:
     return true
 
 func _load_hero_frames(value: String) -> bool:
-    if not value in HERO_IDS:
+    if not value in HERO_IDS and not EXTRA_ACTOR_DIRS.has(value):
         return false
-    var directory: String = HERO_FRAME_DIR + value + "/"
+    var directory: String = EXTRA_ACTOR_DIRS.get(value, HERO_FRAME_DIR + value + "/")
     if not ResourceLoader.exists(directory + "idle_strip.png"):
         return false
     var loaded_any := false

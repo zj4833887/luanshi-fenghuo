@@ -14,9 +14,12 @@ signal language_changed(language: String)
 ## player's configuration.
 
 const SAVE_PATH := "user://settings.cfg"
-const SETTINGS_VERSION := 3
+const SETTINGS_VERSION := 4
 const LANGUAGES := ["zh", "en"]
 const LANGUAGE_LABELS := ["简体中文", "English"]
+## Accessibility UI scale presets. 1.0 = authored 1920x1080 layout.
+const UI_SCALES := [1.0, 1.25, 1.5]
+const UI_SCALE_LABELS := ["100%", "125%", "150%"]
 
 ## Common desktop resolutions. Index 0 means "follow the desktop", which is the
 ## safe default on a machine whose native size we cannot guess.
@@ -59,6 +62,10 @@ var screen_shake: float = 1.0
 var damage_numbers: bool = true
 ## Interface language code: "zh" (default) or "en".
 var language: String = "zh"
+## Index into UI_SCALES. Drives Window.content_scale_factor (accessibility).
+var ui_scale_index: int = 0
+## Key event subtitles (boss phase, downed/revive, death). Accessibility.
+var subtitles_enabled: bool = true
 
 func _ready() -> void:
     load_settings()
@@ -66,6 +73,9 @@ func _ready() -> void:
 
 func quality_tier() -> String:
     return str(QUALITY_TIERS[clampi(quality_index, 0, QUALITY_TIERS.size() - 1)])
+
+func ui_scale() -> float:
+    return float(UI_SCALES[clampi(ui_scale_index, 0, UI_SCALES.size() - 1)])
 
 func resolution() -> Vector2i:
     var index := clampi(resolution_index, 0, RESOLUTIONS.size() - 1)
@@ -89,6 +99,12 @@ func load_settings() -> void:
     frame_cap = clampi(int(config.get_value("display", "frame_cap", frame_cap)), 30, 240)
     screen_shake = clampf(float(config.get_value("access", "screen_shake", screen_shake)), 0.0, 1.0)
     damage_numbers = bool(config.get_value("access", "damage_numbers", damage_numbers))
+    if version >= 4:
+        ui_scale_index = clampi(
+            int(config.get_value("access", "ui_scale_index", ui_scale_index)),
+            0, UI_SCALES.size() - 1
+        )
+        subtitles_enabled = bool(config.get_value("access", "subtitles", subtitles_enabled))
     if version >= 3:
         var stored_language := str(config.get_value("ui", "language", language)).strip_edges().to_lower()
         language = stored_language if LANGUAGES.has(stored_language) else "zh"
@@ -122,6 +138,8 @@ func save_settings() -> void:
     config.set_value("display", "quality_index", quality_index)
     config.set_value("access", "screen_shake", screen_shake)
     config.set_value("access", "damage_numbers", damage_numbers)
+    config.set_value("access", "ui_scale_index", ui_scale_index)
+    config.set_value("access", "subtitles", subtitles_enabled)
     config.set_value("ui", "language", language)
     for action in key_bindings.keys():
         config.set_value("bindings", str(action), int(key_bindings[action]))
@@ -136,6 +154,7 @@ func apply_all() -> void:
     apply_frame_cap()
     apply_quality()
     apply_bindings()
+    apply_ui_scale()
 
 func apply_master() -> void:
     var bus := AudioServer.get_bus_index("Master")
@@ -172,6 +191,17 @@ func apply_display() -> void:
 
 func apply_frame_cap() -> void:
     Engine.max_fps = frame_cap
+
+## Scales the whole canvas through the root Window so every Control (menus,
+## panels, HUD) grows together instead of each screen re-implementing its own
+## multiplier. Safe to call before the tree is ready (no-op until then).
+func apply_ui_scale() -> void:
+    if not is_inside_tree():
+        return
+    var root := get_tree().root
+    if root == null:
+        return
+    root.content_scale_factor = ui_scale()
 
 ## Pushes the quality tier into the lighting pipeline. Runs on every scene change
 ## because each battle builds its own pipeline instance.
@@ -288,6 +318,15 @@ func set_screen_shake(value: float) -> void:
 
 func set_damage_numbers(enabled: bool) -> void:
     damage_numbers = enabled
+    save_settings()
+
+func set_ui_scale_index(index: int) -> void:
+    ui_scale_index = clampi(index, 0, UI_SCALES.size() - 1)
+    apply_ui_scale()
+    save_settings()
+
+func set_subtitles_enabled(enabled: bool) -> void:
+    subtitles_enabled = enabled
     save_settings()
 
 func set_language(code: String) -> void:

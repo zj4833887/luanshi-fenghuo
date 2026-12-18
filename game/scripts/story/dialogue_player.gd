@@ -5,6 +5,7 @@ class_name DialoguePlayer
 ## 确认键先补完当前行，再进下一行；跳过键立即收起整段对白。
 
 const DialogueDatabaseScript := preload("res://game/scripts/story/dialogue_database.gd")
+const Localization := preload("res://game/scripts/meta/localization.gd")
 
 signal dialogue_started(trigger_id: String)
 signal line_changed(index: int, line: Dictionary)
@@ -154,9 +155,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _show_current_line() -> void:
     var line := get_current_line()
+    var trigger_key := str(DialogueDatabaseScript.TRIGGER_ALIASES.get(_active_trigger, _active_trigger))
+    var speaker_key := "dialogue.%s.%d.speaker" % [trigger_key, _line_index]
+    var text_key := "dialogue.%s.%d.text" % [trigger_key, _line_index]
     _visible_chars = 0.0
     _auto_timer = 0.0
-    _name_label.text = str(line.get("speaker", ""))
+    _name_label.text = Localization.t_or(speaker_key, str(line.get("speaker", "")))
     var portrait_name := str(line.get("portrait", ""))
     var portrait_path := "res://assets/portraits/%s.png" % portrait_name
     if portrait_name != "" and ResourceLoader.exists(portrait_path):
@@ -165,7 +169,7 @@ func _show_current_line() -> void:
     else:
         _portrait.texture = null
         _portrait_frame.visible = false
-    _wrapped_line = wrap_dialogue_text(str(line.get("text", "")))
+    _wrapped_line = wrap_dialogue_text(Localization.t_or(text_key, str(line.get("text", ""))))
     _progress_label.text = "%d / %d" % [_line_index + 1, _lines.size()]
     _render_text()
     line_changed.emit(_line_index, line)
@@ -174,11 +178,12 @@ func _show_current_line() -> void:
 func _render_text() -> void:
     var count := clampi(int(_visible_chars), 0, _wrapped_line.length())
     _text_label.text = _wrapped_line.substr(0, count)
-    _hint_label.text = "A 继续 / B 跳过"
+    if _hint_label != null:
+        _hint_label.text = Localization.t("dialogue.hint")
 
 
 func _refresh_auto_label() -> void:
-    var label_text := "自动播放：开" if auto_play else "自动播放：关"
+    var label_text := Localization.t("dialogue.auto_on") if auto_play else Localization.t("dialogue.auto_off")
     if _auto_button != null:
         _auto_button.text = label_text
 

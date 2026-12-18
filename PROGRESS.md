@@ -1,9 +1,21 @@
 # PROGRESS — 乱世烽火
 
-> 最后更新：2026-12-18，Windows `v0.6.1` 预览包已发布（代码提交 `5587500`）。
-> 本轮完成：4 人长稳 10 分钟实跑全 PASS（含内存曲线）、大厅 UI 重做并重截
-> 4 人大厅图、8 张商店截图补齐、`store-copy.md` 文案草稿、`show_dialogue_once`
-> 冒烟结案（29/0）、33 秒预告片 v1 生成。本轮未改数值平衡/关卡波次/道具效果。
+> 最后更新：2026-12-18（v10 任务轮次，晚间补记 30 分钟长稳结果）。Windows `v0.6.1` 预览包已重新打包，
+> 代码工作区位于 `D:\UserData\ChatGPT\kapiao`，远端仍是 `main`。
+> 本轮完成：v10 美术入库（张飞/华雄/精英将领 + 4 词缀层、13 张透明头像）、
+> 4.1 英文覆盖补齐（数据表 465 key，`localization_flow_smoke` 72/0）、
+> 4.2 统一 UI Theme（九宫格按钮/面板 + OptionButton/CheckBox/ScrollBar 等，
+> 逐屏主题截图 `theme_01..09` 已复核）、4.3 吕布「无双」与张角「雷法」
+> 二阶段专属机制（`boss_phase_smoke` 50/0）、4.4 无障碍基础（UI 缩放、
+> 菜单焦点链、事件字幕，`accessibility_smoke` 65/0；色盲模式只做调研，
+> 见 `docs/accessibility-colorblind-research.md`）、4.5 四进程 30 分钟长稳见 4.6
+> （host 24/0、client2 15/0、client3 18/0，**client1 15 项中 `client_four_at_end` 1 项 FAIL**，
+> 收尾瞬间其名单少了重连后的 client3，`QUAD_SOAK_RESULT=FAIL`，未掩盖、未重跑刷 PASS）、
+> Release zip 重新打包并核对远端元数据/解压内容；修正 `hud_clarity_smoke`
+> 的终点房旧断言后全 PASS。
+> **未冒充完成**：干净机验证、两个真实 Steam 账号跨机整局、4 名真人跨网整局、
+> 正式 App ID 与 Steamworks 后台、实机录屏预告片 v2、真人平衡调优。
+> 本轮未改数值平衡/关卡波次/道具效果（Boss 阶段阈值沿用 `0.5` 配置）。
 > 本文件记录**当前真实状态**；细节以代码和 `tests/` 里的冒烟结果为准。
 > `docs/` 下部分旧文档（如 `docs/status-report.md` 的“主要缺口”章节）已滞后，
 > 提到“倒地救援未实现”“2.5D 未接主线”的地方不要再照做。
@@ -124,6 +136,15 @@ DY/luanshi-fenghuo/
 - 10 个 Boss：`campaign/boss_database.gd`、`enemies/boss_generic.gd`、
   `enemies/boss_zhangjiao.gd`；每个 Boss 有 7 招、0.6–0.9s 地面预警、
   二阶段表现（`boss_visual_state.gd`）。
+- **Boss 二阶段专属机制（4.3）**：阶段阈值由 `boss_database.gd` 的
+  `phase_threshold` 配置，当前 10 个 Boss 的默认值都是 `0.5`（通用代码会
+  限制在 `0.05–0.95`）。
+  - 吕布「无双」：进入二阶段后先放金圈预警，接三连冲锋（每次带直线预警、
+    由 `BattleAuthority` 结算伤害），收尾追加一记加长/加宽的大范围横扫。
+  - 张角「雷法」：二阶段先放六枚符雷按顺时针错峰落雷（每枚独立预警），
+    最后在目标脚下追加中心大落雷，逼迫玩家按节奏换位。
+  - 新增测试 `tests/boss_phase_smoke.tscn` 50/0；`boss_variety_smoke` 101/0、
+    `boss_arena_smoke` 117/0、`boss_telegraph_smoke` 15/0 回归通过。
 - Boss 专属场地：`environment/boss_arena.gd`，10 个 Boss 映射 7 种场地机制
   （符雷柱、冲锋狭道、交叉火、火海、八门阵、兽火、镜花阵），伤害只经
   `BattleAuthority` 结算，客户端只同步预警/命中表现；
@@ -131,6 +152,13 @@ DY/luanshi-fenghuo/
 - 专属 Boss BGM：7 条 WAV（张角、吕布、颜良文丑、周瑜、司马懿、孟获祝融、
   左慈），`tools/make_boss_music.py` 可重建；缺文件时回退 `music_boss`。
 - Boss 正式序列帧：`assets/actors/bosses/` 下 9 个目录（双人 Boss 已拆分）。
+- **v10 美术入库**：`assets/actors/heroes/zhangfei/`、`huaxiong/` 六条动作
+  strip 已覆盖；`assets/actors/elite_general/` 的 6 条 strip 与 4 张
+  256×420 词缀层（shielded / frenzied / summoner / fire_arrows）已接入
+  `enemy.gd` 的精英换装与词缀叠加；13 张 1024 透明头像已按 `<id>.png`
+  落 `assets/portraits/`。验收：`affix_smoke` 35/0、
+  `hero_actions_smoke` 360/0（离屏截图见 `tests/artifacts/v10_01..05*.png`，
+  已 gitignore）。
 
 ### 4.5 道具与经济
 
@@ -146,7 +174,7 @@ DY/luanshi-fenghuo/
   新增 12 件的图标由 `tools/make_item_icons.py` 生成（扁平矢量风，
   画师专属图同名覆盖即可）。
 - 运行时效果与协同：`game/scripts/combat/item_runtime.gd`，
-  8 组五行协同，测试 `synergy_smoke.tscn`（115/0）、`relic_smoke.tscn`（15/0）。
+  8 组五行协同，测试 `synergy_smoke.tscn`（115/0）、`relic_smoke.tscn`（23/0）。
   新道具的堆叠上限/衰减规则在 `item_runtime.gd` 的 `STACK_CAPS` /
   `STACK_KINDS` 里，白 5 层、绿/红 1 层。
 - 商店 / 背包 / 宝箱 / 祭坛：`ui/shop_panel.gd`、`ui/inventory_panel.gd`、
@@ -201,12 +229,28 @@ DY/luanshi-fenghuo/
   - 注意：本机装了 Clash 类代理（`Meta` TUN 抢默认路由），公网 IP 探测
     会返回代理出口 IP；IPv6 地址来自本机网卡，不受此影响。
 - **4 进程自动化长稳**：`tests/run_quad.ps1` 起 1 主机 + 3 客户端，覆盖
-  迟加入、战斗同步、倒地救援、交接快照、第 4 人断线重连；**2026-12-18 已实跑
-  10 分钟（600 秒）全 PASS**：host 24/0、client1 15/0、client2 15/0、
-  client3 18/0，`QUAD_SOAK_RESULT=PASS`。四端内存平稳（采样 62 次）：
-  host 283,519→275,899 KB（峰值采样 283,519 / 引擎峰值 295,902），
-  client1 257,229→256,629 KB，client2 257,228→256,630 KB，
-  client3 258,017→259,924 KB；四端 `*_memory_stable` 均 PASS。
+  迟加入、战斗同步、倒地救援、交接快照、第 4 人断线重连。**2026-12-18 实跑
+  30 分钟（1800 秒，端口 24970，15:48:55–16:19:18）**：
+  - host `RESULT total=24 failed=0`；client2 `RESULT total=15 failed=0`；
+    client3 `RESULT total=18 failed=0`（`client_reconnected_new_peer`、
+    `client_reconnect_single_local` 均 PASS）。
+  - **client1 `RESULT total=15 failed=1`**：`client_four_at_end` FAIL，
+    `CLIENT_END_STATE index=1 connected=[1, 617486457, 585053906] players=3`
+    ——收尾瞬间 client1 的名单里没有重连后的 client3（1617586149），而同一时刻
+    host 与 client2、client3 的名单均为 4 人（host `HOST_END_STATE connected=[1, 617486457, 585053906, 1617586149] players=4`）。
+    属于“重连后名单同步在收尾窗口的竞态/边缘不一致”，已如实记录，未重跑掩盖；
+    后续需在 `network_manager.gd` 的名单修订号同步/收尾时序上定位修复。
+  - 因此 `QUAD_SOAK_RESULT=FAIL`（由 client1 单项导致）。
+  - 四端内存平稳（采样 181 次，10 秒间隔）：host 见日志、client1
+    251,641→251,293 KB（峰值采样 251,641 / 引擎峰值 253,962）、client2
+    251,642→251,351 KB（峰值采样 251,642 / 引擎峰值 253,962）、client3
+    251,520→252,712 KB（峰值采样 252,713 / 引擎峰值 253,967）；
+    四端 `*_memory_stable` 均 PASS，未见持续增长。
+  - 日志：`tests/artifacts/quad_soak_host.log`、`quad_soak_client1..3.log`
+    （已 gitignore，不随仓库提交）。
+  - 此前同日 10 分钟版本曾全 PASS（host 24/0、client1 15/0、client2 15/0、
+    client3 18/0），本轮 30 分钟复现出 client1 收尾名单少 1 人，说明该竞态
+    在长局/重连窗口下偶发，需继续修。
   - 本轮修掉两个问题：① `battle_authority.gd` 3 处多行 `rpc_id(1, ...)`
     改为 `NetworkManager.host_peer_id()`（Steam 主机 peer id 不是 1）；
     ② 玩家名单加单调修订号（`_player_list_revision`）+ 主机每 2 秒重发，
@@ -219,23 +263,50 @@ DY/luanshi-fenghuo/
 - 5 层视差背景 + 地面 tile：`assets/backgrounds/layers/`，9 个背景 ID。
 - 全屏调色/vignette/颗粒：`environment/lighting_pipeline.gd`、
   `environment/light_occluders.gd`。
-- UI：`ui/ui_factory.gd`、`ui/ui_skin.gd`、`settings_panel.gd`（音量/画质/
-  分辨率/键位）、`pause_menu.gd`、`result_screen_v2.gd`。
-- 本地化：`meta/localization.gd` + `data/i18n.csv`，设置面板可切中/英文，
-  已覆盖主菜单、设置、HUD、选章、选难度、选将、战役地图、暂停和两套结算页；
-  暂停/结算会随语言设置即时刷新。测试 `localization_smoke.tscn` 33/0、
-  `localization_flow_smoke.tscn` 39/0。
+- **UI Theme（4.2）**：`ui/ui_factory.gd` 的 `build_theme()` 单进程复用一份
+  统一 Theme，Button/CheckButton/CheckBox/OptionButton/SpinBox 使用
+  `assets/ui/button` 九宫格，Panel/PanelContainer/PopupMenu/TabContainer
+  使用 `panel_5`，补齐 VScrollBar/HScrollBar/ScrollContainer/Tooltip 样式；
+  主菜单、选章、选难度、选将、战役地图、图鉴、设置、暂停、背包、商店、
+  结算与 HUD 均通过 `UIFactory.style_screen/apply_theme` 或
+  `UIFactory.prepare_button` 接入。`ui/settings_panel.gd` 改为 820×880
+  居中滚动布局（720p 不再裁切），并修复 `make_responsive` 在面板释放后
+  残留视口信号的问题；`campaign_map.tscn` 状态文字移到返回按钮右侧。
+  离屏截图脚本 `tests/capture_theme_screens.tscn`
+  （`tests/artifacts/theme_01..09*.png`，已 gitignore）逐屏核对焦点环、
+  布局与文字裁切。
+- **本地化（4.1）**：`meta/localization.gd` + `data/i18n.csv` +
+  自动生成的 `meta/localization_data.gd`（465 个数据 key），覆盖
+  关卡名/目标文案、道具名与说明、敌人/Boss 名、剧情对话、图鉴、行囊与
+  战役地图；`meta/localization_data.gd` 由 `tools/dump_localization_data.gd` →
+  `tools/gen_localization_data.py` 重建，改数据表后不要手改。中文回归与英文
+  逐屏检查：`localization_smoke.tscn` 33/0、`localization_flow_smoke.tscn`
+  72/0。
+- **无障碍基础（4.4）**：`meta/game_settings.gd` v4 新增
+  `ui_scale_index`（100% / 125% / 150%，经 `Window.content_scale_factor`
+  生效）与 `subtitles_enabled`；设置面板新增「界面缩放」「提示字幕」两项；
+  主菜单/选难度/选将/选章/战役地图/设置/暂停/结算/图鉴全部显式连接
+  手柄/方向键焦点链并保留金色焦点环；`game_hud.gd` 新增事件字幕条，
+  在 Boss 二阶段、倒地、队友倒地、复活、阵亡时显示中/英文提示，可用设置
+  开关；新增 `tests/accessibility_smoke.tscn` 65/0。色盲模式本轮只写调研
+  `docs/accessibility-colorblind-research.md`，未实装。
 - 音频 112 个采样/音乐文件、Boss 阶段/咆哮提示音、7 条 Boss 专属 BGM，由
   `game/scripts/audio/audio_director.gd` 调度。
 - 主菜单/章节页 Ken Burns 推拉 + 余烬粒子。
 
 ### 4.8 工程化
 
-- 70 个 `*_smoke.tscn`（共 105 个测试/诊断场景）；`tests/artifacts/`、
+- 73 个 `*_smoke.tscn`（共 114 个测试/诊断 `.tscn`）；`tests/artifacts/`、
   日志、构建产物均已 gitignore。
 - Windows 导出配置已就绪，本机已产出
   `build/windows/LuanshiFenghuo.exe`（303,916,448 字节，版本 `0.6.1.0`，产物不入库）
-  与 `build/windows/LuanshiFenghuo_v0.6.1_win64.zip`（238,299,351 字节）。
+  与重新打包的 `build/verify/LuanshiFenghuo_v0.6.1_win64.zip`
+  （238,299,471 字节，SHA-256
+  `8f2f24edccbbadf54886575d22a4dd41fd0a0876bbabdeb9918b02be84e7a4ed`，
+  已补 `steam_appid.txt`=480；本机解压 `build/verify/extracted_v061/` 核对
+  含 exe、GodotSteam DLL、`steam_api64.dll`、`steam_appid.txt`、`README.txt`）。
+  GitHub Release `v0.6.1-preview` 远端附件名/大小/digest 与上述本地包一致
+  （asset id `RA_kwDOWFR3as41nq0z`；元数据核对不等于干净机实跑）。
 - 素材管线：`tools/slice_actor_sheets.py`（角色/杂兵/Boss 切片）、
   `tools/ingest_backgrounds.py`、`tools/slice_portraits.py`、
   `tools/make_boss_music.py`、`tools/make_steam_store_assets.py`。
@@ -246,34 +317,34 @@ DY/luanshi-fenghuo/
 
 ### P0 — 影响“别人能玩到”
 
-1. **4.4.1 分发包已在本机导出，仍缺异地干净电脑玩家验证**：已下载 Godot 4.4.1
-   导出模板（D 盘 `_templates/4.4.1.stable/`，未入库），从提交 `5587500`
-   重新导出 `build/windows/LuanshiFenghuo.exe`（303,916,448 字节）并打成
-   `build/windows/LuanshiFenghuo_v0.6.1_win64.zip`（238,299,351 字节）。
-   独立目录解压后的无头启动退出码为 0；还需拷到另一台没装 Godot 的电脑
-   双击验证完整流程。可分发 zip 已上传到 GitHub Release
-   `v0.6.1-preview`：`https://github.com/zj4833887/luanshi-fenghuo/releases/tag/v0.6.1-preview`
-   ，SHA-256 `2259AC7C55C40D55EBFC44818F57A679BB4F0FC460662D45C69026F1E57F375C`。
-   **2026-12-18 核对**：`gh release view` 显示附件大小 238,299,351 字节、
-   digest `sha256:2259ac7c...`，与本地导出记录一致；但本机网络到
-   GitHub release-assets CDN 多次中断（下载到 8 MB / 10 MB / 55 MB 断流），
-   未能完整下载解压核对内容，此项**仍未完成**，需在另一台网络正常的机器上
-   下载后解压检查 exe / GodotSteam DLL / `steam_appid.txt` / 玩家说明。
+1. **4.4.1 分发包已重打包并核对元数据，仍缺异地干净电脑玩家验证**：
+   `build/verify/LuanshiFenghuo_v0.6.1_win64.zip`（238,299,471 字节，
+   SHA-256 `8f2f24edccbbadf54886575d22a4dd41fd0a0876bbabdeb9918b02be84e7a4ed`）
+   已补 `steam_appid.txt`=480；本机解压 `build/verify/extracted_v061/` 已看到
+   exe、GodotSteam DLL、`steam_api64.dll`、`steam_appid.txt`、`README.txt`。
+   GitHub Release `v0.6.1-preview`
+   （`https://github.com/zj4833887/luanshi-fenghuo/releases/tag/v0.6.1-preview`）
+   远端附件的名称/大小/SHA-256 digest 与本地包一致（asset id
+   `RA_kwDOWFR3as41nq0z`）。**仍未完成**：把该 zip 拷到没有装 Godot 的
+   另一台电脑双击跑完主菜单、开一局和联机入口。
 2. ~~Steam 传输层未接~~ —— 已接：Steam Lobby + 公开房间列表 + 邀请浮层 +
    `SteamMultiplayerPeer` P2P（提交 `f8eab47`），测试 App ID 480。
    已补 Steam 平台层封装（成就/云存档/Rich Presence），仍缺：换成正式
    App ID、Steamworks 后台配置和两个真实 Steam 账号跨机整局验证。
-3. **4 人真机联机未验证**：已有 1 主机 + 3 客户端自动化 30 秒长稳；
-   仍没有 4 台机器/4 个真人跑完一整局，真实延迟与长局稳定性未知。
+3. **4 人真机联机未验证**：本机已有 1 主机 + 3 客户端 30 分钟自动化长稳
+   （见 4.6，2026-12-18 实跑）；仍没有 4 台机器/4 个真人跨网络跑完一整局，
+   真实延迟、真人配合和长局稳定性未知。
 
 ### P1 — 内容深度
 
-4. **Boss 同质化仍存在**：已有 7 种场地机制 + 7 条专属 BGM，但 10 个
-   Boss 仍共用通用 AI 骨架，部分场地机制按 Boss 家族复用，需要真人调平衡。
+4. **Boss 差异化仍需继续与实测**：已有 7 种场地机制、7 条专属 BGM，以及
+   本轮吕布「无双」/张角「雷法」二阶段专属机制；其余 8 个 Boss 仍共用通用
+   AI 骨架，部分场地机制按 Boss 家族复用，需要真人多局调平衡。
 5. **章节机制仍需实测**：已有 4 个关卡组合和教学提示，但组合深度、
    难度曲线和不同人数下体验尚未经过真人多局验证。
 6. ~~精英词缀的召唤/火矢行为未生效~~ —— 已核实为**误报**：四个词缀全部有
-   真实行为，`tests/affix_smoke.tscn` 19/0 覆盖召唤刷兵与火矢点燃。
+   真实行为；v10 精英将领/词缀层入库后 `tests/affix_smoke.tscn` 35/0，
+   覆盖召唤刷兵与火矢点燃及词缀层叠加位置。
 7. ~~遗物没有 Boss 专属保底池~~ —— 已做：每个 Boss 在 `boss_database.gd`
    配 `relic`，击杀优先掉专属遗物，已有则回退未拥有遗物。
 8. ~~交互物迟加入状态不完整~~ —— 已在 `test_scene_controller.gd` 的
@@ -281,17 +352,28 @@ DY/luanshi-fenghuo/
 
 ### P2 — 打磨与上架
 
-9. **UI 未完全 Theme 化**：设计稿与切件已接入一部分，九宫格与统一
-   Theme 还没全部落地。
+9. ~~UI 未完全 Theme 化~~ —— 已完成基础落地：统一 Theme、九宫格
+   Button/Panel、OptionButton/CheckBox/SpinBox/Tab/Popup/ScrollBar/Tooltip
+   样式，并在主菜单/选章/选难度/选将/战役地图/图鉴/设置/暂停/背包/商店/
+   结算接入；逐屏截图与 `ui_flow_smoke` 167/0、`panels_smoke` 28/0 通过。
+   仍缺：个别界面（如商店/背包）的专属美术插画和真人高分辨率观感验收。
 10. **平衡/混音**：已新增 `balance_config.gd` 集中曲线与 7 条 Boss BGM，
     但仍需真人多局调平和独立混音总线。
 12. **存档健壮性**：局外进度可存；局内金币/道具不持久化（设计如此，
     但缺“继续上局”的完整校验）。
-13. **无障碍**：色盲模式、字幕、UI 缩放、手柄焦点顺序未做。
-14. **多语言覆盖不全**：主菜单到选关/选将/暂停/结算的完整菜单链路已支持
-    中英文；关卡名与目标文案、道具/敌人说明、剧情对话和配音仍未覆盖。
-15. **性能/长稳**：已有 4 进程 10 分钟自动化长稳与四端内存曲线（见 4.6）；
-    仍缺 4 人真人 40–60 分钟整局验证。
+13. **无障碍基础已做，色盲模式未做**：已完成 UI 缩放 100/125/150%、
+    事件字幕开关、主菜单→选关/选难度/选将/选章→战役地图→设置→暂停→
+    结算/图鉴焦点链与焦点环，`accessibility_smoke` 65/0；色盲配色只写
+    调研 `docs/accessibility-colorblind-research.md`，未实装。真实手柄走
+    菜单链的人工验收也仍待补。
+14. **多语言覆盖已补齐，配音未做**：本轮补齐关卡名/目标、道具/敌人/Boss
+    说明、剧情对话、图鉴/行囊/地图等共 465 个数据 key（`localization_data.gd`），
+    `localization_flow_smoke` 72/0、`localization_smoke` 33/0；仍缺
+    语音配音与少量动态 HUD 中文硬编码的逐项清理。
+15. **性能/长稳**：见 4.6 的本轮 30 分钟四进程自动化结果；仍缺 4 人真人
+    40–60 分钟整局验证与 Steam Deck 实机曲线。
+    30 分钟长稳本轮 `QUAD_SOAK_RESULT=FAIL`（client1 `client_four_at_end` 1 项），
+    内存曲线平稳但名单同步收尾竞态待修。
 16. **上架项**：正式 App ID、Steamworks 后台成就/云配置、真实双账号
     跨机整局、Steam Deck 实机验证尚未完成。
 
@@ -300,8 +382,10 @@ DY/luanshi-fenghuo/
 - `chapter6.png` / `chapter7.png` 已入库，但**没有对应章节数据引用**
   （当前只有 chapter1–5 + hidden_nazhong / hidden_beimang）。
 - 部分 Boss 仍共用/占位图集，需逐 Boss 替换。
-- 道具图标 53 件已全部有专属图；但新增 12 件是脚本生成的扁平图标，
-  若画师出正式图，按 `icon_<ID>.png` 同名覆盖即可。
+- 道具图标以 `game/scripts/item_database.gd` 实际数为准共 **56 件**
+  （五行 40 + 遗物 R01–R08 + 诅咒 C01–C05 + 锦囊 T01–T03），
+  `assets/ui/icon/icon_<ID>.png` 56 张齐全；其中新增 12 件是脚本生成的
+  扁平图标，若画师出正式图，按 `icon_<ID>.png` 同名覆盖即可。
 - `docs/art-request-v9-steam.md` 是给画师/ Muse 的商店图需求文档；
   画师 v9 定版 8 张商店图已进入 `art_incoming/steam_store/` 并同名覆盖到
   `docs/steam-store/`；该目录现有 **8 张 0.6.1 游戏内截图**（01 主菜单、
@@ -351,21 +435,38 @@ DY/luanshi-fenghuo/
    `network_4p_smoke` 12/0、`host_leave_smoke` 26/0、`ui_flow_smoke` 167/0、
    `localization_flow_smoke` 39/0、`steam_transport_smoke` 全部 PASS、
    `verify_network_surface.ps1` 90/0、`lobby_host/lobby_client` PASS。
+9. **2026-12-18 晚间 v10 轮次**：4.1 英文覆盖补齐（465 个数据 key，
+   `localization_flow_smoke` 72/0、`localization_smoke` 33/0，生成器移入
+   `tools/gen_localization_data.py` + `tools/dump_localization_data.gd`）；
+   4.2 统一 UI Theme 落地 + 逐屏主题截图 `theme_01..09` 复核并复制到
+   `D:\deepseek\game\UI设计图\2026-12-18-theme`，修复 `make_responsive`
+   lambda 信号泄漏与战役地图状态文字遮挡（`ui_flow_smoke` 167/0、
+   `panels_smoke` 28/0）；4.3 吕布「无双」/张角「雷法」二阶段专属机制
+   （`boss_phase_smoke` 50/0、`boss_variety_smoke` 101/0、`boss_arena_smoke` 117/0）；
+   4.4 无障碍基础（UI 缩放 100/125/150%、事件字幕、菜单焦点链，
+   `accessibility_smoke` 65/0，色盲模式仅调研）；4.5 四进程 30 分钟长稳
+   实跑（host 24/0、client2 15/0、client3 18/0，**client1 15/1
+   `client_four_at_end` FAIL → `QUAD_SOAK_RESULT=FAIL`**，内存四端平稳）；
+   核对 Release zip 本地/远端元数据与解压内容；修正 `hud_clarity_smoke`
+   终点房旧断言后全 PASS；补充 `tests/capture_v10_art.*` 等入库。
 
 ## 7. 下一步建议
 
-1. **把 `build/windows/LuanshiFenghuo_v0.6.1_win64.zip` 拷到另一台没装 Godot 的
-   电脑，双击验证主菜单、开一局和联机入口**；本机导出与解压启动已通过。
+1. **把重新打包的 `build/verify/LuanshiFenghuo_v0.6.1_win64.zip` 拷到另一台
+   没装 Godot 的电脑，双击验证主菜单、开一局和联机入口**；本机解压核对与
+   远端元数据已通过，仍缺干净机实跑。
 2. **用两个真实 Steam 账号跨网络跑完整一局**（公开建房、邀请、加入、Boss、
    掉线重连、通关结算），再切换正式 App ID 并配置 Steamworks 后台。
 3. **4 名真人局域网/Steam 跑一整局**，重点观察 4 人难度、主机退出交接、
-   长局内存与延迟；在现有 `run_quad.ps1` 基础上延长到 30–60 分钟。
+   长局内存与延迟；本机 4 进程 30 分钟自动化已跑完，下一步需要真人整局，
+   必要时再补 60 分钟自动化。
 4. **预告片 v1 已生成（静帧剪辑版）**；如需更接近实机的效果，下一步用
    0.6.1 导出包录 30–60 秒真实战斗/Boss 画面替换为 v2。
-5. **继续打磨 Boss 专属阶段与章节组合**：优先把吕布/张角和火攻+风向
-   做成能明显改变打法的机制，而不是只换颜色。
-6. **补全英文覆盖与 UI Theme**：章节剧情、角色/道具说明、结算页，以及
-   统一九宫格和游戏内设置页样式。
+5. **继续打磨其余 Boss 与真人平衡**：吕布/张角二阶段专属机制已落地，
+   其余 Boss 仍共用通用 AI 骨架；火攻+风向等章节组合需要真人多局调参。
+6. **补色盲模式与真实手柄验收**：先落入
+   `docs/accessibility-colorblind-research.md` 的红色弱/绿色弱配色与形状辅助，
+   再用真实手柄走一遍菜单链并截图留档。
 
 ## 8. 本机环境速查
 

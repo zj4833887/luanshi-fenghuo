@@ -51,6 +51,13 @@ var _charge_chain_remaining: int = 0
 var _charge_speed_multiplier: float = 3.0
 var _charge_hit_ids: Dictionary = {}
 
+## Phase-two signature mechanics:
+## * 吕布「无双」：开阶段先来一轮三连冲锋，收尾必接一记大范围横扫。
+## * 张角「雷法」：开阶段先放一次符文落雷阵（六点顺时针依次落雷 + 中心收尾）。
+var _unrivaled_next: bool = false
+var _unrivaled_sweep_pending: bool = false
+var _ritual_next: bool = false
+
 var _minion_serial: int = 0
 var _fury_buffed: bool = false
 var _visual = null
@@ -149,6 +156,9 @@ func configure(id_value: String) -> void:
     _windup_timer = 0.0
     _is_charging = false
     _charge_chain_remaining = 0
+    _unrivaled_next = false
+    _unrivaled_sweep_pending = false
+    _ritual_next = false
     _charge_hit_ids.clear()
     name = "Boss_%s" % boss_id
     _apply_look()
@@ -405,6 +415,17 @@ func _tick_ability(delta: float) -> void:
     if _ability_timer > 0.0:
         return
     _ability_timer = skill_interval
+    if _phase >= 2:
+        if boss_id == "lvbu" and _unrivaled_next:
+            _unrivaled_next = false
+            _skill_index = 1
+            _skill_lvbu_unrivaled()
+            return
+        if boss_id == "zhangjiao" and _ritual_next:
+            _ritual_next = false
+            _skill_index = 2
+            _skill_thunder_ritual()
+            return
     var pool: Array[String] = phase_skill_ids if _phase >= 2 else ability_ids
     if pool.is_empty():
         return
@@ -781,6 +802,9 @@ func _skill_thunder_strike() -> void:
     AudioDirector.play_varied("telegraph", -5.0)
 
 func _skill_thunder_storm() -> void:
+    if boss_id == "zhangjiao" and _phase >= 2:
+        _skill_thunder_ritual()
+        return
     if not _ensure_target():
         return
     _prepare_skill(0.85)
@@ -800,17 +824,84 @@ func _skill_thunder_storm() -> void:
         )
     AudioDirector.play_varied("boss_roar", -8.0)
 
+## 张角二阶段「雷法」：六枚符雷按顺时针顺序依次落下（读秒由短到长），
+## 最后以目标脚下的大范围落雷收尾。顺序由 windup 错峰表达，玩家必须按
+## 节奏换位，而不是站桩硬吃或只往一个方向退。
+func _skill_thunder_ritual() -> void:
+    if not _ensure_target():
+        return
+    var center := target.global_position
+    var damage := maxi(int(float(attack_damage) * 0.8), 8)
+    var count := 6
+    var base_windup := 0.65
+    var step := 0.24
+    for index in count:
+        var angle := -PI * 0.5 + TAU * float(index) / float(count)
+        var point := center + Vector2(cos(angle) * 175.0, sin(angle) * 70.0)
+        var windup := base_windup + float(index) * step
+        _spawn_circle_telegraph(
+            point, 74.0, windup, Color(0.62, 0.82, 1.0, 0.66),
+            Callable(self, "_apply_circle_damage").bind(point, 74.0, damage, 0, 0.0)
+        )
+    var center_windup := base_windup + float(count) * step
+    var center_damage := maxi(int(float(attack_damage) * 1.15), 10)
+    _spawn_circle_telegraph(
+        center, 130.0, center_windup, Color(0.78, 0.62, 1.0, 0.72),
+        Callable(self, "_apply_circle_damage").bind(center, 130.0, center_damage, 0, 0.0)
+    )
+    _prepare_skill(center_windup)
+    AudioDirector.play_varied("boss_roar", -6.0)
+
+## 吕布二阶段「无双」起手：先以金圈预警，再进入三连冲锋。
+func _skill_lvbu_unrivaled() -> void:
+    if not _ensure_target():
+        return
+    var direction_x := _direction_to_target()
+    _prepare_skill(0.72)
+    _spawn_circle_telegraph(
+        global_position + Vector2(0.0, -8.0), 150.0, 0.7,
+        Color(1.0, 0.78, 0.25, 0.6),
+        Callable(self, "_begin_unrivaled_chain").bind(direction_x)
+    )
+    AudioDirector.play_varied("boss_roar", -5.0)
+
+func _begin_unrivaled_chain(direction_x: float = 0.0) -> void:
+    if not BattleAuthority.is_authority or current_health <= 0:
+        return
+    _unrivaled_sweep_pending = true
+    var dir_x := direction_x if direction_x != 0.0 else _direction_to_target()
+    _prepare_skill(0.35)
+    var damage := maxi(int(float(attack_damage) * 1.35), 10)
+    _spawn_line_telegraph(
+        global_position + Vector2(0, -10),
+        Vector2(dir_x, 0.0), 500.0, 76.0, 0.42,
+        Color(1.0, 0.5, 0.12, 0.62),
+        Callable(self, "_begin_charge").bind(dir_x, damage, 2)
+    )
+    AudioDirector.play_varied("telegraph", -3.0)
+
 func _skill_charge(chain_remaining: int = 0) -> void:
     var direction_x := _direction_to_target()
-    _prepare_skill(0.75)
-    var damage := maxi(int(attack_damage * 1.25), 10)
+    var windup := 0.75
+    var length := 460.0
+    var thickness := 70.0
+    var tint := Color(1.0, 0.22, 0.14, 0.5)
+    var damage_scale := 1.25
+    if boss_id == "lvbu" and _phase >= 2 and _unrivaled_sweep_pending:
+        windup = 0.45
+        length = 500.0
+        thickness = 76.0
+        tint = Color(1.0, 0.5, 0.12, 0.62)
+        damage_scale = 1.35
+    _prepare_skill(windup)
+    var damage := maxi(int(float(attack_damage) * damage_scale), 10)
     _spawn_line_telegraph(
         global_position + Vector2(0, -10),
         Vector2(direction_x, 0.0),
-        460.0,
-        70.0,
-        0.75,
-        Color(1.0, 0.22, 0.14, 0.5),
+        length,
+        thickness,
+        windup,
+        tint,
         Callable(self, "_begin_charge").bind(direction_x, damage, chain_remaining)
     )
     AudioDirector.play_varied("telegraph", -4.0)
@@ -859,6 +950,10 @@ func _finish_charge() -> void:
     _charge_chain_remaining = 0
     if chain > 0:
         _skill_charge(chain - 1)
+        return
+    if _unrivaled_sweep_pending and current_health > 0:
+        _unrivaled_sweep_pending = false
+        _skill_sweep_beam()
 
 func _skill_shockwave(
     radius: float, damage_scale: float, windup: float, tint: Color
@@ -1317,18 +1412,29 @@ func _fire_ring_barrage() -> void:
 func _skill_sweep_beam() -> void:
     if not _ensure_target():
         return
-    _prepare_skill(0.85)
     var direction := Vector2(_direction_to_target(), 0.0)
-    var damage := maxi(int(attack_damage * 1.0), 9)
+    var windup := 0.85
+    var beam_length := 620.0
+    var beam_thickness := 150.0
+    var damage_scale := 1.0
+    var tint := Color(0.45, 0.9, 1.0, 0.5)
+    if boss_id == "lvbu" and _phase >= 2:
+        windup = 0.78
+        beam_length = 680.0
+        beam_thickness = 170.0
+        damage_scale = 1.15
+        tint = Color(1.0, 0.32, 0.12, 0.62)
+    _prepare_skill(windup)
+    var damage := maxi(int(float(attack_damage) * damage_scale), 9)
     _spawn_line_telegraph(
         global_position + Vector2(0, -20),
         direction,
-        620.0,
-        150.0,
-        0.85,
-        Color(0.45, 0.9, 1.0, 0.5),
+        beam_length,
+        beam_thickness,
+        windup,
+        tint,
         Callable(self, "_apply_line_damage").bind(
-            global_position + Vector2(0, -20), direction, 620.0, 150.0, damage
+            global_position + Vector2(0, -20), direction, beam_length, beam_thickness, damage
         )
     )
     AudioDirector.play_varied("telegraph", -4.0)
@@ -1730,6 +1836,18 @@ func _enter_phase_two(visual_only: bool = false) -> void:
     var label := get_node_or_null("NameLabel") as Label
     if label != null:
         label.modulate = Color(1.0, 0.72, 0.48, 1.0)
+        if boss_id == "lvbu" and not label.text.contains("无双"):
+            label.text += " · 无双"
+        elif boss_id == "zhangjiao" and not label.text.contains("雷法"):
+            label.text += " · 雷法"
+    if not visual_only:
+        if boss_id == "lvbu":
+            _unrivaled_next = true
+            _unrivaled_sweep_pending = false
+            _ability_timer = maxf(minf(skill_interval * 0.45, 1.3), 0.8)
+        elif boss_id == "zhangjiao":
+            _ritual_next = true
+            _ability_timer = maxf(minf(skill_interval * 0.45, 1.3), 0.8)
     var start_scale := scale
     var tween := create_tween()
     tween.tween_property(self, "scale", start_scale * 1.12, 0.12)

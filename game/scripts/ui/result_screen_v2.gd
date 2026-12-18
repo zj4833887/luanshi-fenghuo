@@ -377,7 +377,8 @@ func _reward_card(index: int, item: Dictionary) -> Panel:
 
     var label := Label.new()
     label.name = "ItemName"
-    label.text = str(item.get("name", Localization.t("result.item_fallback")))
+    label.text = Localization.data("item", str(item.get("id", "")), "name",
+            str(item.get("name", Localization.t("result.item_fallback"))))
     label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
     label.add_theme_font_size_override("font_size", 14)

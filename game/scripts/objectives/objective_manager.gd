@@ -1,4 +1,5 @@
 extends Node
+const Localization := preload("res://game/scripts/meta/localization.gd")
 
 signal objective_completed
 signal objective_failed
@@ -63,32 +64,39 @@ func _physics_process(delta: float) -> void:
         ObjectiveType.SURVIVE:
             _elapsed += delta
             if rooms_mode:
-                _set_progress_text("坚守 · 清空全部房间")
+                _set_progress_text(Localization.t("obj.survive_clear"))
                 return
-            _set_progress_text("坚守 %d / %d 秒" % [int(_elapsed), int(survive_duration)])
+            _set_progress_text(Localization.format("obj.survive_time", {
+                "elapsed": int(_elapsed), "total": int(survive_duration)
+            }))
             if _elapsed >= survive_duration:
                 _complete()
         ObjectiveType.DEFEND:
             _elapsed += delta
             _apply_gate_pressure(delta)
             if rooms_mode:
-                _set_progress_text("守城 · 城门 %d/%d" % [defend_gate_health, defend_gate_max_health])
+                _set_progress_text(Localization.format("obj.defend_gate", {
+                    "hp": defend_gate_health, "max": defend_gate_max_health
+                }))
                 return
-            _set_progress_text("守城 %d/%d 秒 | 城门 %d/%d" % [
-                int(_elapsed), int(defend_duration), defend_gate_health, defend_gate_max_health
-            ])
+            _set_progress_text(Localization.format("obj.defend_timer", {
+                "elapsed": int(_elapsed), "total": int(defend_duration),
+                "hp": defend_gate_health, "max": defend_gate_max_health
+            }))
             if _elapsed >= defend_duration:
                 _complete()
         ObjectiveType.ESCAPE:
             if rooms_mode and not rooms_finale:
-                _set_progress_text("突围 · 清空房间后前往出口")
+                _set_progress_text(Localization.t("obj.escape_clear"))
                 return
             _elapsed += delta
-            _set_progress_text("突围剩余 %d 秒" % maxi(int(escape_duration - _elapsed), 0))
+            _set_progress_text(Localization.format("obj.escape_left", {
+                "seconds": maxi(int(escape_duration - _elapsed), 0)
+            }))
             if _elapsed >= escape_duration:
                 fail()
         ObjectiveType.KILL_GENERAL:
-            _set_progress_text("斩将：击杀敌方将领")
+            _set_progress_text(Localization.t("obj.kill_general"))
         ObjectiveType.CAPTURE_FLAG:
             if not BattleAuthority.is_authority:
                 return
@@ -130,7 +138,7 @@ func _client_complete() -> void:
     _ensure_child_objective()
     if objective_type == ObjectiveType.CAPTURE_FLAG:
         _capture_progress = capture_duration
-        _progress_text = "夺旗 100%（占领区域）"
+        _progress_text = Localization.t("obj.capture_full")
     elif objective_type == ObjectiveType.ESCORT and _escort_objective != null:
         _escort_objective.apply_remote_complete()
         _progress_text = _escort_objective.get_progress_text()
@@ -237,7 +245,9 @@ func _update_capture(delta: float) -> void:
     else:
         _capture_progress = maxf(_capture_progress - delta * 0.35, 0.0)
 
-    _set_progress_text("夺旗 %.0f%%（占领区域）" % (_capture_progress / capture_duration * 100.0))
+    _set_progress_text(Localization.format("obj.capture_progress", {
+        "percent": "%.0f" % (_capture_progress / capture_duration * 100.0)
+    }))
     _sync_timer -= delta
     if _sync_timer <= 0.0:
         _sync_timer = 0.15
@@ -316,7 +326,9 @@ func _sync_capture_progress(progress_value: float) -> void:
     if _completed or _failed:
         return
     _capture_progress = progress_value
-    _set_progress_text("夺旗 %.0f%%（占领区域）" % (_capture_progress / capture_duration * 100.0))
+    _set_progress_text(Localization.format("obj.capture_progress", {
+        "percent": "%.0f" % (_capture_progress / capture_duration * 100.0)
+    }))
 
 func sync_full_state_to_peer(peer_id: int) -> void:
     if not BattleAuthority.is_authority or not NetworkManager.is_network_active():

@@ -20,6 +20,8 @@ var _frame_cap_option: OptionButton
 var _shake_slider: HSlider
 var _shake_value: Label
 var _damage_numbers_check: CheckButton
+var _ui_scale_option: OptionButton
+var _subtitles_check: CheckButton
 var _rebind_button: Button
 var _language_option: OptionButton
 var _hint_label: Label
@@ -76,6 +78,12 @@ func _sync_from_settings() -> void:
         _shake_slider.value = GameSettings.screen_shake
     if _damage_numbers_check != null:
         _damage_numbers_check.button_pressed = GameSettings.damage_numbers
+    if _ui_scale_option != null:
+        _ui_scale_option.select(clampi(
+            GameSettings.ui_scale_index, 0, GameSettings.UI_SCALES.size() - 1
+        ))
+    if _subtitles_check != null:
+        _subtitles_check.button_pressed = GameSettings.subtitles_enabled
     if _language_option != null:
         _language_option.select(GameSettings.language_index())
     _refresh_value_labels()
@@ -97,7 +105,10 @@ func _build_ui() -> void:
     backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     add_child(backdrop)
 
-    var center := CenterContainer.new()
+    # Plain Control + centered anchors (not CenterContainer): a container would
+    # inflate the root Control's minimum size past a 720p viewport, so
+    # make_responsive's scale would leave the panel pushed off the bottom edge.
+    var center := Control.new()
     center.name = "Center"
     center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     center.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -105,7 +116,17 @@ func _build_ui() -> void:
 
     var frame := Panel.new()
     frame.name = "Frame"
-    frame.custom_minimum_size = Vector2(760, 620)
+    frame.custom_minimum_size = Vector2(820, 880)
+    frame.anchor_left = 0.5
+    frame.anchor_top = 0.5
+    frame.anchor_right = 0.5
+    frame.anchor_bottom = 0.5
+    frame.offset_left = -410.0
+    frame.offset_top = -440.0
+    frame.offset_right = 410.0
+    frame.offset_bottom = 440.0
+    frame.grow_horizontal = Control.GROW_DIRECTION_BOTH
+    frame.grow_vertical = Control.GROW_DIRECTION_BOTH
     var frame_style := UISkin.frame_style("panel", "panel_2", Color(0, 0, 0, 0), true)
     if frame_style != null:
         frame_style.modulate_color = Color(0.64, 0.59, 0.50)
@@ -114,7 +135,7 @@ func _build_ui() -> void:
         frame.add_theme_stylebox_override("panel", UIFactory.make_panel_style())
     center.add_child(frame)
     UIFactory.add_panel_gloss(frame)
-    UIFactory.make_responsive(frame, Vector2(760, 620))
+    UIFactory.make_responsive(frame, Vector2(820, 880))
 
     var margin := MarginContainer.new()
     margin.name = "Margin"
@@ -154,11 +175,20 @@ func _build_ui() -> void:
     rule.custom_minimum_size = Vector2(0, 2)
     column.add_child(rule)
 
+    var rows_scroll := ScrollContainer.new()
+    rows_scroll.name = "RowsScroll"
+    rows_scroll.custom_minimum_size = Vector2(0, 420)
+    rows_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    rows_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    rows_scroll.follow_focus = true
+    column.add_child(rows_scroll)
+
     var rows := VBoxContainer.new()
     rows.name = "Rows"
+    rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     rows.add_theme_constant_override("separation", 14)
     rows.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    column.add_child(rows)
+    rows_scroll.add_child(rows)
 
     _language_option = _add_option_row(
         rows,
@@ -243,6 +273,22 @@ func _build_ui() -> void:
     _damage_numbers_check.toggled.connect(_on_damage_numbers_toggled)
     _focus_controls.append(_damage_numbers_check)
 
+    _ui_scale_option = _add_option_row(
+        rows,
+        "界面缩放",
+        "UIScale",
+        GameSettings.UI_SCALE_LABELS,
+        "settings.ui_scale"
+    )
+    _ui_scale_option.item_selected.connect(_on_ui_scale_selected)
+    _focus_controls.append(_ui_scale_option)
+
+    _subtitles_check = _add_toggle_row(
+        rows, "提示字幕", "Subtitles", "settings.subtitles"
+    )
+    _subtitles_check.toggled.connect(_on_subtitles_toggled)
+    _focus_controls.append(_subtitles_check)
+
     # --- controls section ---
     rows.add_child(_make_section_header("操作", "settings.controls"))
 
@@ -322,6 +368,14 @@ func _apply_language() -> void:
             )
         _frame_cap_option.select(clampi(
             cap_selection, 0, GameSettings.FRAME_CAPS.size() - 1
+        ))
+    if _ui_scale_option != null:
+        var scale_selection := _ui_scale_option.selected
+        _ui_scale_option.clear()
+        for index in GameSettings.UI_SCALES.size():
+            _ui_scale_option.add_item(str(GameSettings.UI_SCALE_LABELS[index]), index)
+        _ui_scale_option.select(clampi(
+            scale_selection, 0, GameSettings.UI_SCALES.size() - 1
         ))
     _apply_hint_language()
 
@@ -501,6 +555,14 @@ func _on_shake_changed(value: float) -> void:
 func _on_damage_numbers_toggled(pressed: bool) -> void:
     if GameSettings != null:
         GameSettings.set_damage_numbers(pressed)
+
+func _on_ui_scale_selected(index: int) -> void:
+    if GameSettings != null:
+        GameSettings.set_ui_scale_index(index)
+
+func _on_subtitles_toggled(pressed: bool) -> void:
+    if GameSettings != null:
+        GameSettings.set_subtitles_enabled(pressed)
 
 # ---------------------------------------------------------------- rebinding
 

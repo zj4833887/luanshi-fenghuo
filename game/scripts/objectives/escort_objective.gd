@@ -1,4 +1,5 @@
 extends Node2D
+const Localization := preload("res://game/scripts/meta/localization.gd")
 
 signal escort_completed
 signal escort_failed
@@ -135,14 +136,14 @@ func _apply_damage(amount: int) -> void:
 
 func get_progress_text() -> String:
     if completed:
-        return "护送完成：粮车已抵达终点"
+        return Localization.t("obj.escort_done")
     if failed:
-        return "护送失败：粮车被毁"
+        return Localization.t("obj.escort_failed")
     var percent := int(round(path_progress * 100.0))
-    var state := "随行推进" if player_near else "等待玩家靠近"
-    return "护送粮车 %d%% | 车体 %d/%d | %s" % [
-        percent, health, max_health, state
-    ]
+    var state := Localization.t("obj.escort_move") if player_near else Localization.t("obj.escort_wait")
+    return Localization.format("obj.escort_progress", {
+        "percent": percent, "hp": health, "max": max_health, "state": state
+    })
 
 func get_sync_state() -> Dictionary:
     return {

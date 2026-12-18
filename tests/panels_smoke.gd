@@ -31,13 +31,11 @@ func _test_settings() -> void:
     var panel := SETTINGS_SCENE.instantiate()
     add_child(panel)
     await get_tree().process_frame
-    _check("settings_builds", panel.get_node_or_null("Center/Frame/Margin/Body/Rows") != null)
+    _check("settings_builds", panel.find_child("Rows", true, false) != null)
     _check("settings_hidden_by_default", not panel.visible)
     panel.open()
     _check("settings_opens", panel.visible)
-    var master: HSlider = panel.get_node_or_null(
-        "Center/Frame/Margin/Body/Rows/Row_Master/Slider_Master"
-    )
+    var master: HSlider = panel.find_child("Slider_Master", true, false) as HSlider
     _check("settings_has_master", master != null)
     if master != null:
         master.value = 0.4

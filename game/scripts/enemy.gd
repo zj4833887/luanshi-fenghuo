@@ -100,6 +100,18 @@ const AFFIX_TINTS := {
 }
 const AFFIX_TINT_BLEND := 0.45
 
+## v10 elite art: any affixed elite swaps to the dedicated elite_general set
+## and overlays the matching 256x420 affix layer as a child of the sprite so
+## flips, scaling and foot baseline stay locked to the base art.
+const ELITE_ART_ID := "elite_general"
+const ELITE_ART_DIR := "res://assets/actors/elite_general/"
+const AFFIX_OVERLAYS := {
+    "shielded": "affix_shield.png",
+    "frenzied": "affix_berserk.png",
+    "summoner": "affix_summon.png",
+    "fire_arrows": "affix_fire_arrow.png",
+}
+
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var visual: Polygon2D = get_node_or_null("Visual")
 
@@ -108,6 +120,8 @@ const AFFIX_TINT_BLEND := 0.45
 ## example the shieldman, which reuses the blue infantry frames) still read as
 ## a different unit at a glance.
 @export var art_tint: Color = Color(1, 1, 1, 1)
+
+var _affix_overlay: Sprite2D = null
 
 func _ready() -> void:
     _roll_flank_profile()
@@ -169,9 +183,7 @@ func _build_depth_shadow() -> void:
 func _apply_enemy_art() -> void:
     if sprite == null or not sprite.has_method("set_actor_id"):
         return
-    var art := art_id
-    if art == "":
-        art = str(get_meta("art_id", ""))
+    var art := _desired_art_id()
     if art == "":
         return
     sprite.display_height = 168.0
@@ -180,6 +192,15 @@ func _apply_enemy_art() -> void:
         if visual != null:
             visual.visible = false
         sprite.modulate = art_tint
+
+func _desired_art_id() -> String:
+    var affix_id := str(get_meta("affix_id", ""))
+    if AFFIX_OVERLAYS.has(affix_id) and ResourceLoader.exists(ELITE_ART_DIR + "idle_strip.png"):
+        return ELITE_ART_ID
+    var art := art_id
+    if art == "":
+        art = str(get_meta("art_id", ""))
+    return art
 
 func _draw() -> void:
     _draw_affix_marker()
@@ -729,6 +750,7 @@ func _chapter_from_selection(chapter_id: String) -> int:
 
 func refresh_affix_visual() -> void:
     var affix_id := str(get_meta("affix_id", ""))
+    _refresh_elite_art()
     if visual != null:
         match affix_id:
             "shielded":
@@ -742,6 +764,34 @@ func refresh_affix_visual() -> void:
     _refresh_art_modulate()
     if is_inside_tree():
         queue_redraw()
+
+func _refresh_elite_art() -> void:
+    if sprite != null and sprite.has_method("set_actor_id"):
+        var wanted := _desired_art_id()
+        if wanted != "" and sprite.actor_id != wanted:
+            _apply_enemy_art()
+    _refresh_affix_overlay()
+
+## The overlay is parented to the animated sprite so it automatically inherits
+## the base actor's scale, foot offset and flip without any per-frame syncing.
+func _refresh_affix_overlay() -> void:
+    var affix_id := str(get_meta("affix_id", ""))
+    var file: String = str(AFFIX_OVERLAYS.get(affix_id, ""))
+    if file == "" or not ResourceLoader.exists(ELITE_ART_DIR + file):
+        if _affix_overlay != null and is_instance_valid(_affix_overlay):
+            _affix_overlay.visible = false
+        return
+    if _affix_overlay == null or not is_instance_valid(_affix_overlay):
+        _affix_overlay = Sprite2D.new()
+        _affix_overlay.name = "AffixOverlay"
+        _affix_overlay.centered = true
+        _affix_overlay.hframes = 1
+        _affix_overlay.vframes = 1
+        _affix_overlay.z_index = 1
+        _affix_overlay.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+        sprite.add_child(_affix_overlay)
+    _affix_overlay.texture = load(ELITE_ART_DIR + file) as Texture2D
+    _affix_overlay.visible = true
 
 ## Called by EnemyAffix once the elite's health has been scaled. The shield is a
 ## share of the final health pool so it stays meaningful across chapter tiers

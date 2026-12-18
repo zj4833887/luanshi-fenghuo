@@ -76,6 +76,12 @@ var downed_hint: Label
 var downed_bar: ProgressBar
 var teammate_down_panel: Panel
 var teammate_down_label: Label
+var subtitle_panel: Panel
+var subtitle_label: Label
+var _subtitle_time_left: float = 0.0
+var _subtitle_duration: float = 3.0
+var _downed_seen: Dictionary = {}
+var _boss_signal_bound: Node = null
 var dialogue_layer: Control = null
 
 var objective_manager: Node = null
@@ -313,6 +319,39 @@ func _build_ui() -> void:
     talisman_bar.visible = true
     skill_bar.visible = true
     rage_bar.visible = true
+
+    # Event subtitles ------------------------------------------------------
+    subtitle_panel = _chip_panel(root, Vector2(880, 48), Color(0.72, 0.58, 0.28, 0.95))
+    _anchor(subtitle_panel, 0.5, 1.0, 0.5, 1.0, -440, -208, 440, -160)
+    subtitle_panel.visible = false
+    subtitle_label = _label(subtitle_panel, "", 20, Color(1.0, 0.93, 0.78),
+        Vector2(16, 0), Vector2(848, 48), HORIZONTAL_ALIGNMENT_CENTER)
+    subtitle_label.clip_text = true
+
+## Shows a short text prompt for events that already have a sound cue (boss
+## phase, downed, revived, death). Gated by the accessibility subtitles toggle.
+func show_subtitle(text: String, duration: float = 3.0) -> void:
+    if text == "" or subtitle_panel == null:
+        return
+    if GameSettings != null and not GameSettings.subtitles_enabled:
+        subtitle_panel.visible = false
+        _subtitle_time_left = 0.0
+        return
+    subtitle_label.text = text
+    subtitle_panel.visible = true
+    _subtitle_duration = maxf(duration, 0.4)
+    _subtitle_time_left = _subtitle_duration
+
+func _tick_subtitle(delta: float) -> void:
+    if subtitle_panel == null or not subtitle_panel.visible:
+        return
+    if GameSettings != null and not GameSettings.subtitles_enabled:
+        subtitle_panel.visible = false
+        _subtitle_time_left = 0.0
+        return
+    _subtitle_time_left = maxf(_subtitle_time_left - delta, 0.0)
+    if _subtitle_time_left <= 0.0:
+        subtitle_panel.visible = false
 
 
 func _panel(parent: Control, panel_size: Vector2, accent: Color) -> Panel:
@@ -580,6 +619,8 @@ func _connect_single_player(player_node: Node) -> void:
         player_node.downed_state_changed.connect(
             _on_player_downed_state_changed.bind(player_node)
         )
+    if player_node.has_signal("revived"):
+        player_node.revived.connect(_on_player_revived.bind(player_node))
     if player_node.has_signal("owner_ready"):
         player_node.owner_ready.connect(_on_player_owner_ready.bind(player_node))
     if player_node.get("is_local_player") == true and player == null:
@@ -593,11 +634,14 @@ func _connect_single_player(player_node: Node) -> void:
 func _refresh_player_identity(player_node: Node) -> void:
     var character_id := str(player_node.get("character_id"))
     var character := CharacterDatabase.get_character(character_id)
-    player_name_label.text = str(character.get("name", "武将"))
+    player_name_label.text = Localization.t_or("character.%s.name" % character_id,
+            str(character.get("name", "武将")))
     var passive: Dictionary = character.get("passive", {})
-    var role_text := str(character.get("role", ""))
+    var role_text := Localization.t_or("character.%s.role" % character_id,
+            str(character.get("role", "")))
     if not passive.is_empty():
-        role_text = "%s · %s" % [str(passive.get("name", "")), role_text]
+        role_text = "%s · %s" % [Localization.t_or("character.%s.passive_name" % character_id,
+                str(passive.get("name", ""))), role_text]
     player_role_label.text = role_text
     var portrait_name := str(PLAYER_PORTRAITS.get(character_id, "guanyu"))
     var portrait_path := "res://assets/portraits/%s.png" % portrait_name
@@ -703,14 +747,15 @@ func _process(_delta: float) -> void:
             element_label.text = "五行：%s 三件套" % "、".join(active_names)
     if objective_manager != null and objective_manager.has_signal("objective_progress"):
         var objective_text := str(objective_manager.get_progress_text())
-        objective_label.text = objective_text if objective_text != "" else "清剿敌军 · 击败敌将"
+        objective_label.text = objective_text if objective_text != "" else Localization.t("obj.default")
     if point_general_platform != null and is_instance_valid(point_general_platform):
         if point_general_platform.is_completed:
-            objective_label.text = "点将完成，Boss 已现身"
+            objective_label.text = Localization.t("obj.rally_done")
         else:
-            objective_label.text = "点将台充能 %.0f%%（站入圈内坚守）" % (
-                point_general_platform.progress / 18.0 * 100.0
-            )
+            objective_label.text = Localization.format("obj.rally_charge", {
+                "percent": int(point_general_platform.progress / 18.0 * 100.0)
+            })
+    _tick_subtitle(_delta)
     _refresh_downed_overlay(_delta)
 
 func _room_manager_ref() -> Node:
@@ -830,9 +875,23 @@ func _refresh_downed_overlay(delta: float = 0.0) -> void:
     teammate_down_label.text = "\n".join(lines)
 
 func _on_player_downed_state_changed(
-    _is_downed: bool, _remaining: float, _progress: float, _player_node: Node
+    is_downed: bool, _remaining: float, _progress: float, player_node: Node
 ) -> void:
+    var was_downed := bool(_downed_seen.get(player_node, false))
+    _downed_seen[player_node] = is_downed
     _refresh_downed_overlay()
+    if is_downed and not was_downed:
+        if player_node == player:
+            var solo := not _has_teammate()
+            show_subtitle(Localization.t(
+                "hud.subtitle_downed_solo" if solo else "hud.subtitle_downed"
+            ), 3.2)
+        else:
+            var who := Localization.t_or(
+                "character.%s.name" % str(player_node.get("character_id")),
+                str(player_node.get("character_name"))
+            )
+            show_subtitle(Localization.format("hud.subtitle_teammate_downed", {"name": who}), 3.2)
 
 
 func setup_objective(manager: Node) -> void:
@@ -851,6 +910,7 @@ func show_boss_bar(boss: Node) -> void:
         boss_panel.visible = false
         return
     boss_panel.visible = true
+    _bind_boss_phase_signal(boss)
     boss_bar.max_value = boss.maximum_health
     boss_bar.value = boss.current_health
     var title := ""
@@ -868,11 +928,40 @@ func show_boss_bar(boss: Node) -> void:
     if ResourceLoader.exists(portrait_path):
         boss_portrait.texture = load(portrait_path)
 
+## Boss phase two is announced by a roar + screen flash; mirror it as a
+## subtitle so deaf / muted players get the same warning.
+func _bind_boss_phase_signal(boss: Node) -> void:
+    if boss == null or _boss_signal_bound == boss:
+        return
+    _boss_signal_bound = boss
+    if boss.has_signal("boss_phase_changed") \
+            and not boss.boss_phase_changed.is_connected(_on_boss_phase_changed):
+        boss.boss_phase_changed.connect(_on_boss_phase_changed)
+
+func _on_boss_phase_changed(phase: int) -> void:
+    if phase < 2:
+        return
+    var raw_name := boss_label.text.split(" · ")[0] if boss_label != null else ""
+    var boss_id := ""
+    if _boss_signal_bound != null and is_instance_valid(_boss_signal_bound):
+        boss_id = str(_boss_signal_bound.get("boss_id"))
+    var intro := ""
+    if boss_id != "":
+        raw_name = Localization.t_or("boss.%s.name" % boss_id, raw_name)
+        intro = Localization.t_or("boss.%s.phase2" % boss_id, "")
+    if intro == "":
+        intro = Localization.t("hud.subtitle_boss_phase")
+    show_subtitle("%s  ·  %s" % [raw_name, intro], 3.5)
+
+func _on_player_revived(_health_restored: int, player_node: Node) -> void:
+    if player_node == player:
+        show_subtitle(Localization.t("hud.subtitle_revived"), 2.4)
+
 
 func show_level_name(text: String) -> void:
     level_label.text = text
     if objective_label.text == "":
-        objective_label.text = "清剿敌军 · 击败敌将"
+        objective_label.text = Localization.t("obj.default")
 
 
 func update_boss_bar(boss: Node) -> void:
@@ -926,6 +1015,8 @@ func _refresh_health_text(player_node: Node) -> void:
 
 
 func _on_player_died(player_node: Node) -> void:
+    _downed_seen[player_node] = false
+    show_subtitle(Localization.t("hud.subtitle_died"), 3.0)
     if player_node != player:
         return
     health_bar.value = 0

@@ -17,7 +17,9 @@ func _ready() -> void:
         "cycle": GameState.cycle_count + 1,
         "difficulty": GameState.selected_difficulty
     }))
-    UIFactory.add_back_button(self, Localization.t("select.back"), _on_back_pressed)
+    var back_button := UIFactory.add_back_button(
+        self, Localization.t("select.back"), _on_back_pressed
+    )
     _add_control_hint()
 
     var first_button: Button = null
@@ -43,6 +45,7 @@ func _ready() -> void:
         chapter_buttons.append(button)
         if first_button == null:
             first_button = button
+    chapter_buttons.append(back_button)
     UIFactory.link_focus_vertical(chapter_buttons)
     if unlocked_count == 0:
         status_label.text = Localization.t("select.empty")

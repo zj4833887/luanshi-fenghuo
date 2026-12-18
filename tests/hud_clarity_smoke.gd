@@ -67,14 +67,21 @@ func _ready() -> void:
 
         # 直接进入终点房，才应显示"最后一间"。
         var nodes: Array = rooms.get("nodes")
-        var finale_id := -1
-        for node in nodes:
-            var kind := str(node.get("kind", ""))
-            if kind == "boss" or kind == "exit":
-                finale_id = int(node.get("id", -1))
+        var graph: Dictionary = rooms.get("graph")
+        var finale_id := int(graph.get("finale_id", -1))
+        if finale_id < 0:
+            for node in nodes:
+                var kind := str(node.get("kind", ""))
+                if kind == "boss" or kind == "exit":
+                    finale_id = int(node.get("id", -1))
         if finale_id >= 0:
+            var finale_index := nodes.size() - 1
+            for index in nodes.size():
+                if int(nodes[index].get("id", -1)) == finale_id:
+                    finale_index = index
+                    break
             rooms.set("current_node_id", finale_id)
-            rooms.set("current_room", nodes.size() - 1)
+            rooms.set("current_room", finale_index)
         await get_tree().process_frame
         await get_tree().process_frame
         _check("hud_room_last_hint", room_hint != null and room_hint.text.contains("最后一间"))

@@ -2,6 +2,7 @@ extends Control
 
 const ItemDatabase := preload("res://game/scripts/item_database.gd")
 const CombatOverlay := preload("res://game/scripts/ui/combat_readability_overlay.gd")
+const Localization := preload("res://game/scripts/meta/localization.gd")
 
 const COLS := 6
 const ROWS := 4
@@ -438,10 +439,15 @@ func _show_tooltip(index: int) -> void:
         _hide_tooltip()
         return
     var rarity := _rarity_of(item)
-    _tooltip_name.text = str(item.get("name", "未知道具"))
-    _tooltip_rarity.text = "稀有度 · %s" % str(rarity["label"])
+    var item_id := str(item.get("id", ""))
+    _tooltip_name.text = Localization.data("item", item_id, "name",
+            str(item.get("name", Localization.t("item.unknown"))))
+    var rarity_key := "rarity.%s" % str(item.get("rarity", "白"))
+    _tooltip_rarity.text = Localization.format("item.rarity_format", {
+        "rarity": Localization.t_or(rarity_key, str(rarity["label"]))
+    })
     _tooltip_rarity.add_theme_color_override("font_color", rarity["color"])
-    _tooltip_desc.text = str(item.get("description", ""))
+    _tooltip_desc.text = Localization.data("item", item_id, "desc", str(item.get("description", "")))
     _tooltip.visible = true
     _tooltip.size = Vector2(360, 176)
 

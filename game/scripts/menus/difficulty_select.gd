@@ -15,7 +15,10 @@ const DIFFICULTY_COLORS := [
 
 func _ready() -> void:
     UIFactory.style_screen(self, "res://assets/backgrounds/chapter1.png")
-    UIFactory.add_back_button(self, Localization.t("difficulty.back"), _on_back_pressed)
+    var back_button := UIFactory.add_back_button(
+        self, Localization.t("difficulty.back"), _on_back_pressed
+    )
+    var focus_buttons: Array[Control] = []
     var first_button: Button = null
     for difficulty_index in range(1, 6):
         var unlocked: bool = difficulty_index <= clampi(Progression.unlocked_difficulty, 1, 5)
@@ -69,12 +72,19 @@ func _ready() -> void:
             )
             button.pressed.connect(_on_difficulty_selected.bind(difficulty_index))
             UIFactory.prepare_button(button, Vector2(0, 54))
+            focus_buttons.append(button)
             if first_button == null:
                 first_button = button
         else:
             button.text = Localization.t("difficulty.locked")
             button.disabled = true
         box.add_child(button)
+    UIFactory.link_focus_horizontal(focus_buttons)
+    for button in focus_buttons:
+        button.focus_neighbor_bottom = button.get_path_to(back_button)
+    if not focus_buttons.is_empty():
+        back_button.focus_neighbor_top = back_button.get_path_to(focus_buttons[0])
+        back_button.focus_previous = back_button.get_path_to(focus_buttons[focus_buttons.size() - 1])
     if first_button != null:
         first_button.grab_focus()
 

@@ -1,4 +1,5 @@
 extends Node2D
+const Localization := preload("res://game/scripts/meta/localization.gd")
 
 signal charge_completed
 
@@ -79,12 +80,12 @@ func _refresh_visual() -> void:
     if is_completed:
         ring.color = Color(0.83, 0.63, 0.09, 0.6)
         banner.color = Color(0.75, 0.22, 0.22, 1.0)
-        label.text = "点将完成"
+        label.text = Localization.t("obj.point_done")
     elif is_active:
         ring.color = Color(0.83, 0.63, 0.09, 0.24 + 0.35 * ratio)
         banner.color = Color(0.75, 0.22, 0.22, 0.55 + 0.45 * ratio)
-        label.text = "点将充能 %.0f%%" % (ratio * 100.0)
+        label.text = Localization.format("obj.point_charge", {"percent": "%.0f" % (ratio * 100.0)})
     else:
         ring.color = Color(0.83, 0.63, 0.09, 0.16)
         banner.color = Color(0.55, 0.28, 0.22, 0.8)
-        label.text = "靠近点将台开始充能"
+        label.text = Localization.t("obj.point_approach")

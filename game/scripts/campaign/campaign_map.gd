@@ -173,7 +173,23 @@ func _show_layer() -> void:
         chapter_button.pressed.connect(_on_open_chapter_selector)
         options_box.add_child(chapter_button)
     _refresh_preview()
+    _link_option_focus()
     UIFactory.focus_first(options_box)
+
+## Explicit vertical chain: every level card, then the extra action buttons,
+## then the back button, wrapping back to the first card. Without this the
+## d-pad could jump to the preview/back button and skip a card on some layouts.
+func _link_option_focus() -> void:
+    var chain: Array = []
+    for child in options_box.get_children():
+        if child is Button:
+            var button := child as Button
+            if button.visible and not button.disabled and button.focus_mode != Control.FOCUS_NONE:
+                chain.append(button)
+    var back_button := get_node_or_null("BackButton") as Button
+    if back_button != null:
+        chain.append(back_button)
+    UIFactory.link_focus_vertical(chain)
 
 func _build_layer_cards(layer_index: int) -> Array:
     var chapter := LevelDatabase.get_chapter(chapter_id)
@@ -290,9 +306,11 @@ func _create_level_card(level: Dictionary) -> Button:
     button.add_theme_color_override("font_color", Color(0.94, 0.92, 0.86))
     button.add_theme_color_override("font_hover_color", Color(1.0, 0.94, 0.78))
     var stars := "★".repeat(clampi(difficulty, 0, 5)) if difficulty > 0 else "—"
+    var level_name := Localization.data("level", str(level.get("id", "")), "",
+            str(level.get("name", Localization.t("map.type.level"))))
     button.text = Localization.format("map.card", {
         "icon": _get_type_icon(level_type),
-        "name": str(level.get("name", Localization.t("map.type.level"))),
+        "name": level_name,
         "type": _get_type_display(level_type),
         "stars": stars,
         "objective": _objective_label(objective)
@@ -301,7 +319,7 @@ func _create_level_card(level: Dictionary) -> Button:
     button.add_theme_stylebox_override("hover", UIFactory.make_card_style(accent, true))
     button.add_theme_stylebox_override("focus", UIFactory.make_card_style(accent, true))
     button.add_theme_stylebox_override("pressed", UIFactory.make_card_style(accent, true))
-    button.set_meta("level_name", str(level.get("name", "")))
+    button.set_meta("level_name", level_name)
     button.set_meta("level_type", level_type)
     button.set_meta("level_objective", objective)
     button.set_meta("level_difficulty", difficulty)

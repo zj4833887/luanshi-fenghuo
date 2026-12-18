@@ -11,6 +11,7 @@ const DEFAULT_LANGUAGE := "zh"
 const SUPPORTED_LANGUAGES := ["zh", "en"]
 const LANGUAGE_LABELS := ["简体中文", "English"]
 const CSV_PATH := "res://data/i18n.csv"
+const DataStrings := preload("res://game/scripts/meta/localization_data.gd")
 
 const STRINGS := {
     "menu.kicker": ["THREE KINGDOMS · CO-OP ROGUELITE", "THREE KINGDOMS · CO-OP ROGUELITE"],
@@ -281,6 +282,8 @@ const STRINGS := {
     "settings.quality": ["画质", "Quality"],
     "settings.frame_cap": ["帧率上限", "Frame Cap"],
     "settings.accessibility": ["辅助", "Accessibility"],
+    "settings.ui_scale": ["界面缩放", "UI Scale"],
+    "settings.subtitles": ["提示字幕", "Event Subtitles"],
     "settings.shake": ["震屏强度", "Screen Shake"],
     "settings.damage_numbers": ["伤害数字", "Damage Numbers"],
     "settings.controls": ["操作", "Controls"],
@@ -318,6 +321,12 @@ const STRINGS := {
     ],
     "hud.gold": ["金币: {value}", "Gold: {value}"],
     "hud.items": ["道具: {count}", "Items: {count}"],
+    "hud.subtitle_boss_phase": ["进入第二阶段！", "enters phase two!"],
+    "hud.subtitle_downed": ["你已倒地！等待队友救援", "You are downed! Wait for a teammate to revive you."],
+    "hud.subtitle_downed_solo": ["你已倒地！无人救援", "You are downed! No one can revive you."],
+    "hud.subtitle_teammate_downed": ["{name} 倒地了！快去救援", "{name} is downed! Go revive them."],
+    "hud.subtitle_revived": ["已被救起，重新投入战斗！", "Revived! Back in the fight!"],
+    "hud.subtitle_died": ["已阵亡", "You have fallen."],
 }
 
 static var _entries: Dictionary = {}
@@ -355,6 +364,12 @@ static func _ensure_loaded() -> void:
         _entries[str(key)] = {
             "zh": str(pair[0]) if pair.size() > 0 else str(key),
             "en": str(pair[1]) if pair.size() > 1 else str(pair[0]),
+        }
+    for key in DataStrings.DATA_STRINGS.keys():
+        var data_pair: Array = DataStrings.DATA_STRINGS[key]
+        _entries[str(key)] = {
+            "zh": str(data_pair[0]) if data_pair.size() > 0 else str(key),
+            "en": str(data_pair[1]) if data_pair.size() > 1 else str(data_pair[0]),
         }
     var file := FileAccess.open(CSV_PATH, FileAccess.READ)
     if file == null:
@@ -412,6 +427,22 @@ static func translate(key: String, language: String = "") -> String:
 
 static func t(key: String) -> String:
     return translate(key)
+
+## Translate when the key exists, otherwise return the caller's fallback
+## (usually the Chinese literal from a data table). Used for data-driven
+## strings so an untranslated row never shows a raw key on screen.
+static func t_or(key: String, fallback: String, language: String = "") -> String:
+    _ensure_loaded()
+    if _entries.has(key):
+        return translate(key, language)
+    return fallback
+
+static func data(prefix: String, id: String, field: String, fallback: String = "",
+        language: String = "") -> String:
+    var key := "%s.%s" % [prefix, id]
+    if field != "":
+        key += "." + field
+    return t_or(key, fallback, language)
 
 static func format(key: String, args: Dictionary, language: String = "") -> String:
     var text := translate(key, language)

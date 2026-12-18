@@ -7,6 +7,11 @@ const CAMPAIGN_MAP := preload("res://game/scenes/menus/campaign_map.tscn")
 const PAUSE_MENU := preload("res://game/scenes/ui/pause_menu.tscn")
 const RESULT_V2 := preload("res://game/scenes/ui/result_screen_v2.tscn")
 const RESULT_CLASSIC := preload("res://game/scenes/ui/result_screen.tscn")
+const Localization := preload("res://game/scripts/meta/localization.gd")
+const DataStrings := preload("res://game/scripts/meta/localization_data.gd")
+const CODEX_SCREEN := preload("res://game/scenes/menus/codex_screen.tscn")
+const INVENTORY_PANEL := preload("res://game/scenes/ui/inventory_panel.tscn")
+const DIALOGUE_BOX := preload("res://game/scenes/story/dialogue_box.tscn")
 
 var _checks: Array[String] = []
 var _failed: int = 0
@@ -28,6 +33,12 @@ func _ready() -> void:
     await _check_pause_menu()
     await _check_result_v2()
     await _check_result_classic()
+    _check_data_tables()
+    await _check_codex_en()
+    await _check_inventory_en()
+    await _check_dialogue_en()
+    await _check_map_level_names()
+    await _check_zh_data_spots()
 
     GameSettings.set_language(original_language)
     Progression.unlocked_difficulty = original_difficulty
@@ -180,6 +191,149 @@ func _free_scene(scene: Node) -> void:
     scene.queue_free()
     await get_tree().process_frame
     await get_tree().process_frame
+
+## Every data-driven string (levels, items, bosses, enemies, dialogue, codex,
+## objective text) must have both a zh and an en value, and the en value must
+## not leak CJK characters.
+func _check_data_tables() -> void:
+    var keys: Array = DataStrings.DATA_STRINGS.keys()
+    _check("data_key_count", keys.size() >= 440)
+    var missing := 0
+    var cjk_in_en := 0
+    for key in keys:
+        var pair: Array = DataStrings.DATA_STRINGS[key]
+        if pair.size() < 2 or str(pair[0]).strip_edges() == "" or str(pair[1]).strip_edges() == "":
+            missing += 1
+            continue
+        if _has_cjk(str(pair[1])):
+            cjk_in_en += 1
+            print("CJK_IN_EN %s => %s" % [str(key), str(pair[1])])
+    _check("data_bilingual_non_empty", missing == 0)
+    _check("data_en_no_cjk", cjk_in_en == 0)
+    _check("level_spot_en", Localization.translate("level.c1_camp", "en") == "Yellow Turban Camp")
+    _check("level_spot_zh", Localization.translate("level.c1_camp", "zh") == "黄巾营地")
+    _check("item_spot_en", Localization.translate("item.G01.name", "en") == "Sharpened Arrowhead")
+    _check("item_desc_spot_en", Localization.translate("item.G01.desc", "en").contains("80% ATK"))
+    _check("enemy_spot_en", Localization.translate("enemy.spearman", "en") == "Yellow Turban Spearman")
+    _check("boss_spot_en", Localization.translate("boss.lvbu.name", "en") == "Lü Bu")
+    _check("dialogue_spot_en",
+        Localization.translate("dialogue.chapter1_intro.0.text", "en").contains("Blue Heaven"))
+    _check("objective_format_en",
+        Localization.format("obj.survive_time", {"elapsed": 12, "total": 45}, "en") == "Survive 12 / 45s")
+
+func _check_codex_en() -> void:
+    var saved_items: Array = Progression.discovered_items.duplicate()
+    var saved_enemies: Array = Progression.discovered_enemies.duplicate()
+    Progression.discovered_items.assign(["G01"])
+    Progression.discovered_enemies.assign(["spearman"])
+    var screen := CODEX_SCREEN.instantiate()
+    get_tree().root.add_child(screen)
+    await get_tree().process_frame
+    await get_tree().process_frame
+    var texts := _collect_label_texts(screen)
+    var joined := "\n".join(texts)
+    _check("codex_back_en", joined.contains("Back to Main Menu"))
+    _check("codex_items_header_en", joined.contains("Item Codex:"))
+    _check("codex_item_name_en", joined.contains("Sharpened Arrowhead"))
+    _check("codex_item_element_en", joined.contains("[Metal]"))
+    _check("codex_enemies_header_en", joined.contains("Enemy Codex:"))
+    _check("codex_enemy_name_en", joined.contains("Yellow Turban Spearman"))
+    _check("codex_undiscovered_en", joined.contains("??? (Not Encountered)"))
+    _check("codex_challenges_en", joined.contains("Challenges & Records")
+        and joined.contains("First Victory") and joined.contains("Century Slayer"))
+    _check("codex_record_en", joined.contains("Highest Cycle:"))
+    if _has_cjk(joined):
+        for text in texts:
+            if _has_cjk(text):
+                print("CJK_CODEX %s" % text)
+    _check("codex_no_cjk_in_en", not _has_cjk(joined))
+    await _free_scene(screen)
+    Progression.discovered_items.assign(saved_items)
+    Progression.discovered_enemies.assign(saved_enemies)
+
+func _check_inventory_en() -> void:
+    var panel := INVENTORY_PANEL.instantiate()
+    get_tree().root.add_child(panel)
+    await get_tree().process_frame
+    panel.call("set_item_ids", ["G01"])
+    await get_tree().process_frame
+    panel.call("open")
+    await get_tree().process_frame
+    panel.call("_show_tooltip", 0)
+    await get_tree().process_frame
+    var name_label := panel.get("_tooltip_name") as Label
+    var desc_label := panel.get("_tooltip_desc") as Label
+    var rarity_label := panel.get("_tooltip_rarity") as Label
+    _check("inventory_item_name_en", name_label != null and name_label.text == "Sharpened Arrowhead")
+    _check("inventory_item_desc_en", desc_label != null and desc_label.text.contains("80% ATK"))
+    _check("inventory_item_rarity_en", rarity_label != null and rarity_label.text == "Rarity · Common")
+    _check("inventory_item_en_no_cjk", name_label != null and not _has_cjk(name_label.text)
+        and desc_label != null and not _has_cjk(desc_label.text))
+    panel.call("close")
+    await _free_scene(panel)
+
+func _check_dialogue_en() -> void:
+    var box := DIALOGUE_BOX.instantiate()
+    get_tree().root.add_child(box)
+    await get_tree().process_frame
+    box.call("play", "chapter1_intro")
+    await get_tree().process_frame
+    var name_label := box.get_node_or_null("Box/NameLabel") as Label
+    var hint_label := box.get_node_or_null("Box/HintLabel") as Label
+    _check("dialogue_speaker_en", name_label != null and name_label.text == "Guan Yu")
+    _check("dialogue_text_en", str(box.get("_wrapped_line")).contains("Blue Heaven"))
+    _check("dialogue_hint_en", hint_label != null and hint_label.text == "A Continue / B Skip")
+    box.call("skip")
+    await _free_scene(box)
+
+func _check_map_level_names() -> void:
+    var screen := CAMPAIGN_MAP.instantiate()
+    screen.set("chapter_id", "chapter1")
+    get_tree().root.add_child(screen)
+    await get_tree().process_frame
+    await get_tree().process_frame
+    var cards := _find_level_cards(screen.get_node_or_null("OptionsBox"))
+    var joined := ""
+    for card in cards:
+        joined += card.text + "\n"
+    _check("map_level_name_en", joined.contains("Yellow Turban Camp")
+        or joined.contains("Camp Depths") or joined.contains("River Crossing"))
+    _check("map_level_no_cjk_en", not _has_cjk(joined))
+    await _free_scene(screen)
+
+func _check_zh_data_spots() -> void:
+    GameSettings.set_language("zh")
+    await get_tree().process_frame
+    _check("level_spot_back_zh", Localization.t("level.c1_camp") == "黄巾营地")
+    _check("item_spot_back_zh", Localization.t("item.G01.name") == "磨砺箭镞")
+    var box := DIALOGUE_BOX.instantiate()
+    get_tree().root.add_child(box)
+    await get_tree().process_frame
+    box.call("play", "chapter1_intro")
+    await get_tree().process_frame
+    var name_label := box.get_node_or_null("Box/NameLabel") as Label
+    _check("dialogue_speaker_zh", name_label != null and name_label.text == "关羽")
+    box.call("skip")
+    await _free_scene(box)
+    GameSettings.set_language("en")
+    await get_tree().process_frame
+
+func _has_cjk(text: String) -> bool:
+    for index in text.length():
+        var code := text.unicode_at(index)
+        if code >= 0x4E00 and code <= 0x9FFF:
+            return true
+    return false
+
+func _collect_label_texts(root: Node) -> Array[String]:
+    var result: Array[String] = []
+    if root is Label:
+        result.append((root as Label).text)
+    elif root is Button:
+        result.append((root as Button).text)
+    for child in root.get_children():
+        result.append_array(_collect_label_texts(child))
+    return result
 
 func _find_buttons(root: Node) -> Array[Button]:
     var result: Array[Button] = []

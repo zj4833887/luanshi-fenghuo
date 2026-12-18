@@ -100,7 +100,23 @@ static func _make_ember_texture() -> GradientTexture2D:
     return texture
 
 static func apply_theme(root: Control) -> void:
+    if root == null:
+        return
+    if root.theme != null and bool(root.theme.get_meta("luanshi_theme", false)):
+        return
+    root.theme = build_theme()
+
+## Single shared Theme resource (4.2). Built once per process and reused by every
+## screen so menus, panels and HUD stop drifting apart. Kept in code so it is
+## always in sync with the UISkin atlas and the ink/gold palette; callers can
+## still override individual controls where a card needs its own accent.
+static var _shared_theme: Theme = null
+
+static func build_theme() -> Theme:
+    if _shared_theme != null:
+        return _shared_theme
     var theme := Theme.new()
+    theme.set_meta("luanshi_theme", true)
     var serif := SystemFont.new()
     serif.font_names = PackedStringArray([
         "Noto Serif CJK SC", "Source Han Serif SC", "STSong", "SimSun", "Songti SC", "serif",
@@ -115,11 +131,15 @@ static func apply_theme(root: Control) -> void:
     theme.set_constant("shadow_offset_x", "Label", 2)
     theme.set_constant("shadow_offset_y", "Label", 2)
 
-    theme.set_stylebox("normal", "Button", _button_box(Color(0.042, 0.052, 0.062, 0.96), Color(0.38, 0.30, 0.15, 0.95), 1))
-    theme.set_stylebox("hover", "Button", _button_box(Color(0.145, 0.118, 0.072, 1.0), GOLD, 2))
-    theme.set_stylebox("pressed", "Button", _button_box(Color(0.34, 0.075, 0.058, 1.0), Color(0.98, 0.55, 0.30, 1.0), 2))
-    theme.set_stylebox("focus", "Button", _button_box(Color(0.18, 0.145, 0.075, 0.42), Color(1.0, 0.80, 0.36, 1.0), 3))
-    theme.set_stylebox("disabled", "Button", _button_box(Color(0.035, 0.04, 0.045, 0.72), Color(0.16, 0.17, 0.18), 1))
+    theme.set_stylebox("normal", "Button", _atlas_or_flat("button", "button_1",
+        _button_box(Color(0.042, 0.052, 0.062, 0.96), Color(0.38, 0.30, 0.15, 0.95), 1)))
+    theme.set_stylebox("hover", "Button", _atlas_or_flat("button", "button_2",
+        _button_box(Color(0.145, 0.118, 0.072, 1.0), GOLD, 2)))
+    theme.set_stylebox("pressed", "Button", _atlas_or_flat("button", "button_3",
+        _button_box(Color(0.34, 0.075, 0.058, 1.0), Color(0.98, 0.55, 0.30, 1.0), 2)))
+    theme.set_stylebox("focus", "Button", gold_focus_style())
+    theme.set_stylebox("disabled", "Button", _atlas_or_flat("button", "button_5",
+        _button_box(Color(0.035, 0.04, 0.045, 0.72), Color(0.16, 0.17, 0.18), 1)))
     theme.set_color("font_color", "Button", PAPER)
     theme.set_color("font_hover_color", "Button", Color(1.0, 0.90, 0.64))
     theme.set_color("font_pressed_color", "Button", Color(1.0, 0.92, 0.80))
@@ -129,16 +149,89 @@ static func apply_theme(root: Control) -> void:
     theme.set_constant("outline_size", "Button", 3)
     theme.set_font_size("font_size", "Button", 21)
 
-    theme.set_stylebox("panel", "PanelContainer", _panel_box())
-    theme.set_stylebox("panel", "Panel", _panel_box())
+    var panel_style := _atlas_or_flat("panel", "panel_5", _panel_box(), 22)
+    theme.set_stylebox("panel", "PanelContainer", panel_style)
+    theme.set_stylebox("panel", "Panel", panel_style)
 
-    theme.set_stylebox("normal", "CheckButton", _button_box(Color(0.045, 0.058, 0.07, 0.95), Color(0.38, 0.30, 0.15, 0.95), 1))
-    theme.set_stylebox("hover", "CheckButton", _button_box(Color(0.145, 0.118, 0.072, 1.0), GOLD, 2))
-    theme.set_stylebox("pressed", "CheckButton", _button_box(Color(0.28, 0.10, 0.06, 1.0), Color(0.98, 0.55, 0.30, 1.0), 2))
+    theme.set_stylebox("normal", "CheckButton", _atlas_or_flat("button", "button_1",
+        _button_box(Color(0.045, 0.058, 0.07, 0.95), Color(0.38, 0.30, 0.15, 0.95), 1)))
+    theme.set_stylebox("hover", "CheckButton", _atlas_or_flat("button", "button_2",
+        _button_box(Color(0.145, 0.118, 0.072, 1.0), GOLD, 2)))
+    theme.set_stylebox("pressed", "CheckButton", _atlas_or_flat("button", "button_3",
+        _button_box(Color(0.28, 0.10, 0.06, 1.0), Color(0.98, 0.55, 0.30, 1.0), 2)))
     theme.set_stylebox("focus", "CheckButton", gold_focus_style())
     theme.set_color("font_color", "CheckButton", PAPER)
     theme.set_color("font_hover_color", "CheckButton", Color(1.0, 0.90, 0.64))
     theme.set_font_size("font_size", "CheckButton", 19)
+
+    # CheckBox / OptionButton / SpinBox / TabContainer / ScrollBar / Tooltip:
+    # the controls that used to fall back to Godot's grey default skin.
+    theme.set_stylebox("normal", "CheckBox", _atlas_or_flat("button", "button_1",
+        _button_box(Color(0.045, 0.058, 0.07, 0.95), Color(0.38, 0.30, 0.15, 0.95), 1)))
+    theme.set_stylebox("hover", "CheckBox", _atlas_or_flat("button", "button_2",
+        _button_box(Color(0.145, 0.118, 0.072, 1.0), GOLD, 2)))
+    theme.set_stylebox("pressed", "CheckBox", _atlas_or_flat("button", "button_3",
+        _button_box(Color(0.28, 0.10, 0.06, 1.0), Color(0.98, 0.55, 0.30, 1.0), 2)))
+    theme.set_stylebox("focus", "CheckBox", gold_focus_style())
+    theme.set_color("font_color", "CheckBox", PAPER)
+    theme.set_color("font_hover_color", "CheckBox", Color(1.0, 0.90, 0.64))
+    theme.set_color("font_pressed_color", "CheckBox", Color(1.0, 0.92, 0.80))
+    theme.set_color("font_focus_color", "CheckBox", Color(1.0, 0.96, 0.82))
+    theme.set_font_size("font_size", "CheckBox", 19)
+
+    theme.set_stylebox("normal", "OptionButton", _atlas_or_flat("button", "button_1",
+        _button_box(Color(0.042, 0.052, 0.062, 0.96), Color(0.38, 0.30, 0.15, 0.95), 1)))
+    theme.set_stylebox("hover", "OptionButton", _atlas_or_flat("button", "button_2",
+        _button_box(Color(0.145, 0.118, 0.072, 1.0), GOLD, 2)))
+    theme.set_stylebox("pressed", "OptionButton", _atlas_or_flat("button", "button_3",
+        _button_box(Color(0.34, 0.075, 0.058, 1.0), Color(0.98, 0.55, 0.30, 1.0), 2)))
+    theme.set_stylebox("focus", "OptionButton", gold_focus_style())
+    theme.set_stylebox("disabled", "OptionButton", _atlas_or_flat("button", "button_5",
+        _button_box(Color(0.035, 0.04, 0.045, 0.72), Color(0.16, 0.17, 0.18), 1)))
+    theme.set_color("font_color", "OptionButton", PAPER)
+    theme.set_color("font_hover_color", "OptionButton", Color(1.0, 0.90, 0.64))
+    theme.set_color("font_pressed_color", "OptionButton", Color(1.0, 0.92, 0.80))
+    theme.set_color("font_focus_color", "OptionButton", Color(1.0, 0.96, 0.82))
+    theme.set_color("font_disabled_color", "OptionButton", Color(0.36, 0.37, 0.38))
+    theme.set_font_size("font_size", "OptionButton", 19)
+    var popup_style := _atlas_or_flat("panel", "panel_5", _panel_box(), 22)
+    theme.set_stylebox("panel", "PopupMenu", popup_style)
+    theme.set_color("font_color", "PopupMenu", PAPER)
+    theme.set_color("font_hover_color", "PopupMenu", Color(1.0, 0.90, 0.64))
+    theme.set_font_size("font_size", "PopupMenu", 19)
+    theme.set_stylebox("hover", "PopupMenu", _button_box(Color(0.145, 0.118, 0.072, 1.0), GOLD, 1))
+
+    theme.set_stylebox("normal", "SpinBox", _atlas_or_flat("button", "button_1",
+        _button_box(Color(0.025, 0.035, 0.045, 0.92), GOLD_DARK, 1)))
+    theme.set_color("font_color", "SpinBox", PAPER)
+    theme.set_font_size("font_size", "SpinBox", 18)
+
+    var tab_selected := _atlas_or_flat("button", "button_2",
+        _button_box(Color(0.145, 0.118, 0.072, 1.0), GOLD, 2))
+    var tab_unselected := _atlas_or_flat("button", "button_1",
+        _button_box(Color(0.042, 0.052, 0.062, 0.96), Color(0.38, 0.30, 0.15, 0.95), 1))
+    theme.set_stylebox("tab_selected", "TabContainer", tab_selected)
+    theme.set_stylebox("tab_unselected", "TabContainer", tab_unselected)
+    theme.set_stylebox("tab_hovered", "TabContainer", tab_unselected)
+    theme.set_stylebox("tab_focus", "TabContainer", gold_focus_style())
+    theme.set_stylebox("panel", "TabContainer", _atlas_or_flat("panel", "panel_5", _panel_box(), 22))
+    theme.set_color("font_selected_color", "TabContainer", Color(1.0, 0.92, 0.78))
+    theme.set_color("font_unselected_color", "TabContainer", MUTED)
+    theme.set_font_size("font_size", "TabContainer", 19)
+
+    theme.set_stylebox("panel", "ScrollContainer", StyleBoxEmpty.new())
+    theme.set_stylebox("scroll", "VScrollBar", _bar_box(Color(0.02, 0.026, 0.032, 0.9), GOLD_DARK))
+    theme.set_stylebox("grabber", "VScrollBar", _bar_box(Color(0.52, 0.40, 0.18, 0.95), GOLD))
+    theme.set_stylebox("grabber_highlight", "VScrollBar", _bar_box(Color(0.74, 0.56, 0.24, 1.0), GOLD))
+    theme.set_stylebox("grabber_pressed", "VScrollBar", _bar_box(Color(0.90, 0.70, 0.30, 1.0), Color(1.0, 0.86, 0.48)))
+    theme.set_stylebox("scroll", "HScrollBar", _bar_box(Color(0.02, 0.026, 0.032, 0.9), GOLD_DARK))
+    theme.set_stylebox("grabber", "HScrollBar", _bar_box(Color(0.52, 0.40, 0.18, 0.95), GOLD))
+    theme.set_stylebox("grabber_highlight", "HScrollBar", _bar_box(Color(0.74, 0.56, 0.24, 1.0), GOLD))
+    theme.set_stylebox("grabber_pressed", "HScrollBar", _bar_box(Color(0.90, 0.70, 0.30, 1.0), Color(1.0, 0.86, 0.48)))
+
+    theme.set_stylebox("panel", "TooltipPanel", _atlas_or_flat("panel", "panel_3", _panel_box(), 22))
+    theme.set_color("font_color", "TooltipLabel", PAPER)
+    theme.set_font_size("font_size", "TooltipLabel", 16)
 
     theme.set_stylebox("slider", "HSlider", _bar_box(Color(0.02, 0.026, 0.032, 0.95), Color(0.30, 0.24, 0.13)))
     theme.set_stylebox("grabber_area", "HSlider", _bar_box(Color(0.62, 0.46, 0.16), Color(0.90, 0.70, 0.30)))
@@ -154,7 +247,30 @@ static func apply_theme(root: Control) -> void:
     theme.set_stylebox("fill", "ProgressBar", _bar_box(Color(0.66, 0.12, 0.10), Color(0.94, 0.34, 0.20)))
     theme.set_font_size("font_size", "ProgressBar", 14)
     theme.set_color("font_color", "ProgressBar", PAPER)
-    root.theme = theme
+    _shared_theme = theme
+    return theme
+
+## Nine-patch atlas frame when the sliced art exists, else the flat fallback.
+## Margins are scaled to the source art (512x192 buttons, 256x256 panels) so the
+## corner brackets stay crisp instead of stretching.
+static func _atlas_or_flat(
+    category: String,
+    piece: String,
+    fallback: StyleBoxFlat,
+    margin: int = 22
+) -> StyleBox:
+    var style := UISkin.frame_style(category, piece, Color(0, 0, 0, 0), margin >= 22)
+    if style == null:
+        return fallback
+    style.texture_margin_left = margin
+    style.texture_margin_right = margin
+    style.texture_margin_top = margin
+    style.texture_margin_bottom = margin
+    style.content_margin_left = 22.0
+    style.content_margin_right = 22.0
+    style.content_margin_top = 10.0
+    style.content_margin_bottom = 10.0
+    return style
 
 static func prepare_button(button: Button, min_size: Vector2 = Vector2(560, 66)) -> void:
     button.custom_minimum_size = min_size
@@ -458,8 +574,16 @@ static func make_responsive(frame: Control, design_size: Vector2) -> void:
     if viewport != null and not viewport.size_changed.is_connected(apply):
         viewport.size_changed.connect(apply)
     var tree := frame.get_tree()
-    if tree != null:
+    if tree != null and not tree.process_frame.is_connected(apply):
         tree.process_frame.connect(apply, CONNECT_ONE_SHOT)
+    frame.tree_exiting.connect(func() -> void:
+        if viewport != null and is_instance_valid(viewport) \
+                and viewport.size_changed.is_connected(apply):
+            viewport.size_changed.disconnect(apply)
+        if tree != null and is_instance_valid(tree) \
+                and tree.process_frame.is_connected(apply):
+            tree.process_frame.disconnect(apply)
+    )
 
 ## Explicit neighbours keep d-pad / arrow navigation readable even when the
 ## buttons live in nested containers.
