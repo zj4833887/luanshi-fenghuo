@@ -7,6 +7,7 @@ var _music_slider: HSlider
 var _sfx_slider: HSlider
 var _vibration_check: CheckButton
 var _fullscreen_check: CheckButton
+var _keep_awake_check: CheckButton
 var _master_value: Label
 var _music_value: Label
 var _sfx_value: Label
@@ -44,6 +45,7 @@ func _sync_from_settings() -> void:
     _sfx_slider.value = GameSettings.sfx_volume
     _vibration_check.button_pressed = GameSettings.vibration_enabled
     _fullscreen_check.button_pressed = GameSettings.fullscreen
+    _keep_awake_check.button_pressed = GameSettings.keep_awake
     _refresh_value_labels()
 
 func _refresh_value_labels() -> void:
@@ -67,7 +69,7 @@ func _build_ui() -> void:
 
     var frame := Panel.new()
     frame.name = "Frame"
-    frame.custom_minimum_size = Vector2(760, 620)
+    frame.custom_minimum_size = Vector2(760, 700)
     var frame_style := UISkin.frame_style("panel", "panel_2", Color(0, 0, 0, 0), true)
     if frame_style != null:
         frame_style.modulate_color = Color(0.64, 0.59, 0.50)
@@ -135,6 +137,9 @@ func _build_ui() -> void:
 
     _fullscreen_check = _add_toggle_row(rows, "全屏显示", "Fullscreen")
     _fullscreen_check.toggled.connect(_on_fullscreen_toggled)
+
+    _keep_awake_check = _add_toggle_row(rows, "防止休眠", "KeepAwake")
+    _keep_awake_check.toggled.connect(_on_keep_awake_toggled)
 
     var hint := Label.new()
     hint.text = "手柄：方向键切换 · A 确认 · B 返回"
@@ -230,3 +235,7 @@ func _on_vibration_toggled(pressed: bool) -> void:
 func _on_fullscreen_toggled(pressed: bool) -> void:
     if GameSettings != null:
         GameSettings.set_fullscreen(pressed)
+
+func _on_keep_awake_toggled(pressed: bool) -> void:
+    if GameSettings != null:
+        GameSettings.set_keep_awake(pressed)

@@ -86,6 +86,7 @@
 - UI 设计稿：10 张 1920×1080 PNG（总览 + 9 屏），位于 `D:\deepseek\game\UI设计图\2026-12-04\`。
 - 战斗 HUD 头像已补 SVG 剪影，不再是空框。
 - 真 2.5D 竖深原型：`game/scenes/prototype/lane_25d.tscn`，支持八方向走位、脚底排序、纵深攻击判定；**未接主线**。
+- 运行时防休眠：`GameSettings` 默认开启，通过 `DisplayServer.screen_set_keep_on(true)` 阻止系统休眠/熄屏；设置面板可关闭，`tests/keep_awake_smoke.tscn` 覆盖。
 
 ### 验证状态
 
@@ -94,6 +95,7 @@
 - `tests/campaign_smoke.tscn`：88/88 PASS。
 - `tests/objective_escort_burn_smoke.tscn`：23/23 PASS。
 - `tests/shield_authority_smoke.tscn`：13/13 PASS。
+- `tests/keep_awake_smoke.tscn`：6/6 PASS（设置项、持久化、面板开关）。
 - `tests/campaign_map_guard.tscn`：4/4 PASS（祭坛不会单独占满一层）。
 - 大厅双进程：11/11 PASS。
 - 战斗双进程：17/17 PASS。

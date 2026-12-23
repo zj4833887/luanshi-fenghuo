@@ -10,6 +10,7 @@ var music_volume: float = 0.70
 var sfx_volume: float = 0.85
 var vibration_enabled: bool = true
 var fullscreen: bool = false
+var keep_awake: bool = true
 
 func _ready() -> void:
     load_settings()
@@ -24,6 +25,7 @@ func load_settings() -> void:
     sfx_volume = clampf(float(config.get_value("audio", "sfx", sfx_volume)), 0.0, 1.0)
     vibration_enabled = bool(config.get_value("input", "vibration", vibration_enabled))
     fullscreen = bool(config.get_value("display", "fullscreen", fullscreen))
+    keep_awake = bool(config.get_value("display", "keep_awake", keep_awake))
 
 func save_settings() -> void:
     var config := ConfigFile.new()
@@ -32,6 +34,7 @@ func save_settings() -> void:
     config.set_value("audio", "sfx", sfx_volume)
     config.set_value("input", "vibration", vibration_enabled)
     config.set_value("display", "fullscreen", fullscreen)
+    config.set_value("display", "keep_awake", keep_awake)
     config.save(SAVE_PATH)
 
 func apply_all() -> void:
@@ -40,6 +43,7 @@ func apply_all() -> void:
     apply_sfx()
     apply_vibration()
     apply_display()
+    apply_keep_awake()
 
 func apply_master() -> void:
     var bus := AudioServer.get_bus_index("Master")
@@ -68,6 +72,11 @@ func apply_display() -> void:
             DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
         )
 
+func apply_keep_awake() -> void:
+    if DisplayServer.get_name() == "headless":
+        return
+    DisplayServer.screen_set_keep_on(keep_awake)
+
 func set_master(value: float) -> void:
     master_volume = clampf(value, 0.0, 1.0)
     apply_master()
@@ -92,6 +101,15 @@ func set_fullscreen(enabled: bool) -> void:
     fullscreen = enabled
     apply_display()
     save_settings()
+
+func set_keep_awake(enabled: bool) -> void:
+    keep_awake = enabled
+    apply_keep_awake()
+    save_settings()
+
+func _exit_tree() -> void:
+    if DisplayServer.get_name() != "headless":
+        DisplayServer.screen_set_keep_on(false)
 
 static func _to_db(value: float) -> float:
     if value <= 0.001:
