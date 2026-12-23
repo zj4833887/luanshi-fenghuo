@@ -53,7 +53,9 @@ func _ready() -> void:
 
     var killed := 0
     var guard := 0
-    while guard < 4000:
+    var rooms: Node = _scene.get("room_manager")
+    var branches_taken := 0
+    while guard < 6000:
         guard += 1
         if _scene.get("_finished"):
             break
@@ -70,15 +72,26 @@ func _ready() -> void:
             var boss: Node = _scene.get("_boss_node")
             if boss != null and is_instance_valid(boss):
                 boss.call("receive_authority_damage", 100000, player.global_position)
+        # 分支探索：房间清完后必须真的走进一扇门才能继续，测试也要走。
+        if rooms != null and not bool(rooms.get("is_transitioning")):
+            var targets: Array = rooms.call("door_targets")
+            if not targets.is_empty():
+                rooms.call("enter_node", int(targets[0]))
+                branches_taken += 1
+                for _wait in range(90):
+                    await get_tree().physics_frame
+                    if not bool(rooms.get("is_transitioning")):
+                        break
         await get_tree().physics_frame
 
     _check("enemies_were_killed", killed > 0)
+    _check("branches_were_taken", branches_taken > 0)
     _check("level_finished", bool(_scene.get("_finished")))
     var result_screen: Node = _scene.get("result_screen")
     _check("result_screen_shown", result_screen != null and bool(result_screen.get("visible")))
     _check("wave_director_done", str(director.call("get_phase")) == "done")
     _check("progress_advanced", int(Progression.get_chapter_layer("chapter1")) > 0)
-    print("INFO killed=%d waves=%d guard=%d" % [killed, total_waves, guard])
+    print("INFO killed=%d waves=%d branches=%d guard=%d" % [killed, total_waves, branches_taken, guard])
     _finish()
 
 func _check(label: String, ok: bool) -> void:

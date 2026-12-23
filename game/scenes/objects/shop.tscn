@@ -1,7 +1,7 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://game/scripts/objects/shop.gd" id="1_shop"]
-[ext_resource type="Texture2D" path="res://assets/ui/icon/icon_tent.png" id="2_tex"]
+[ext_resource type="Script" path="res://game/scripts/objects/prop_label.gd" id="3_plabel"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_shop"]
 size = Vector2(96, 72)
@@ -14,19 +14,20 @@ script = ExtResource("1_shop")
 [node name="Visual" type="Sprite2D" parent="."]
 position = Vector2(0, 0)
 scale = Vector2(0.5, 0.5)
-texture = ExtResource("2_tex")
+visible = false
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 shape = SubResource("RectangleShape2D_shop")
 
 [node name="Label" type="Label" parent="."]
 offset_left = -110.0
-offset_top = -84.0
+offset_top = -196.0
 offset_right = 110.0
-offset_bottom = -60.0
-theme_override_colors/font_color = Color(0.94, 0.78, 0.38, 1)
+offset_bottom = -168.0
+theme_override_colors/font_color = Color(0.98, 0.86, 0.52, 1)
 theme_override_colors/font_outline_color = Color(0.101961, 0.101961, 0.101961, 1)
-theme_override_constants/outline_size = 4
-theme_override_font_sizes/font_size = 15
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 18
 text = "军需铺"
 horizontal_alignment = 1
+script = ExtResource("3_plabel")

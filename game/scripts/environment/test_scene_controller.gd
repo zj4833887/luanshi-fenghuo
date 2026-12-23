@@ -1,6 +1,7 @@
 extends Node2D
 
 const CharacterDatabase := preload("res://game/scripts/characters/character_database.gd")
+const Localization := preload("res://game/scripts/meta/localization.gd")
 const RESULT_SCREEN_SCENE := preload("res://game/scenes/ui/result_screen.tscn")
 const BOSS_SCENE := preload("res://game/scenes/enemies/boss_generic.tscn")
 const BossDatabase := preload("res://game/scripts/campaign/boss_database.gd")
@@ -16,9 +17,18 @@ const PLAYER_SCENE := preload("res://game/scenes/characters/player.tscn")
 const ItemDatabase := preload("res://game/scripts/item_database.gd")
 const LevelDatabase := preload("res://game/scripts/campaign/level_database.gd")
 const ChapterMechanics := preload("res://game/scripts/environment/chapter_mechanics.gd")
+const BossArena := preload("res://game/scripts/environment/boss_arena.gd")
 const LevelWaveDirector := preload("res://game/scripts/campaign/level_wave_director.gd")
 const RoomManager := preload("res://game/scripts/environment/room_manager.gd")
+const RoomGraph := preload("res://game/scripts/campaign/room_graph.gd")
 const LevelWaves := preload("res://game/scripts/campaign/level_waves.gd")
+const TORCH_FLICKER_SCRIPT := preload("res://game/scripts/environment/torch_flicker.gd")
+const LightingPipeline := preload("res://game/scripts/environment/lighting_pipeline.gd")
+const LightOccluders := preload("res://game/scripts/environment/light_occluders.gd")
+const HeroTraitHost := preload("res://game/scripts/characters/hero_trait_host.gd")
+const DepthFloorScript := preload("res://game/scripts/environment/depth_floor.gd")
+const DepthDressingScript := preload("res://game/scripts/environment/depth_dressing.gd")
+const BACKDROP_BLUR_SHADER := preload("res://game/scripts/vfx/backdrop_blur.gdshader")
 
 const CHAPTER_THEMES := {
     "chapter1": {"sky": Color(0.043, 0.086, 0.110), "ground": Color(0.12, 0.13, 0.13), "accent": Color(0.85, 0.72, 0.25)},
@@ -86,6 +96,7 @@ var _next_coin_id: int = 1
 var _next_prop_id: int = 1
 var _escape_exit: Node2D
 var _defend_gate: Node2D
+var _capture_flag: Node2D
 var _level_choice: Node
 var _choice_options: Array = []
 var _disconnected_player_states: Dictionary = {}
@@ -93,14 +104,22 @@ var _awaiting_resync_after_reconnect: bool = false
 var _parallax_layers: Array = []
 var _parallax_focus_x: float = PARALLAX_ANCHOR_X
 var chapter_mechanics: Node2D
+var boss_arena: Node2D
 var wave_director: Node
 var room_manager: Node
+var lighting_pipeline: Node
+var depth_floor: Node2D = null
+var depth_dressing: Node2D = null
+var _foreground_root: Node2D = null
 
 func _ready() -> void:
     _initialize_seed()
     _apply_level_theme()
     _show_level_name()
-    AudioDirector.play_music("boss" if is_boss_level else "battle")
+    if is_boss_level:
+        AudioDirector.play_boss_music(chapter_id)
+    else:
+        AudioDirector.play_music("battle")
     NetworkManager.player_registered.connect(_on_player_registered)
     NetworkManager.player_removed.connect(_on_player_removed)
     NetworkManager.disconnected_from_host.connect(_on_host_disconnected)
@@ -119,6 +138,7 @@ func _ready() -> void:
         if _is_non_battle_level():
             spawner.set_physics_process(false)
     _setup_players()
+    _play_intro_dialogue()
 
     if NetworkManager.is_network_active():
         if NetworkManager.is_host:
@@ -140,6 +160,9 @@ func _ready() -> void:
         return
 
     _setup_objective()
+    _setup_depth_floor()
+    _setup_depth_dressing()
+    _setup_lighting()
     _setup_wave_director()
     if _can_spawn_authoritative() and not is_curse_altar:
         _generate_props()
@@ -160,6 +183,14 @@ func _ready() -> void:
     result_screen.restart_requested.connect(_request_restart)
     result_screen.map_requested.connect(_request_return_map)
 
+
+## 章节开场对白只在主机/离线播放，客户端跟随主机同步的战斗流程。
+func _play_intro_dialogue() -> void:
+    if NetworkManager.is_network_active() and not NetworkManager.is_host:
+        return
+    _get_hud().show_dialogue_once("%s_intro" % chapter_id, true)
+
+
 func _initialize_seed() -> void:
     if run_seed == 0:
         run_seed = GameState.run_seed
@@ -179,6 +210,8 @@ func _apply_level_theme() -> void:
         background.mouse_filter = Control.MOUSE_FILTER_IGNORE
         background.visible = false
     _setup_battle_backdrop(theme)
+    _setup_foreground_occluders(theme)
+    call_deferred("_upgrade_torch_flames")
     var ground_visual := get_node_or_null("Ground/Visual") as Polygon2D
     if ground_visual != null:
         ground_visual.color = theme["ground"]
@@ -203,7 +236,10 @@ func _apply_level_theme() -> void:
         ])
         marker.add_child(pole)
         var pennant := Polygon2D.new()
-        pennant.color = theme["accent"].darkened(0.45)
+        # Saturated yellow under an additive key light clips to pure white.
+        # Desaturate and drop the value so the pennant reads as dyed cloth.
+        var cloth: Color = theme["accent"]
+        pennant.color = cloth.lerp(Color(0.30, 0.14, 0.06), 0.55).darkened(0.25)
         pennant.polygon = PackedVector2Array([
             Vector2(3, -height + 6.0),
             Vector2(3 + 34.0, -height + 20.0),
@@ -212,7 +248,112 @@ func _apply_level_theme() -> void:
             Vector2(3, -height + 40.0),
         ])
         marker.add_child(pennant)
+        # A darker inner panel keeps the cloth from reading as a flat highlight
+        # sticker once bloom touches the edge.
+        var fold := Polygon2D.new()
+        fold.color = pennant.color.darkened(0.35)
+        fold.polygon = PackedVector2Array([
+            Vector2(3, -height + 20.0),
+            Vector2(3 + 22.0, -height + 27.0),
+            Vector2(3 + 14.0, -height + 37.0),
+            Vector2(3, -height + 34.0),
+        ])
+        marker.add_child(fold)
         decoration_root.add_child(marker)
+
+## Silhouette grass tufts and rocks pinned to the very front of the frame. They
+## give the fight a real foreground plane, which is the single cheapest way to
+## stop a flat 2D scene from reading as a diorama. Drawn in world space above
+## every actor and nudged sideways faster than the camera so they parallax.
+func _setup_foreground_occluders(theme: Dictionary) -> void:
+    var existing := get_node_or_null("ForegroundOccluders") as Node2D
+    if existing != null:
+        existing.queue_free()
+    var root := Node2D.new()
+    root.name = "ForegroundOccluders"
+    root.z_index = 100
+    add_child(root)
+    _foreground_root = root
+    var rng := RandomNumberGenerator.new()
+    rng.seed = hash(level_id) + hash(chapter_id) + 9137
+    var ink := Color(0.035, 0.026, 0.020, 0.95)
+    var rim := theme.get("accent", Color(0.85, 0.72, 0.25)) as Color
+    var x := -260.0
+    while x < PARALLAX_SPAN + 260.0:
+        var tuft := Node2D.new()
+        tuft.position = Vector2(x, 800.0 + rng.randf_range(-6.0, 22.0))
+        var blades := 4 + rng.randi_range(0, 4)
+        for blade in blades:
+            var height := rng.randf_range(30.0, 68.0)
+            var lean := rng.randf_range(-40.0, 40.0)
+            var width := rng.randf_range(3.5, 7.0)
+            var shape := Polygon2D.new()
+            shape.polygon = _blade_polygon(height, lean, width)
+            shape.color = ink
+            tuft.add_child(shape)
+            var edge := Polygon2D.new()
+            edge.polygon = _blade_edge_polygon(height, lean, width)
+            edge.color = Color(rim.r, rim.g, rim.b, 0.16)
+            tuft.add_child(edge)
+        if rng.randf() < 0.28:
+            var rock := Polygon2D.new()
+            var rock_w := rng.randf_range(46.0, 92.0)
+            rock.polygon = PackedVector2Array([
+                Vector2(-rock_w * 0.5, 6.0),
+                Vector2(-rock_w * 0.34, -rock_w * 0.22),
+                Vector2(0.0, -rock_w * 0.34),
+                Vector2(rock_w * 0.32, -rock_w * 0.2),
+                Vector2(rock_w * 0.5, 6.0),
+            ])
+            rock.color = Color(0.035, 0.026, 0.020, 0.94)
+            tuft.add_child(rock)
+            var rock_rim := Polygon2D.new()
+            rock_rim.polygon = PackedVector2Array([
+                Vector2(-rock_w * 0.34, -rock_w * 0.22),
+                Vector2(0.0, -rock_w * 0.34),
+                Vector2(rock_w * 0.32, -rock_w * 0.2),
+                Vector2(rock_w * 0.24, -rock_w * 0.12),
+                Vector2(0.0, -rock_w * 0.24),
+                Vector2(-rock_w * 0.26, -rock_w * 0.14),
+            ])
+            rock_rim.color = Color(rim.r, rim.g, rim.b, 0.20)
+            tuft.add_child(rock_rim)
+        root.add_child(tuft)
+        x += rng.randf_range(150.0, 320.0)
+
+## Tapered, curved blade. Sampling a quadratic curve (instead of a 5-point
+## spike) keeps the silhouette organic at 1080p without needing AA.
+func _blade_polygon(height: float, lean: float, width: float) -> PackedVector2Array:
+    var steps := 9
+    var left_side := PackedVector2Array()
+    var right_side := PackedVector2Array()
+    for index in steps + 1:
+        var t := float(index) / float(steps)
+        var curve := Vector2(lean * t * t, -height * t)
+        var taper := width * pow(1.0 - t, 0.85)
+        var normal := Vector2(1.0, lean * 2.0 * t / maxf(height, 1.0)).normalized()
+        left_side.append(curve - normal * taper)
+        right_side.append(curve + normal * taper)
+    var points := left_side
+    for index in range(right_side.size() - 1, -1, -1):
+        points.append(right_side[index])
+    return points
+
+func _blade_edge_polygon(height: float, lean: float, width: float) -> PackedVector2Array:
+    var steps := 7
+    var points := PackedVector2Array()
+    for index in steps + 1:
+        var t := float(index) / float(steps)
+        var curve := Vector2(lean * t * t, -height * t)
+        var taper := width * pow(1.0 - t, 0.85)
+        var normal := Vector2(1.0, lean * 2.0 * t / maxf(height, 1.0)).normalized()
+        points.append(curve + normal * taper * 0.35)
+    for index in range(steps, -1, -1):
+        var t := float(index) / float(steps)
+        var curve := Vector2(lean * t * t, -height * t)
+        var taper := width * pow(1.0 - t, 0.85)
+        points.append(curve + Vector2(taper * 0.05, 0.0))
+    return points
 
 func _setup_battle_backdrop(theme: Dictionary) -> void:
     var backdrop_layer := get_node_or_null("BattleBackdrop") as CanvasLayer
@@ -302,7 +443,10 @@ func _build_parallax_layers(backdrop_layer: CanvasLayer, key: String) -> bool:
         ground_fill = ColorRect.new()
         ground_fill.name = "GroundFill"
         ground_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        ground_fill.color = CHAPTER_THEMES.get(chapter_id, CHAPTER_THEMES["chapter1"])["ground"]
+        # 底色是「阴影里的泥土」，不是纯黑。之前用 0.055 的近黑，再叠上
+        # screen_grade 的 floor_darken，画面下三分之一直接变成 (0,0,0) 的空洞，
+        # 一眼就是没做完的 demo。留一点暖色底，阴影才有材质。
+        ground_fill.color = Color(0.165, 0.118, 0.082, 1.0)
         root.add_child(ground_fill)
         root.move_child(ground_fill, 0)
     # Tiling ground texture sits on top of the flat fill so the area below the
@@ -324,6 +468,41 @@ func _build_parallax_layers(backdrop_layer: CanvasLayer, key: String) -> bool:
         ground_tile.modulate = Color(1.0, 1.0, 1.0, 1.0)
     else:
         ground_tile.texture = null
+    # The ground band runs to the bottom of the frame. Without a gradient the
+    # repeated tile reads as a flat strip; this fades it into shadow so the
+    # band gains depth and the eye stays on the walk line.
+    var ground_shade := root.get_node_or_null("GroundShade") as TextureRect
+    if ground_shade == null:
+        ground_shade = TextureRect.new()
+        ground_shade.name = "GroundShade"
+        ground_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        ground_shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+        ground_shade.stretch_mode = TextureRect.STRETCH_SCALE
+        ground_shade.anchor_right = 0.0
+        ground_shade.anchor_bottom = 0.0
+        root.add_child(ground_shade)
+        root.move_child(ground_shade, 2)
+    ground_shade.texture = _make_ground_shade_texture()
+    ground_shade.modulate = Color(1.0, 1.0, 1.0, 1.0)
+    # The tiled ground plate begins on a hard opaque row, which reads as a
+    # ruled line straight across the walk line. A short gradient in the
+    # plate's own haze colour dissolves that seam.
+    var ground_seam := root.get_node_or_null("GroundSeam") as TextureRect
+    if ground_seam == null:
+        ground_seam = TextureRect.new()
+        ground_seam.name = "GroundSeam"
+        ground_seam.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        ground_seam.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+        ground_seam.stretch_mode = TextureRect.STRETCH_SCALE
+        ground_seam.anchor_right = 0.0
+        ground_seam.anchor_bottom = 0.0
+        root.add_child(ground_seam)
+        root.move_child(ground_seam, 3)
+    ground_seam.texture = _make_ground_seam_texture()
+    # The near/fore plates now fade out under the walk line, so a haze band on
+    # top of the tile only adds a pale strip. Keep it as a whisper of contact
+    # light instead of a visible ledge.
+    ground_seam.modulate = Color(1.0, 1.0, 1.0, 0.35)
     _parallax_layers.clear()
     for entry in available:
         var definition: Dictionary = entry["definition"]
@@ -342,12 +521,92 @@ func _build_parallax_layers(backdrop_layer: CanvasLayer, key: String) -> bool:
         layer.texture = load(str(entry["path"]))
         var alpha := float(definition.get("alpha", 1.0))
         layer.modulate = Color(1.0, 1.0, 1.0, alpha)
+        layer.material = _make_layer_material(suffix)
         layer.position = Vector2.ZERO
         _parallax_layers.append({
             "node": layer,
             "shift": float(definition.get("shift", 0.0)),
         })
     return true
+
+## Aerial perspective: the further back a plate sits, the blurrier, flatter and
+## cooler it gets. Painted plates are all equally crisp, which is the main
+## reason the parallax read as a stack of posters rather than a landscape.
+func _make_layer_material(suffix: String) -> ShaderMaterial:
+    var settings := {
+        "sky": {"blur": 6.0, "desat": 0.18, "tint": 0.12},
+        "far": {"blur": 4.2, "desat": 0.22, "tint": 0.15},
+        "mid": {"blur": 1.1, "desat": 0.10, "tint": 0.05},
+        "near": {"blur": 0.3, "desat": 0.04, "tint": 0.02},
+        "fore": {"blur": 0.0, "desat": 0.0, "tint": 0.0},
+    }
+    var entry: Dictionary = settings.get(suffix, settings["mid"])
+    var material := ShaderMaterial.new()
+    material.shader = BACKDROP_BLUR_SHADER
+    material.set_shader_parameter("blur_radius", float(entry["blur"]))
+    material.set_shader_parameter("desaturate", float(entry["desat"]))
+    material.set_shader_parameter("aerial_strength", float(entry["tint"]))
+    # The near/fore plates are painted right past the walk line and end on an
+    # opaque row of dirt. Drawn over the tiled ground that row reads as a hard
+    # ruled seam, so fade those two plates out just below the art ground row and
+    # let the tile carry the play field.
+    if suffix == "near" or suffix == "fore":
+        material.set_shader_parameter("ground_fade_start", 0.895)
+        material.set_shader_parameter("ground_fade_end", 1.0)
+    return material
+
+## Vertical gradient laid over the tiled ground so the band darkens toward the
+## bottom of the frame instead of ending in a hard repeated edge.
+func _make_ground_shade_texture() -> GradientTexture2D:
+    var gradient := Gradient.new()
+    # The play field should read as a shadowed plane that recedes, not a lit
+    # orange plate: start with a soft scrim right under the walk line, keep a
+    # sliver of bounce in the middle, and sink to near-black at the frame edge.
+    # The old curve ended at 86% near-black. Combined with screen_grade's
+    # floor_darken and the vignette that multiplied the bottom sixth of the
+    # frame down to literal (0,0,0), which read as a hole in the render. Keep
+    # the recession but stop well short of opaque so the dirt still has grain.
+    # Alpha here is a multiply against the tile, so a near-black scrim at 0.52
+    # plus screen_grade's floor_darken and the vignette crushed the bottom
+    # sixth to literal (0,0,0). The scrim now peaks at 0.34 and uses a warm
+    # shadow tone, which keeps the dirt grain readable all the way to the edge.
+    gradient.offsets = PackedFloat32Array([0.0, 0.10, 0.42, 0.72, 1.0])
+    gradient.colors = PackedColorArray([
+        Color(0.16, 0.10, 0.06, 0.22),
+        Color(0.16, 0.10, 0.06, 0.10),
+        Color(0.15, 0.095, 0.058, 0.18),
+        Color(0.14, 0.088, 0.055, 0.27),
+        Color(0.13, 0.082, 0.052, 0.34),
+    ])
+    var texture := GradientTexture2D.new()
+    texture.gradient = gradient
+    texture.fill = GradientTexture2D.FILL_LINEAR
+    texture.fill_from = Vector2(0.0, 0.0)
+    texture.fill_to = Vector2(0.0, 1.0)
+    texture.width = 8
+    texture.height = 256
+    return texture
+
+## Blend band that sits on the ground plate's top edge. It starts in the haze
+## colour the painted terrain ends on and fades out, so the tile looks like it
+## continues the ground instead of being pasted on.
+func _make_ground_seam_texture() -> GradientTexture2D:
+    var gradient := Gradient.new()
+    gradient.offsets = PackedFloat32Array([0.0, 0.30, 0.68, 1.0])
+    gradient.colors = PackedColorArray([
+        Color(0.74, 0.66, 0.54, 0.92),
+        Color(0.70, 0.61, 0.49, 0.55),
+        Color(0.66, 0.56, 0.44, 0.18),
+        Color(0.62, 0.52, 0.40, 0.0),
+    ])
+    var texture := GradientTexture2D.new()
+    texture.gradient = gradient
+    texture.fill = GradientTexture2D.FILL_LINEAR
+    texture.fill_from = Vector2(0.0, 0.0)
+    texture.fill_to = Vector2(0.0, 1.0)
+    texture.width = 8
+    texture.height = 128
+    return texture
 
 func _get_parallax_focus_x() -> float:
     if room_manager != null and is_instance_valid(room_manager):
@@ -379,10 +638,13 @@ func _update_parallax_backdrop(delta: float) -> void:
     var world_per_px := maxf(world_w / art_w, world_h / art_h) * 1.06
     var screen_per_px := world_per_px * zoom
     var ground_screen_y := (PARALLAX_GROUND_WORLD_Y - cam_pos.y) * zoom + viewport_size.y * 0.5
+    _update_foreground_occluders(cam_pos, zoom, viewport_size, ground_screen_y)
 
     var root := _parallax_layers[0]["node"].get_parent() as Control
     var ground_fill := root.get_node_or_null("GroundFill") as ColorRect if root != null else null
     var ground_tile := root.get_node_or_null("GroundTile") as TextureRect if root != null else null
+    var ground_shade := root.get_node_or_null("GroundShade") as TextureRect if root != null else null
+    var ground_seam := root.get_node_or_null("GroundSeam") as TextureRect if root != null else null
     var below_ground := maxf(0.0, viewport_size.y - ground_screen_y)
     if ground_fill != null:
         ground_fill.position = Vector2(0.0, ground_screen_y)
@@ -390,7 +652,17 @@ func _update_parallax_backdrop(delta: float) -> void:
     if ground_tile != null and ground_tile.texture != null:
         ground_tile.position = Vector2(0.0, ground_screen_y)
         ground_tile.size = Vector2(viewport_size.x, below_ground)
-        ground_tile.modulate = Color(1.0, 1.0, 1.0, 0.55)
+        # The tile art is a warm mid-brown; at 0.55 it dominates the frame and
+        # the play field turns into an orange carpet. Keep it as a texture hint
+        # on a dark plane instead.
+        ground_tile.modulate = Color(0.86, 0.76, 0.63, 0.52)
+    if ground_shade != null and ground_shade.texture != null:
+        ground_shade.position = Vector2(0.0, ground_screen_y)
+        ground_shade.size = Vector2(viewport_size.x, below_ground)
+    if ground_seam != null and ground_seam.texture != null:
+        # Overlap the plate slightly so the fade starts above the hard row.
+        ground_seam.position = Vector2(0.0, ground_screen_y - 8.0)
+        ground_seam.size = Vector2(viewport_size.x, 30.0)
 
     for entry in _parallax_layers:
         var layer := entry["node"] as TextureRect
@@ -417,6 +689,120 @@ func _update_parallax_backdrop(delta: float) -> void:
             left_x,
             ground_screen_y - PARALLAX_ART_GROUND_Y * screen_per_px
         )
+
+## Foreground silhouettes live in world space, so they need to slide against the
+## camera faster than the play field. Moving the whole row by a fraction of the
+## camera delta keeps them glued to the frame edge instead of drifting away.
+func _update_foreground_occluders(
+    cam_pos: Vector2, zoom: float, viewport_size: Vector2, ground_screen_y: float
+) -> void:
+    if _foreground_root == null or not is_instance_valid(_foreground_root):
+        return
+    # Sit just under the walk line so the tufts overlap the actors' shins. That
+    # is what sells the depth; anchored at the frame bottom they vanish behind
+    # the HUD instead.
+    var desired_screen_y := ground_screen_y + 96.0
+    var world_y := cam_pos.y + (desired_screen_y - viewport_size.y * 0.5) / zoom
+    var drift := (cam_pos.x - PARALLAX_ANCHOR_X) * 0.14
+    _foreground_root.position = Vector2(drift, world_y - 800.0)
+
+## The palisade draws its flame as flat polygons. Once the room walls exist,
+## swap that block for a flickering glow sprite + point light so the torches
+## read as fire instead of an orange sticker. Runs deferred because the walls
+## are built by RoomManager after the theme pass.
+func _upgrade_torch_flames() -> void:
+    var torches: Array = []
+    _collect_torches(self, torches)
+    for torch in torches:
+        _replace_torch_flame(torch)
+
+func _collect_torches(node: Node, out: Array) -> void:
+    # Match on the authored node name instead of the flame colour: the palette
+    # is tuned per chapter, and a colour match silently stops finding torches
+    # the moment the art is retinted.
+    if node.name == "TorchFlameOuter":
+        out.append(node.get_parent())
+        return
+    for child in node.get_children():
+        _collect_torches(child, out)
+
+func _replace_torch_flame(holder: Node) -> void:
+    if holder == null or holder.has_node("Flicker"):
+        return
+    var anchor := Vector2.ZERO
+    var found := false
+    for child in holder.get_children():
+        if child is Polygon2D:
+            var polygon := child as Polygon2D
+            var is_flame := polygon.name == "TorchFlameOuter" \
+                or polygon.name == "TorchFlameInner" \
+                or polygon.name == "TorchGlow"
+            if is_flame:
+                if not found and polygon.name == "TorchFlameOuter":
+                    for point in polygon.polygon:
+                        anchor += point
+                    anchor /= float(polygon.polygon.size())
+                    found = true
+                polygon.queue_free()
+    if not found:
+        return
+    var flicker := Node2D.new()
+    flicker.name = "Flicker"
+    flicker.set_script(TORCH_FLICKER_SCRIPT)
+    flicker.position = anchor
+    holder.add_child(flicker)
+    var glow := Sprite2D.new()
+    glow.name = "Glow"
+    glow.texture = _make_torch_glow_texture()
+    # 2.4x of a 128px gradient is a 300px halo: it washed the whole palisade
+    # into flat orange. The light should pool at the flame, not flood the wall.
+    glow.scale = Vector2(1.35, 1.35)
+    glow.modulate = Color(1.0, 1.0, 1.0, 0.40)
+    flicker.add_child(glow)
+    var flame := Sprite2D.new()
+    flame.name = "Flame"
+    flame.texture = _make_flame_texture()
+    flame.scale = Vector2(0.52, 0.68)
+    flame.modulate = Color(1.0, 1.0, 1.0, 0.92)
+    flicker.add_child(flame)
+
+func _make_torch_glow_texture() -> GradientTexture2D:
+    var gradient := Gradient.new()
+    gradient.offsets = PackedFloat32Array([0.0, 0.34, 0.68, 1.0])
+    gradient.colors = PackedColorArray([
+        Color(1.0, 0.86, 0.60, 0.42),
+        Color(1.0, 0.62, 0.26, 0.22),
+        Color(1.0, 0.42, 0.14, 0.07),
+        Color(1.0, 0.34, 0.10, 0.0),
+    ])
+    var texture := GradientTexture2D.new()
+    texture.gradient = gradient
+    texture.fill = GradientTexture2D.FILL_RADIAL
+    texture.fill_from = Vector2(0.5, 0.5)
+    texture.fill_to = Vector2(0.5, 0.0)
+    texture.width = 128
+    texture.height = 128
+    return texture
+
+## Teardrop flame: warm core, orange body, faint smoke tip. Drawn into an
+## ImageTexture so it can be tinted and scaled by the flicker node.
+func _make_flame_texture() -> ImageTexture:
+    var size := 64
+    var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
+    for y in size:
+        for x in size:
+            var u := (float(x) + 0.5) / float(size) * 2.0 - 1.0
+            var v := 1.0 - (float(y) + 0.5) / float(size)
+            # Taper toward the top so the silhouette reads as a flame.
+            var width := pow(1.0 - v, 0.72) * 0.92
+            var edge := 1.0 - smoothstep(width * 0.62, width, absf(u))
+            if v > 0.98 or v < 0.02:
+                edge = 0.0
+            var core := 1.0 - smoothstep(0.0, width * 0.5, absf(u))
+            var hot := clampf((v - 0.18) * 1.5, 0.0, 1.0) * core
+            var color := Color(0.98, 0.42, 0.10).lerp(Color(1.0, 0.92, 0.62), hot)
+            image.set_pixel(x, y, Color(color.r, color.g, color.b, edge))
+    return ImageTexture.create_from_image(image)
 
 func _get_active_camera() -> Camera2D:
     if player != null and is_instance_valid(player):
@@ -462,13 +848,13 @@ func _show_level_name() -> void:
     for layer in chapter.get("layers", []):
         for level in layer:
             if str(level.get("id", "")) == level_id:
-                display_name = str(level.get("name", ""))
+                display_name = Localization.t_or("level." + level_id, str(level.get("name", "")))
                 break
     if display_name == "":
-        display_name = str(chapter.get("name", ""))
+        display_name = Localization.t_or("chapter." + str(chapter_id), str(chapter.get("name", "")))
     var hud := _get_hud()
     if hud != null and hud.has_method("show_level_name"):
-        var chapter_name := str(chapter.get("name", ""))
+        var chapter_name := Localization.t_or("chapter." + str(chapter_id), str(chapter.get("name", "")))
         if display_name == chapter_name or display_name.begins_with(chapter_name):
             hud.show_level_name(display_name)
         else:
@@ -531,7 +917,8 @@ func _setup_level_choice() -> void:
     _level_choice.choice_made.connect(_on_level_choice_made)
     if not _can_spawn_authoritative():
         _level_choice.setup(
-            "等待主机选择", "主机正在决定事件结果…", []
+            Localization.t("level_choice.wait_title"),
+            Localization.t("level_choice.wait_hint"), []
         )
         _request_level_choice()
         return
@@ -544,21 +931,21 @@ func _setup_level_choice() -> void:
 
 func _get_level_choice_title() -> String:
     if level_type == "rest":
-        return "休整营地"
-    return "废弃祭坛"
+        return Localization.t("level_choice.rest_title")
+    return Localization.t("level_choice.altar_title")
 
 func _get_level_choice_hint() -> String:
     if level_type == "rest":
-        return "全队回复 40% 生命，并选择一件补给"
-    return "三选一：接受一件战利品或承受代价"
+        return Localization.t("level_choice.rest_hint")
+    return Localization.t("level_choice.altar_hint")
 
 func _generate_level_choices() -> Array:
     var pool: Array = []
     if level_type == "rest":
         var heal := {
             "kind": "heal",
-            "title": "疗伤",
-            "desc": "全队回复 40% 生命",
+            "title": Localization.t("level_choice.heal_title"),
+            "desc": Localization.t("level_choice.heal_desc"),
             "heal_ratio": 0.4
         }
         pool.append(heal)
@@ -578,10 +965,12 @@ func _generate_level_choices() -> Array:
         if not duplicated:
             candidates.append(item)
     for item in candidates:
+        var item_id := str(item.get("id", ""))
         pool.append({
             "kind": "item",
-            "title": str(item.get("name", "战利品")),
-            "desc": _describe_item(item),
+            "title": Localization.data("item", item_id, "name",
+                    str(item.get("name", Localization.t("level_choice.loot_fallback")))),
+            "desc": Localization.data("item", item_id, "desc", _describe_item(item)),
             "item": item
         })
     return pool
@@ -590,38 +979,24 @@ func _describe_item(item: Dictionary) -> String:
     var custom := str(item.get("description", ""))
     if custom != "":
         return custom
-    match str(item.get("effect_type", "")):
-        "damage": return "攻击 +%d" % int(item.get("value", 0))
-        "damage_percent": return "攻击 +%d%%" % int(item.get("value", 0))
-        "crit_damage": return "暴击伤害 +%d" % int(item.get("value", 0))
-        "max_health": return "最大生命 +%d" % int(item.get("value", 0))
-        "speed": return "移速 +%d" % int(item.get("value", 0))
-        "skill_damage": return "技能伤害 +%d" % int(item.get("value", 0))
-        "heal": return "立即回复 %d 生命" % int(item.get("value", 0))
-        "heal_on_kill": return "击杀回复 %d 生命" % int(item.get("value", 0))
-        "regen": return "每秒回复 %d 生命" % int(item.get("value", 0))
-        "kill_attack_buff": return "击杀后攻击 +%d" % int(item.get("value", 0))
-        "talisman_fire": return "锦囊：火计（T 键）"
-        "talisman_dash": return "锦囊：疾行（T 键）"
-        "talisman_heal": return "锦囊：回春（T 键）"
-        "curse_attack_for_health": return "攻击 +%d，最大生命 -150" % int(item.get("value", 0))
-        "curse_skill_for_health": return "技能 +%d，最大生命 -120" % int(item.get("value", 0))
-        "curse_damage_for_speed": return "攻击 +%d，移速 -60" % int(item.get("value", 0))
-        "curse_attack_for_cooldown": return "攻击 +%d，普攻变慢" % int(item.get("value", 0))
-        "curse_health_cost_damage": return "攻击 +%d，立即受伤 100" % int(item.get("value", 0))
+    var effect_type := str(item.get("effect_type", ""))
+    if effect_type != "":
+        var key := "level_choice.effect.%s" % effect_type
+        if Localization.has_key(key):
+            return Localization.format(key, {"value": int(item.get("value", 0))})
     if item.get("talisman", false):
-        return "锦囊道具"
-    return "属性提升"
+        return Localization.t("level_choice.item_talisman")
+    return Localization.t("level_choice.item_stat")
 
 func _request_level_choice() -> void:
     await get_tree().create_timer(0.5).timeout
     var attempts: int = 0
     while _choice_options.is_empty() and attempts < 10 and NetworkManager.is_network_active():
-        if multiplayer.get_unique_id() == 1:
+        if multiplayer.get_unique_id() == NetworkManager.host_peer_id():
             await get_tree().create_timer(0.75).timeout
             attempts += 1
             continue
-        _client_level_choice_ready.rpc_id(1)
+        _client_level_choice_ready.rpc_id(NetworkManager.host_peer_id())
         await get_tree().create_timer(0.75).timeout
         attempts += 1
 
@@ -647,7 +1022,7 @@ func _on_level_choice_made(index: int) -> void:
     if _can_spawn_authoritative():
         _apply_level_choice(index)
         return
-    _server_level_choice.rpc_id(1, index)
+    _server_level_choice.rpc_id(NetworkManager.host_peer_id(), index)
 
 @rpc("any_peer", "call_remote", "reliable")
 func _server_level_choice(index: int) -> void:
@@ -674,7 +1049,9 @@ func _apply_level_choice(index: int) -> void:
         Progression.advance_chapter_layer(chapter_id, map_layer)
         Progression.save_progress()
         NetworkManager.sync_chapter_progress(chapter_id, map_layer + 1)
-    var summary: String = "%s | 选择：%s" % [_get_hud().get_result_summary(), str(option.get("title", ""))]
+    var summary: String = _get_hud().get_result_summary() + Localization.format(
+        "result.suffix_choice", {"title": str(option.get("title", ""))}
+    )
     result_screen.show_result(true, summary)
     if NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(self, "_client_show_result", [true, summary])
@@ -712,7 +1089,7 @@ func _request_battle_sync() -> void:
     await get_tree().create_timer(0.5).timeout
     var attempts: int = 0
     while not _client_synced and attempts < 26 and NetworkManager.is_network_active():
-        if multiplayer.get_unique_id() == 1:
+        if multiplayer.get_unique_id() == NetworkManager.host_peer_id():
             await get_tree().create_timer(0.75).timeout
             attempts += 1
             continue
@@ -720,7 +1097,7 @@ func _request_battle_sync() -> void:
             await get_tree().create_timer(0.25).timeout
             continue
         NetworkManager.notify_battle_ready()
-        _client_battle_ready.rpc_id(1)
+        _client_battle_ready.rpc_id(NetworkManager.host_peer_id())
         await get_tree().create_timer(0.75).timeout
         attempts += 1
 
@@ -728,7 +1105,7 @@ func _on_battle_ready_requested() -> void:
     if not NetworkManager.is_network_active() or multiplayer.is_server():
         return
     NetworkManager.notify_battle_ready()
-    _client_battle_ready.rpc_id(1)
+    _client_battle_ready.rpc_id(NetworkManager.host_peer_id())
 
 @rpc("any_peer", "call_remote", "reliable")
 func _client_battle_ready() -> void:
@@ -966,20 +1343,26 @@ func _on_host_disconnected() -> void:
     if _finished or NetworkManager.is_reconnecting:
         return
     _finished = true
-    result_screen.show_connection_status("连接中断", "正在自动重连房主…")
+    result_screen.show_connection_status(
+        Localization.t("reconnect.disconnected_title"),
+        Localization.t("reconnect.disconnected_body")
+    )
 
 func _on_reconnecting(attempt: int, max_attempts: int) -> void:
     if result_screen == null or not is_instance_valid(result_screen):
         return
     result_screen.show_connection_status(
-        "重连中 %d/%d" % [attempt, max_attempts],
-        "正在恢复战斗进度，请稍候…"
+        Localization.format("reconnect.retrying", {"attempt": attempt, "max": max_attempts}),
+        Localization.t("reconnect.restoring")
     )
 
 func _on_reconnect_failed() -> void:
     if result_screen == null or not is_instance_valid(result_screen):
         return
-    result_screen.show_connection_status("重连失败", "房主可能已离开，请返回主菜单重新加入。")
+    result_screen.show_connection_status(
+        Localization.t("reconnect.failed_title"),
+        Localization.t("reconnect.failed_body")
+    )
 
 func _on_reconnect_succeeded() -> void:
     if not NetworkManager.is_network_active() or multiplayer.is_server():
@@ -1061,17 +1444,17 @@ func broadcast_player_position(owner_id: int, position_value: Vector2) -> void:
     if multiplayer.is_server():
         NetworkManager.broadcast_to_ready(self, "_remote_player_position", [owner_id, position_value])
     else:
-        _remote_player_position.rpc_id(1, owner_id, position_value)
+        _remote_player_position.rpc_id(NetworkManager.host_peer_id(), owner_id, position_value)
 
 @rpc("any_peer", "call_remote", "unreliable")
 func _remote_player_position(owner_id: int, position_value: Vector2) -> void:
     var sender := multiplayer.get_remote_sender_id()
-    if sender != owner_id and sender != 1:
+    if sender != owner_id and sender != NetworkManager.host_peer_id():
         return
     var player_node: Node = _player_nodes.get(owner_id, null)
     if player_node != null and is_instance_valid(player_node):
         player_node.global_position = position_value
-    if multiplayer.is_server() and sender != 1:
+    if multiplayer.is_server() and sender != NetworkManager.host_peer_id():
         NetworkManager.broadcast_to_ready(self, "_remote_player_position", [owner_id, position_value])
 
 func broadcast_enemy_position(enemy_name: String, position_value: Vector2) -> void:
@@ -1085,16 +1468,22 @@ func _remote_enemy_position(enemy_name: String, position_value: Vector2) -> void
     if enemy != null:
         enemy.global_position = position_value
 
-func broadcast_enemy_health(enemy_name: String, current: int, maximum: int) -> void:
+func broadcast_enemy_health(
+    enemy_name: String, current: int, maximum: int, shield: int = -1, shield_max: int = -1
+) -> void:
     if not multiplayer.is_server() or not NetworkManager.is_network_active():
         return
-    NetworkManager.broadcast_to_ready(self, "_remote_enemy_health", [enemy_name, current, maximum])
+    NetworkManager.broadcast_to_ready(
+        self, "_remote_enemy_health", [enemy_name, current, maximum, shield, shield_max]
+    )
 
 @rpc("authority", "call_remote", "reliable")
-func _remote_enemy_health(enemy_name: String, current: int, maximum: int) -> void:
+func _remote_enemy_health(
+    enemy_name: String, current: int, maximum: int, shield: int = -1, shield_max: int = -1
+) -> void:
     var enemy := get_node_or_null(NodePath(enemy_name))
     if enemy != null and enemy.has_method("apply_remote_health"):
-        enemy.apply_remote_health(current, maximum)
+        enemy.apply_remote_health(current, maximum, shield, shield_max)
 
 func broadcast_enemy_death(enemy_name: String) -> void:
     if not multiplayer.is_server() or not NetworkManager.is_network_active():
@@ -1130,11 +1519,24 @@ func _spawn_player_node(peer_id: int, local: bool) -> void:
         new_player.setup_network_owner(peer_id, local)
     new_player.died.connect(_on_player_died)
     _player_nodes[peer_id] = new_player
+    _attach_hero_traits(new_player)
     if local:
         player = new_player
         if RunState != null and RunState.active:
             RunState.apply_to_player(new_player)
         _bind_inventory_panel(new_player)
+
+## Attaches the hero's passive/variant traits as a child node rather than editing
+## player.gd, so the trait system stays out of another agent's write set.
+func _attach_hero_traits(player_node: Node) -> void:
+    if player_node == null or not is_instance_valid(player_node):
+        return
+    if player_node.get_node_or_null("HeroTraits") != null:
+        return
+    var host := HeroTraitHost.new()
+    host.name = "HeroTraits"
+    player_node.add_child(host)
+    host.call("setup", selected_character)
 
 func _bind_inventory_panel(player_node: Node) -> void:
     var panel := get_node_or_null("HUD/InventoryPanel")
@@ -1195,22 +1597,233 @@ func _setup_wave_director() -> void:
         return
     _setup_room_manager()
 
+## Lighting + glow. Built here rather than in each scene so all 25 levels share
+## one look and one place to tune it.
+func _setup_lighting() -> void:
+    if lighting_pipeline != null and is_instance_valid(lighting_pipeline):
+        return
+    lighting_pipeline = LightingPipeline.new()
+    lighting_pipeline.name = "LightingPipeline"
+    add_child(lighting_pipeline)
+    if player != null and is_instance_valid(player):
+        lighting_pipeline.call("attach_key_light", player)
+
+## The floor slab used to be a 60px grey strip while the collision box was a
+## 1730px-deep room, so walking up/down read as sliding along a line. This
+## paints the whole depth band as a lit plane, parented to Ground so it follows
+## room swaps and boss arenas without extra bookkeeping.
+func _setup_depth_floor() -> void:
+    if depth_floor != null and is_instance_valid(depth_floor):
+        return
+    var ground := get_node_or_null("Ground") as StaticBody2D
+    if ground == null:
+        return
+    depth_floor = DepthFloorScript.new() as Node2D
+    depth_floor.name = "DepthFloor"
+    ground.add_child(depth_floor)
+    # 必须和 player.gd 的 depth_limit 一致，否则地面画得比能走的地方窄，
+    # 玩家走出地面边缘会看起来悬空。
+    var player_band := 300.0
+    if player != null and is_instance_valid(player):
+        player_band = float(player.get("depth_limit"))
+    depth_floor.set("depth_top", -player_band)
+    depth_floor.set("depth_bottom", player_band)
+    depth_floor.set("y_scale", 0.82)
+    _apply_depth_floor_theme()
+    var legacy_visual := ground.get_node_or_null("Visual") as CanvasItem
+    if legacy_visual != null:
+        # The painted depth band replaces the flat strip; keeping both would
+        # draw a grey bar straight through the new floor.
+        legacy_visual.visible = false
+    _refresh_depth_floor()
+
+## The painted plates only cover a thin strip of dirt near the horizon, so the
+## lane floor needs its own chapter-coloured grain. Same tile as the ground band
+## keeps the two from looking like different materials.
+func _apply_depth_floor_theme() -> void:
+    if depth_floor == null or not is_instance_valid(depth_floor):
+        return
+    var theme: Dictionary = CHAPTER_THEMES.get(chapter_id, CHAPTER_THEMES["chapter1"])
+    var dirt: Color = theme["ground"]
+    # CHAPTER_THEMES ground values are tuned for a lit slab; the depth plane is
+    # a shadowed plane, so lift the luminance a touch instead of going muddy.
+    depth_floor.call("set_ground_tint", Color(
+        minf(dirt.r * 2.2 + 0.16, 0.62),
+        minf(dirt.g * 2.0 + 0.12, 0.52),
+        minf(dirt.b * 1.9 + 0.08, 0.42),
+        1.0
+    ))
+    var tile_key := _resolve_parallax_key()
+    if tile_key == "":
+        return
+    var tile_path := "res://assets/backgrounds/layers/%s_tile.png" % tile_key
+    depth_floor.call("set_floor_texture", tile_path)
+
+## Ground is resized and moved by RoomManager on every room swap, so the floor
+## band has to re-anchor to the new collision top and width.
+func _refresh_depth_floor() -> void:
+    if depth_floor == null or not is_instance_valid(depth_floor):
+        return
+    var ground := get_node_or_null("Ground") as StaticBody2D
+    if ground == null:
+        return
+    var shape_node := ground.get_node_or_null("CollisionShape2D") as CollisionShape2D
+    if shape_node == null or not (shape_node.shape is RectangleShape2D):
+        return
+    var shape := shape_node.shape as RectangleShape2D
+    if not is_equal_approx(float(depth_floor.get("width")), shape.size.x):
+        depth_floor.set("width", shape.size.x)
+        depth_floor.call("rebuild")
+    depth_floor.position = Vector2(0.0, -shape.size.y * 0.5)
+
+## DepthFloor 只解决「地面看起来有纵深」，但玩家上下走位还需要参照物才知道
+## 自己站在哪一层。DepthDressing 把营帐/木栅/旗帜按不同纵深摆进房间，z_index
+## 跟随纵深，于是走到道具后面会被遮住，纵深关系才成立。
+func _setup_depth_dressing() -> void:
+    if depth_dressing != null and is_instance_valid(depth_dressing):
+        return
+    depth_dressing = DepthDressingScript.new() as Node2D
+    depth_dressing.name = "DepthDressing"
+    add_child(depth_dressing)
+    _refresh_depth_dressing()
+
+func _refresh_depth_dressing() -> void:
+    if depth_dressing == null or not is_instance_valid(depth_dressing):
+        return
+    var left := 200.0
+    var width := 1400.0
+    var origin_y := 0.0
+    if room_manager != null and is_instance_valid(room_manager):
+        var bounds: Vector2 = room_manager.call("current_bounds")
+        left = bounds.x
+        width = bounds.y - bounds.x
+        origin_y = float(room_manager.call("current_room_y"))
+    depth_dressing.call(
+        "rebuild",
+        left,
+        width,
+        origin_y + 670.0,
+        run_seed + cycle_count * 104729 + hash(level_id)
+    )
+
+## Props that stand on the walk line block the player's key light, so they get a
+## matching occluder. Sizes are per-type because a chest is knee-high while a
+## furnace is taller than the hero.
+const PROP_OCCLUDER_SIZES := {
+    "chest": Vector2(56.0, 40.0),
+    "shrine": Vector2(64.0, 96.0),
+    "blood_altar": Vector2(88.0, 64.0),
+    "war_drum": Vector2(64.0, 64.0),
+    "furnace": Vector2(72.0, 112.0),
+    "gambling": Vector2(72.0, 72.0),
+    "shop": Vector2(120.0, 104.0),
+}
+
+func _add_prop_occluder(prop: Node, prop_type: String) -> void:
+    if prop == null or not is_instance_valid(prop) or not (prop is Node2D):
+        return
+    var size: Vector2 = PROP_OCCLUDER_SIZES.get(prop_type, Vector2.ZERO)
+    if size == Vector2.ZERO:
+        return
+    var occluder := LightOccluders.rect(size, Vector2(0.0, -size.y * 0.5))
+    LightOccluders.attach(prop as Node2D, occluder, "PropOccluder")
+
 func _setup_room_manager() -> void:
     if wave_director == null:
         return
     if is_boss_level:
         return
-    var rooms: int = wave_director.call("total_waves")
-    if rooms <= 1:
+    var wave_total: int = wave_director.call("total_waves")
+    if wave_total <= 1:
         return
+    # Escort carts and granaries are authored against one continuous stretch of
+    # ground; rebasing their paths per room is not implemented yet. Keeping
+    # these two level types on the linear wave flow avoids stranding the
+    # objective actor in a room the player has already left.
+    if objective_type in ["escort", "burn_granary"]:
+        return
+    var has_boss: bool = bool(LevelWaves.has_boss_wave(level_id))
+    var graph_seed: int = run_seed + cycle_count * 104729 + hash(level_id)
+    var graph: Dictionary = RoomGraph.build(wave_total, has_boss, graph_seed)
     room_manager = RoomManager.new()
     room_manager.name = "RoomManager"
     add_child(room_manager)
-    room_manager.setup(self, rooms)
+    if objective_manager != null and is_instance_valid(objective_manager):
+        objective_manager.rooms_mode = true
+        objective_manager.rooms_finale = false
+    # Room-driven mode: the manager decides which authored wave plays next, so
+    # the map can branch instead of marching through waves 0,1,2,...
+    wave_director.call("set_manual_mode", true)
+    room_manager.setup(self, graph)
     room_manager.connect_director(wave_director)
+    _start_current_room_wave()
+    if room_manager.has_signal("room_started"):
+        room_manager.room_started.connect(_on_room_started)
+
+func _start_current_room_wave() -> void:
+    # RoomManager resizes Ground during setup(), before room_started is wired
+    # up, so the first room also needs an explicit re-anchor.
+    _refresh_depth_floor()
+    _refresh_depth_dressing()
+    if room_manager == null or wave_director == null:
+        return
+    var node: Dictionary = room_manager.call("current_node")
+    if node.is_empty():
+        return
+    if room_manager.has_method("begin_current_room"):
+        room_manager.call("begin_current_room")
+    if not RoomGraph.has_combat(node):
+        return
+    wave_director.call("start_wave", int(node.get("wave", 0)))
+
+func _on_room_started(_index: int, _total: int) -> void:
+    _refresh_depth_floor()
+    _refresh_depth_dressing()
+    _retarget_objective_actors()
+    if objective_manager != null and is_instance_valid(objective_manager):
+        objective_manager.rooms_finale = bool(room_manager.call("is_last_room"))
+    _start_current_room_wave()
+
+## Room mode moves the world 2000px per layer. Objective actors spawned at
+## fixed level coordinates (the 斩将 general, the capture flag, the defend gate,
+## the escape gate) would otherwise be left behind or fall through the shifted
+## floor, which soft-locks the level. Keep them in the room the player is in.
+func _retarget_objective_actors() -> void:
+    if room_manager == null or not is_instance_valid(room_manager):
+        return
+    var bounds: Vector2 = room_manager.call("current_bounds")
+    var floor_y := float(room_manager.call("current_room_y")) + RoomManager.FLOOR_TOP
+    var center_x := bounds.x + RoomManager.ROOM_WIDTH * 0.55
+    if objective_type == "kill_general" and _general_node != null and is_instance_valid(_general_node):
+        _general_node.global_position = Vector2(center_x, floor_y - 60.0)
+    elif objective_type == "capture_flag":
+        var flag_pos := Vector2(center_x, floor_y - 20.0)
+        if _capture_flag != null and is_instance_valid(_capture_flag):
+            _capture_flag.global_position = flag_pos
+        if objective_manager != null and is_instance_valid(objective_manager):
+            objective_manager.capture_position = flag_pos
+    elif objective_type == "defend":
+        var gate_pos := Vector2(bounds.x + RoomManager.ROOM_WIDTH * 0.45, floor_y - 40.0)
+        if _defend_gate != null and is_instance_valid(_defend_gate):
+            _defend_gate.global_position = gate_pos
+        if objective_manager != null and is_instance_valid(objective_manager):
+            objective_manager.defend_gate_position = gate_pos
+    elif objective_type == "escape":
+        if _escape_exit != null and is_instance_valid(_escape_exit):
+            _escape_exit.global_position = Vector2(bounds.x + RoomManager.ROOM_WIDTH * 0.75, floor_y - 20.0)
+
+## Guards the finale finish: an open objective (斩将 target alive, flag not
+## captured, cart not delivered, granary not burnt) must not be skipped.
+func can_complete_level() -> bool:
+    if objective_type == "kill_general":
+        return not _general_alive
+    if objective_type in ["capture_flag", "defend", "escape", "escort", "burn_granary"]:
+        return objective_manager != null and is_instance_valid(objective_manager) \
+            and bool(objective_manager.call("is_completed"))
+    return true
 
 func _setup_chapter_mechanics() -> void:
-    var mechanic_ids: Array = ChapterMechanics.CHAPTER_MECHANIC_IDS.get(chapter_id, [])
+    var mechanic_ids: Array = ChapterMechanics.get_mechanic_ids(chapter_id, level_id)
     if mechanic_ids.is_empty():
         return
     chapter_mechanics = ChapterMechanics.new()
@@ -1251,6 +1864,7 @@ func _generate_props() -> void:
             blessing_id = "power" if blessing_roll == 0 else ("guard" if blessing_roll == 1 else "haste")
             prop.blessing_id = blessing_id
             prop.setup_blessing(blessing_id)
+        _add_prop_occluder(prop, prop_type)
         if NetworkManager.is_network_active() and multiplayer.is_server():
             NetworkManager.broadcast_to_ready(self, "_spawn_prop_remote", [
                 prop_type,
@@ -1345,11 +1959,11 @@ func _request_altar_options() -> void:
     await get_tree().create_timer(0.5).timeout
     var attempts: int = 0
     while _curse_options.is_empty() and attempts < 10 and NetworkManager.is_network_active():
-        if multiplayer.get_unique_id() == 1:
+        if multiplayer.get_unique_id() == NetworkManager.host_peer_id():
             await get_tree().create_timer(0.75).timeout
             attempts += 1
             continue
-        _client_altar_ready.rpc_id(1)
+        _client_altar_ready.rpc_id(NetworkManager.host_peer_id())
         await get_tree().create_timer(0.75).timeout
         attempts += 1
 
@@ -1372,7 +1986,7 @@ func _on_curse_chosen(item: Dictionary) -> void:
         _apply_curse_choice(item)
         return
     _curse_pending = true
-    _server_curse_choice.rpc_id(1, item)
+    _server_curse_choice.rpc_id(NetworkManager.host_peer_id(), item)
 
 @rpc("any_peer", "call_remote", "reliable")
 func _server_curse_choice(item: Dictionary) -> void:
@@ -1401,7 +2015,9 @@ func _apply_curse_choice(item: Dictionary) -> void:
         Progression.unlock_challenge("curse_accepted")
         Progression.save_progress()
         NetworkManager.sync_chapter_progress(chapter_id, map_layer + 1)
-    var detail: String = _get_hud().get_result_summary() + " | 诅咒：%s | 奖励宝箱已生成" % item["name"]
+    var detail: String = _get_hud().get_result_summary() + Localization.format(
+        "result.suffix_curse", {"name": item["name"]}
+    )
     result_screen.show_result(true, detail)
     if NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(self, "_client_curse_result", [item["name"], reward_position])
@@ -1432,25 +2048,39 @@ func _client_curse_result(item_name: String, reward_position: Vector2) -> void:
     reward_chest.item_count = 2
     add_child(reward_chest)
     reward_chest.global_position = reward_position
-    result_screen.show_result(true, _get_hud().get_result_summary() + " | 诅咒：%s | 奖励宝箱已生成" % item_name)
+    result_screen.show_result(true, _get_hud().get_result_summary() + Localization.format(
+        "result.suffix_curse", {"name": item_name}
+    ))
 
 func _spawn_boss() -> void:
     if _boss_node != null and is_instance_valid(_boss_node):
         return
     var boss_ids := BossDatabase.get_bosses_for_chapter(chapter_id)
     _boss_nodes.clear()
+    if not boss_ids.is_empty():
+        _setup_boss_arena(str(boss_ids[0]))
+        AudioDirector.play_boss_music(chapter_id, str(boss_ids[0]))
     var spawn_origin := Vector2(1440, 520)
+    # Squad size is read once per spawn so every boss in a multi-boss wave
+    # (颜良文丑 / 孟获祝融) shares the same tuning.
+    var squad_total := _live_player_total()
     for index in boss_ids.size():
         var boss := BOSS_SCENE.instantiate()
         var boss_id: String = boss_ids[index]
         if boss.has_method("configure"):
             boss.configure(boss_id)
+        if boss.has_method("apply_run_difficulty"):
+            boss.apply_run_difficulty(difficulty)
+        if boss.has_method("apply_squad_size"):
+            boss.apply_squad_size(squad_total)
         add_child(boss)
         boss.global_position = spawn_origin + Vector2(index * 170.0, 0.0)
         if boss.has_method("apply_cycle_scale"):
             boss.apply_cycle_scale(cycle_count)
         boss.boss_defeated.connect(_on_boss_defeated)
         _boss_nodes.append(boss)
+        if index == 0:
+            _get_hud().show_dialogue_once("boss_%s" % boss_id, true)
         if NetworkManager.is_network_active() and multiplayer.is_server():
             NetworkManager.broadcast_to_ready(self, "_spawn_boss_remote", [
                 boss.global_position,
@@ -1466,6 +2096,21 @@ func _spawn_boss() -> void:
     _light_boss_arena()
     _get_hud().show_boss_bar(_boss_node)
     AudioDirector.play("boss_roar", -5.0)
+
+func _setup_boss_arena(primary_boss_id: String = "") -> void:
+    if boss_arena != null and is_instance_valid(boss_arena):
+        return
+    var resolved_boss_id := primary_boss_id
+    if resolved_boss_id == "":
+        var boss_ids := BossDatabase.get_bosses_for_chapter(chapter_id)
+        if not boss_ids.is_empty():
+            resolved_boss_id = boss_ids[0]
+    boss_arena = BossArena.new()
+    boss_arena.name = "BossArena"
+    boss_arena.setup(
+        resolved_boss_id, chapter_id, run_seed + cycle_count * 104729 + 37
+    )
+    add_child(boss_arena)
 
 ## Night maps (官渡) use a vision mask that would swallow the boss arena.
 ## Boss fights are lit by braziers, so widen the mask to cover the whole field.
@@ -1536,9 +2181,12 @@ func _spawn_boss_remote(
     boss.attack_damage = damage
     boss.boss_defeated.connect(_on_boss_defeated)
     _boss_nodes.append(boss)
+    _setup_boss_arena(boss_id)
+    AudioDirector.play_boss_music(chapter_id, boss_id)
     if _boss_node == null or not is_instance_valid(_boss_node):
         _boss_node = boss
         _get_hud().show_boss_bar(boss)
+        _get_hud().show_dialogue_once("boss_%s" % boss_id, true)
 
 func _spawn_general() -> void:
     _general_alive = true
@@ -1570,9 +2218,11 @@ func _spawn_general_remote(
     _general_node = general
 
 func _spawn_capture_flag() -> void:
-    var flag := CAPTURE_FLAG_SCENE.instantiate()
-    add_child(flag)
-    flag.global_position = CAPTURE_FLAG_POSITION
+    if _capture_flag != null and is_instance_valid(_capture_flag):
+        return
+    _capture_flag = CAPTURE_FLAG_SCENE.instantiate()
+    add_child(_capture_flag)
+    _capture_flag.global_position = CAPTURE_FLAG_POSITION
 
 func _spawn_escape_exit() -> void:
     if _escape_exit != null and is_instance_valid(_escape_exit):
@@ -1600,7 +2250,7 @@ func _spawn_escape_exit() -> void:
     ])
     exit_node.add_child(banner)
     var label := Label.new()
-    label.text = "突围出口"
+    label.text = Localization.t("world.escape_exit")
     label.position = Vector2(-90, -196)
     label.size = Vector2(180, 32)
     label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1632,7 +2282,7 @@ func _spawn_defend_gate() -> void:
     collision.position = Vector2(0, -110)
     gate.add_child(collision)
     var label := Label.new()
-    label.text = "城门"
+    label.text = Localization.t("world.castle_gate")
     label.position = Vector2(-80, -262)
     label.size = Vector2(160, 30)
     label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1667,6 +2317,8 @@ func _on_boss_defeated() -> void:
     if _finished:
         return
     _finished = true
+    if boss_arena != null and is_instance_valid(boss_arena):
+        boss_arena.stop_arena()
     if Progression != null and (not NetworkManager.is_network_active() or multiplayer.is_server()):
         if RunState != null:
             RunState.bank_from_player(player)
@@ -1678,6 +2330,7 @@ func _on_boss_defeated() -> void:
         Progression.total_kills += _get_hud().kill_count
         Progression.total_gold += _get_hud().player_gold
         Progression.record_boss_clear(chapter_id, cycle_count, _get_hud().kill_count)
+        _settle_soul_for_run()
         if map_layer >= 0:
             Progression.chapter_layer_progress.erase(chapter_id)
         Progression.save_progress()
@@ -1686,6 +2339,15 @@ func _on_boss_defeated() -> void:
     result_screen.show_result(true, summary)
     if NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(self, "_client_show_result", [true, summary])
+
+## How many heroes are actually in this battle. Used by the boss squad scaling
+## so a 4-person room fights a boss sized for 4 people. Falls back to 1 when the
+## group has not populated yet (offline boot, early headless tests).
+func _live_player_total() -> int:
+    var total := get_tree().get_nodes_in_group("players").size()
+    if total <= 0:
+        total = _player_nodes.size()
+    return maxi(total, 1)
 
 @rpc("authority", "call_remote", "reliable")
 func _client_show_result(victory: bool, detail: String) -> void:
@@ -1700,7 +2362,21 @@ func _on_player_died() -> void:
     _finished = true
     if RunState != null:
         RunState.end_run()
+    _settle_soul_for_run(false)
     result_screen.show_result(false, _get_hud().get_result_summary())
+
+
+## 一局结束（胜或败）都把战绩折算成魂火。失败也有收益，
+## 否则新手连输两把就不想再开，肉鸽的"下一局更强"循环会断掉。
+func _settle_soul_for_run(victory: bool = true) -> void:
+    if MetaProgression == null:
+        return
+    if NetworkManager.is_network_active() and not multiplayer.is_server():
+        return
+    var kills: int = _get_hud().kill_count
+    var chapters_cleared := 1 if victory else 0
+    var bosses_killed := 1 if victory and chapter_id != "" else 0
+    MetaProgression.settle_run(kills, chapters_cleared, bosses_killed)
     if NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(self, "_client_show_result", [false, _get_hud().get_result_summary()])
 
@@ -1714,10 +2390,11 @@ func _on_objective_completed() -> void:
         Progression.advance_chapter_layer(chapter_id, map_layer)
         Progression.save_progress()
         NetworkManager.sync_chapter_progress(chapter_id, map_layer + 1)
-    result_screen.show_result(true, _get_hud().get_result_summary() + " | 目标完成")
+    var objective_suffix := Localization.t("result.suffix_objective")
+    result_screen.show_result(true, _get_hud().get_result_summary() + objective_suffix)
     if NetworkManager.is_network_active() and multiplayer.is_server():
         NetworkManager.broadcast_to_ready(
-            self, "_client_show_result", [true, _get_hud().get_result_summary() + " | 目标完成"]
+            self, "_client_show_result", [true, _get_hud().get_result_summary() + objective_suffix]
         )
 
 func _get_hud() -> Node:

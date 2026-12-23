@@ -22,6 +22,13 @@ const AFFIX_NAMES := {
 const HUD_UPDATE_INTERVAL := 0.2
 const HUD_HINT_DURATION := 0.25
 const BOSS_CLEAR_DELAY := 2.0
+## Authored wave counts are tuned for one player. Co-op is the headline
+## feature, so each extra hero adds a share of the wave instead of just
+## splitting the same four enemies. 0.45/player keeps a 4-person room at about
+## 2.3x solo pressure, matching how the budget director scales the linear flow.
+const EXTRA_PLAYER_SHARE := 0.45
+## Cap the multiplier so a thin late-game wave never becomes a crowd.
+const MAX_SQUAD_MULTIPLIER := 2.6
 
 var level_id: String = ""
 var difficulty_tier: int = 1
@@ -39,6 +46,10 @@ var _spawn_interval: float = 0.8
 var _spawn_queue: Array = []
 var _elite_affix: String = ""
 var _elite_pending: bool = false
+## Set by RoomManager when the current room is an elite room, so the wave marks two
+## elites instead of one.
+var _elite_room: bool = false
+var _elite_quota: int = 1
 var _wave_nodes: Array = []
 var _reward_granted: bool = false
 var _next_enemy_id: int = 1
@@ -46,6 +57,10 @@ var _boss_wave: bool = false
 var _boss_connected: bool = false
 var _hud_timer: float = 0.0
 var _boss_clear_timer: float = 0.0
+## When true the director stops advancing on its own: the room manager decides
+## which wave plays next (branching exploration). Wave "index" is then just the
+## authored wave slot, not a linear counter.
+var _manual_mode: bool = false
 
 func setup(
     level_id_value: String,
@@ -78,11 +93,80 @@ func setup(
 func is_active() -> bool:
     return _phase != "idle" and _phase != "done"
 
+## Switches the director to room-driven mode: it will not advance to the next
+## authored wave by itself, and start_wave() must be called per room instead.
+func set_manual_mode(enabled: bool = true) -> void:
+    _manual_mode = enabled
+
+func is_manual_mode() -> bool:
+    return _manual_mode
+
+## RoomManager calls this before starting a wave so elite rooms are visibly and
+## mechanically harder than battle rooms, not just differently coloured on the map.
+func set_elite_room(value: bool) -> void:
+    _elite_room = value
+
+func is_elite_room() -> bool:
+    return _elite_room
+
+## Room mode: the finale room was cleared, so the level is over. Grants the
+## reward and runs the same finish path as a linear level.
+func finish_level() -> void:
+    if _phase == "done":
+        return
+    _grant_reward()
+    _finish()
+
+## Plays one specific authored wave. Used by the room manager when the player
+## enters a room. `wave_index` is the room's wave slot (its layer).
+func start_wave(wave_index: int) -> void:
+    if _waves.is_empty():
+        return
+    var index := clampi(wave_index, 0, _waves.size() - 1)
+    _wave_index = index - 1
+    _phase = "delay"
+    _elite_affix = ""
+    _elite_pending = false
+    _wave_nodes.clear()
+    _spawn_queue.clear()
+    _boss_wave = bool(_waves[index].get("boss", false))
+    _boss_connected = false
+    _reward_granted = _reward_granted and index < _waves.size() - 1
+    _delay_timer = 0.0
+    set_physics_process(true)
+    _begin_current_wave()
+
 func current_wave() -> int:
     return _wave_index + 1
 
 func total_waves() -> int:
     return _waves.size()
+
+## How many times bigger the current wave is than authored, purely from squad
+## size. Exposed for tests and the HUD so the number is auditable.
+func count_ratio() -> float:
+    return _squad_ratio(_player_total())
+
+func _player_total() -> int:
+    return get_tree().get_nodes_in_group("players").size()
+
+static func _squad_ratio(player_total: int) -> float:
+    if player_total <= 1:
+        return 1.0
+    return minf(1.0 + EXTRA_PLAYER_SHARE * float(player_total - 1), MAX_SQUAD_MULTIPLIER)
+
+## Round the authored count up to the squad size. Small authored groups (1-2)
+## grow at half weight so a single-objective wave never becomes a crowd.
+static func _scale_count(count: int, player_total: int) -> int:
+    if count <= 0 or player_total <= 1:
+        return count
+    var ratio := _squad_ratio(player_total)
+    if count <= 2:
+        ratio = 1.0 + (ratio - 1.0) * 0.5
+    return maxi(count, int(round(float(count) * ratio)))
+
+func _squad_count(count: int) -> int:
+    return _scale_count(count, _player_total())
 
 func get_phase() -> String:
     return _phase
@@ -103,7 +187,7 @@ func get_progress_text() -> String:
     return ""
 
 func _physics_process(delta: float) -> void:
-    if _phase == "idle" or _phase == "done":
+    if _phase == "idle" or _phase == "done" or _phase == "waiting_room":
         return
     if not BattleAuthority.is_authority:
         return
@@ -146,14 +230,21 @@ func _begin_current_wave() -> void:
         elif _wave_index == _waves.size() - 1:
             _elite_affix = LevelWaves.elite_affix_for(level_id, difficulty_tier, cycle_count)
     _elite_pending = _elite_affix != ""
+    # Elite rooms mark two elites per wave instead of one, which is what makes the
+    # elite door on the map a real difficulty step rather than a palette swap.
+    _elite_quota = 2 if (_elite_room and _elite_pending) else 1
     _wave_nodes.clear()
     _spawn_queue.clear()
     for spawn in wave.get("spawns", []):
         var enemy_type := str(spawn[0])
         var count := int(spawn[1])
+        count = _squad_count(count)
         for _i in count:
             _spawn_queue.append(enemy_type)
     _spawn_interval = float(wave.get("interval", 0.8))
+    # More bodies on the same cadence turns a wave into a queue. Tighten the
+    # interval with the squad size, but never below a readable 0.34s.
+    _spawn_interval = clampf(_spawn_interval / sqrt(maxf(count_ratio(), 1.0)), 0.34, 1.2)
     _spawn_timer = 0.0
     wave_started.emit(_wave_index, _waves.size())
     _announce("第 %d / %d 波" % [_wave_index + 1, _waves.size()])
@@ -193,8 +284,10 @@ func _spawn_enemy(enemy_type: String) -> void:
         enemy.apply_difficulty_tier(difficulty_tier)
     if cycle_count > 0 and enemy.has_method("apply_cycle_scale"):
         enemy.apply_cycle_scale(cycle_count)
-    if _elite_pending:
-        _elite_pending = false
+    if _elite_pending and _elite_quota > 0:
+        _elite_quota -= 1
+        if _elite_quota <= 0:
+            _elite_pending = false
         _apply_affix(enemy, _elite_affix)
     _wave_nodes.append(enemy)
     if enemy.has_signal("died"):
@@ -211,6 +304,7 @@ func _spawn_enemy(enemy_type: String) -> void:
             difficulty_tier,
             str(enemy.get_meta("affix_id", "")),
             str(enemy.get_meta("affix_name", "")),
+            int(enemy.get("shield_maximum")),
         ])
 
 func _apply_affix(enemy: Node, affix_id: String) -> void:
@@ -227,6 +321,16 @@ func _wave_nodes_cleared() -> bool:
 
 func _on_wave_cleared() -> void:
     wave_cleared.emit(_wave_index, _waves.size())
+    if _manual_mode:
+        # Room mode: stop here. The room manager opens doors and calls
+        # start_wave() again when the player commits to a branch.
+        # The finale room clears the level inside the signal above, so do not
+        # stomp the "done" phase back to "waiting_room" in that case.
+        if _phase != "done":
+            _phase = "waiting_room"
+        _wave_nodes.clear()
+        _spawn_queue.clear()
+        return
     if _wave_index >= _waves.size() - 1:
         _grant_reward()
         _finish()

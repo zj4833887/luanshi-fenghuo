@@ -37,6 +37,27 @@ const ITEMS := [
         "flavor": "铃响一声，名将也该收刀了。"
     },
     {
+        "id": "G06", "name": "铁胎弓弦", "element": "金", "rarity": "白",
+        "keyword": "蓄势", "trigger": "hit", "effect": "echo",
+        "every_n": 4, "value": 110, "effect_type": "none",
+        "description": "每第 4 次命中追加 110% 攻击力的穿甲伤害。",
+        "flavor": "弦拉满的那一刻，甲就不算甲了。"
+    },
+    {
+        "id": "G07", "name": "虎符残片", "element": "金", "rarity": "绿",
+        "keyword": "号令", "trigger": "skill", "effect": "skill_aoe",
+        "value": 70, "radius": 190, "cooldown": 4.0, "effect_type": "none",
+        "description": "释放技能时号令左右，对 190 范围敌人造成 70% 攻击力伤害。",
+        "flavor": "半枚虎符，也够调一支敢死队。"
+    },
+    {
+        "id": "G08", "name": "斩马刀铭", "element": "金", "rarity": "红",
+        "keyword": "断锋", "trigger": "hit", "effect": "execute",
+        "every_n": 3, "value": 220, "threshold": 35, "effect_type": "none",
+        "description": "每第 3 次命中追加 220% 攻击力斩击；目标生命低于 35% 时伤害翻倍。",
+        "flavor": "刀铭只有两字：断锋。"
+    },
+    {
         "id": "W01", "name": "桃枝", "element": "木", "rarity": "白",
         "keyword": "回春", "trigger": "kill", "effect": "heal_percent",
         "value": 3, "effect_type": "none",
@@ -70,6 +91,27 @@ const ITEMS := [
         "interval": 12.0, "value": 5, "threshold": 50, "effect_type": "none",
         "description": "每 12 秒回复 5% 最大生命；生命低于 50% 时改为 10%。",
         "flavor": "鼎里煮的不是药，是下一口气。"
+    },
+    {
+        "id": "W06", "name": "青囊残页", "element": "木", "rarity": "白",
+        "keyword": "续命", "trigger": "kill", "effect": "heal_percent",
+        "value": 2, "effect_type": "none",
+        "description": "击杀回复 2% 最大生命。",
+        "flavor": "残页只剩一行字：先活着。"
+    },
+    {
+        "id": "W07", "name": "同心结", "element": "木", "rarity": "绿",
+        "keyword": "同袍", "trigger": "skill", "effect": "team_heal",
+        "value": 4, "radius": 300, "cooldown": 5.0, "effect_type": "none",
+        "description": "释放技能时，自己与 300 范围内队友回复 4% 最大生命。",
+        "flavor": "结打两遍，谁也别先散。"
+    },
+    {
+        "id": "W08", "name": "杏林春暖", "element": "木", "rarity": "红",
+        "keyword": "回生", "trigger": "interval", "effect": "low_hp_heal",
+        "interval": 9.0, "value": 7, "threshold": 55, "effect_type": "none",
+        "description": "每 9 秒回复 7% 最大生命；生命低于 55% 时改为 14%。",
+        "flavor": "春一到，伤口自己就合了。"
     },
     {
         "id": "H01", "name": "寒铁珠", "element": "水", "rarity": "白",
@@ -108,6 +150,27 @@ const ITEMS := [
         "flavor": "寒渊不问来路，只收走不动的人。"
     },
     {
+        "id": "H06", "name": "流云袖", "element": "水", "rarity": "白",
+        "keyword": "缠足", "trigger": "hit", "effect": "slow",
+        "chance": 0.20, "value": 20, "duration": 2.5, "effect_type": "none",
+        "description": "命中时 20% 概率减速目标 20%，持续 2.5 秒。",
+        "flavor": "袖子一扫，脚下就生了水草。"
+    },
+    {
+        "id": "H07", "name": "镜湖石", "element": "水", "rarity": "绿",
+        "keyword": "倒影", "trigger": "hurt", "effect": "shield",
+        "value": 8, "cooldown": 5.0, "effect_type": "none",
+        "description": "受伤时获得相当于 8% 最大生命的护盾，5 秒一次。",
+        "flavor": "湖面碎了一下，碎的是影子不是人。"
+    },
+    {
+        "id": "H08", "name": "玄冰鉴", "element": "水", "rarity": "红",
+        "keyword": "冰封", "trigger": "hit", "effect": "freeze",
+        "chance": 0.18, "value": 100, "duration": 1.4, "effect_type": "none",
+        "description": "命中时 18% 概率冰封目标 1.4 秒。",
+        "flavor": "镜里照见的，是敌人停住的样子。"
+    },
+    {
         "id": "F01", "name": "燎原符", "element": "火", "rarity": "白",
         "keyword": "焚身", "trigger": "hit", "effect": "burn",
         "chance": 0.25, "value": 25, "duration": 3.0, "effect_type": "none",
@@ -142,6 +205,28 @@ const ITEMS := [
         "value": 100, "radius": 190, "duration": 3.0, "effect_type": "none",
         "description": "被点燃的敌人死亡时，火焰蔓延至 190 范围，造成 100% 攻击力伤害并重新点燃。",
         "flavor": "幡不倒，火就不灭。"
+    },
+    {
+        "id": "F06", "name": "焦尾琴弦", "element": "火", "rarity": "白",
+        "keyword": "燎弦", "trigger": "hit", "effect": "burn",
+        "chance": 0.18, "value": 55, "duration": 3.0, "effect_type": "none",
+        "description": "命中时 18% 概率点燃目标 3 秒，每秒 55% 攻击力伤害。",
+        "flavor": "弦是烧焦的，声也是。"
+    },
+    {
+        "id": "F07", "name": "赤焰令", "element": "火", "rarity": "绿",
+        "keyword": "火令", "trigger": "skill", "effect": "skill_burn",
+        "value": 75, "radius": 210, "duration": 3.0, "cooldown": 5.0,
+        "effect_type": "none",
+        "description": "释放技能时点燃 210 范围 3 秒，每秒 75% 攻击力伤害。",
+        "flavor": "令下，火起，不许熄。"
+    },
+    {
+        "id": "F08", "name": "祝融血羽", "element": "火", "rarity": "红",
+        "keyword": "焚身", "trigger": "kill", "effect": "aoe",
+        "value": 170, "radius": 200, "effect_type": "none",
+        "description": "击杀时对 200 范围造成 170% 攻击力伤害。",
+        "flavor": "一根羽毛落地，整片林子都亮了。"
     },
     {
         "id": "E01", "name": "陶盾碎片", "element": "土", "rarity": "白",
@@ -180,6 +265,28 @@ const ITEMS := [
         "flavor": "城不是墙，是站在墙里的人。"
     },
     {
+        "id": "E06", "name": "夯土符", "element": "土", "rarity": "白",
+        "keyword": "厚土", "trigger": "passive", "effect": "none",
+        "value": 70, "effect_type": "max_health",
+        "description": "最大生命 +70。",
+        "flavor": "一层土一层命，夯得越实站得越久。"
+    },
+    {
+        "id": "E07", "name": "镇山印", "element": "土", "rarity": "绿",
+        "keyword": "震地", "trigger": "hurt", "effect": "self_slow",
+        "value": 70, "radius": 190, "duration": 1.2, "cooldown": 12.0,
+        "effect_type": "none",
+        "description": "每 12 秒受伤时震地，减速周围 190 范围敌人 70%，持续 1.2 秒。",
+        "flavor": "印一落，山就替人站稳了。"
+    },
+    {
+        "id": "E08", "name": "山河鼎", "element": "土", "rarity": "红",
+        "keyword": "守拙", "trigger": "interval", "effect": "shield",
+        "interval": 8.0, "value": 12, "effect_type": "none",
+        "description": "每 8 秒获得 12% 最大生命的护体。",
+        "flavor": "鼎有三足，一足镇山，一足镇河。"
+    },
+    {
         "id": "R01", "name": "青龙偃月刀碎片", "element": "无", "rarity": "金",
         "keyword": "刀势", "trigger": "ult", "effect": "ult_aoe",
         "value": 150, "radius": 260, "effect_type": "none",
@@ -214,6 +321,27 @@ const ITEMS := [
         "effect_type": "none",
         "description": "释放技能时借来东风，点燃 230 范围敌人 4 秒，每秒 60% 攻击力伤害。",
         "flavor": "风是借的，火是还的。"
+    },
+    {
+        "id": "R06", "name": "太平要术", "element": "无", "rarity": "金",
+        "keyword": "黄天", "trigger": "skill", "effect": "skill_aoe",
+        "value": 220, "radius": 320, "cooldown": 3.0, "effect_type": "none",
+        "description": "释放技能时黄天当立，对 320 范围造成 220% 攻击力伤害。",
+        "flavor": "苍天已死，黄天替你把战场清一遍。"
+    },
+    {
+        "id": "R07", "name": "霸王戟", "element": "无", "rarity": "金",
+        "keyword": "破军", "trigger": "hit", "effect": "execute",
+        "every_n": 2, "value": 300, "threshold": 45, "effect_type": "none",
+        "description": "每第 2 次命中追加 300% 攻击力斩击；目标生命低于 45% 时伤害翻倍。",
+        "flavor": "戟尖扫过之处，只剩一个答案。"
+    },
+    {
+        "id": "R08", "name": "青囊天书", "element": "无", "rarity": "金",
+        "keyword": "活死人", "trigger": "skill", "effect": "team_heal",
+        "value": 12, "radius": 400, "cooldown": 4.0, "effect_type": "none",
+        "description": "释放技能时，自己与 400 范围内队友回复 12% 最大生命。",
+        "flavor": "书页一翻，满地的血都往回走。"
     },
     {
         "id": "C01", "name": "嗜血蛊", "element": "诅咒", "rarity": "诅咒",
@@ -271,6 +399,20 @@ const ITEMS := [
 static func get_random_item() -> Dictionary:
     return ITEMS[randi() % ITEMS.size()]
 
+## Per-item icon file name, without extension. The artist delivered one icon
+## per authored item (icon_<ID>.png under assets/ui/icon/), so any panel that
+## shows an item should ask here first instead of reusing the seven element
+## glyphs. Returns "" when no dedicated art exists, which lets the caller fall
+## back to the element icon for demo/legacy entries.
+static func get_icon(item_id: String) -> String:
+    if item_id == "":
+        return ""
+    var file_name := "icon_%s" % item_id
+    var path := "res://assets/ui/icon/%s.png" % file_name
+    if not ResourceLoader.exists(path):
+        return ""
+    return file_name
+
 static func get_item(item_id: String) -> Dictionary:
     for item in ITEMS:
         if str(item.get("id", "")) == item_id:
@@ -307,9 +449,46 @@ static func get_random_normal_item() -> Dictionary:
         return talismans[randi() % talismans.size()]
     var normal_items := []
     for item in ITEMS:
-        if item["element"] != "诅咒" and not item.get("talisman", false):
+        if item["element"] != "诅咒" and not item.get("talisman", false) and not is_relic(item):
             normal_items.append(item)
     return normal_items[randi() % normal_items.size()]
+
+## Relics (rarity 金) are the run-defining drops, so they are kept out of the
+## ordinary pool and handed out by bosses instead. Bosses draw from this list
+## without replacement so a run cannot waste two bosses on the same relic.
+static func is_relic(item: Dictionary) -> bool:
+    return str(item.get("rarity", "")) == "金"
+
+static func get_relics() -> Array:
+    var relics := []
+    for item in ITEMS:
+        if is_relic(item):
+            relics.append(item)
+    return relics
+
+## Returns an unclaimed relic, or an empty dictionary when the run already owns
+## every relic. `owned_ids` is the list of item ids the players already hold.
+static func get_unclaimed_relic(owned_ids: Array) -> Dictionary:
+    var available := []
+    for item in get_relics():
+        if not owned_ids.has(str(item.get("id", ""))):
+            available.append(item)
+    if available.is_empty():
+        return {}
+    return available[randi() % available.size()]
+
+## Boss drop preference: hand out the first signature relic the party does not
+## own yet, otherwise fall back to any unclaimed relic. Signature ids come from
+## BossDatabase so each boss can advertise its own run-defining drop.
+static func get_unclaimed_relic_prefer(preferred_ids: Array, owned_ids: Array) -> Dictionary:
+    for preferred in preferred_ids:
+        var item_id := str(preferred)
+        if item_id == "" or owned_ids.has(item_id):
+            continue
+        var item: Dictionary = get_item(item_id)
+        if not item.is_empty() and is_relic(item):
+            return item
+    return get_unclaimed_relic(owned_ids)
 
 static func apply_item_effects(player: Node, item: Dictionary) -> void:
     var effect_type: String = item.get("effect_type", "damage")

@@ -1,6 +1,7 @@
 extends Node
 
-var selected_difficulty: int = 1
+## 2 = 普通。新档默认应该是标准节奏，而不是「轻松」。
+var selected_difficulty: int = 2
 var selected_chapter: String = "chapter1"
 var selected_character: String = "guanyu"
 var run_seed: int = 0

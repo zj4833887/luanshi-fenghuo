@@ -1,6 +1,6 @@
 extends Node
 
-## Guards wave pacing and clear rewards for all 25 stages: every combat stage
+## Guards wave pacing and clear rewards for all 45 stages: every combat stage
 ## has a readable wave curve, chapter enemy totals climb, boss stages end on a
 ## boss wave, elite rolls are deterministic, and every clear pays out.
 
@@ -8,6 +8,7 @@ const LevelDatabase := preload("res://game/scripts/campaign/level_database.gd")
 const LevelWaves := preload("res://game/scripts/campaign/level_waves.gd")
 const LevelRewards := preload("res://game/scripts/campaign/level_rewards.gd")
 const LevelWaveDirector := preload("res://game/scripts/campaign/level_wave_director.gd")
+const DirectorBudget := preload("res://game/scripts/combat/director_budget.gd")
 
 const CHAPTER_ORDER: Array[String] = [
     "chapter1", "chapter2", "chapter3", "chapter4", "chapter5",
@@ -38,7 +39,7 @@ func _run() -> void:
                 _check_level(level_id, level_type)
         chapter_totals[chapter_id] = chapter_total
 
-    _check("level_count_is_25", level_ids.size() == 25)
+    _check("level_count_is_45", level_ids.size() == 45)
     var previous_total := -1
     for chapter_id in CHAPTER_ORDER:
         var total := int(chapter_totals.get(chapter_id, 0))
@@ -47,6 +48,45 @@ func _run() -> void:
 
     _check("progress_text_format", _progress_text_for("spawning", 1, ["infantry"]) == "第 2/3 波 · 剩余 1")
     _check("progress_delay_format", _progress_text_for("delay", 1, [], 2.4) == "下一波来袭 · 3s")
+    _check_heavy_unit_gating(level_ids)
+    _check_director_card_indexes()
+
+## The director resolves a card's scene_index against EnemySpawner.enemy_scenes,
+## which is ordered by LevelWaves.ENEMY_ORDER. A card that points at the wrong
+## index silently spawns the wrong unit, so pin the two tables together.
+func _check_director_card_indexes() -> void:
+    for card in DirectorBudget.ENEMY_CARDS:
+        var card_id := str(card["id"])
+        var card_index := int(card["scene_index"])
+        _check(
+            "director_card_in_order:%s" % card_id,
+            LevelWaves.ENEMY_ORDER.has(card_id)
+        )
+        _check(
+            "director_card_scene_index:%s" % card_id,
+            LevelWaves.scene_index_for(card_id) == card_index
+        )
+
+## Chapters 1 and 2 stay light so new players are not walled by shieldmen, and
+## every unlocked chapter really uses the heavy units it earned.
+func _check_heavy_unit_gating(level_ids: Array[String]) -> void:
+    _check("heavy_units_registered", LevelWaves.ENEMY_ORDER.has("shieldman") and LevelWaves.ENEMY_ORDER.has("warlock"))
+    _check("heavy_scenes_defined", ResourceLoader.exists(LevelWaves.scene_path_for("shieldman")) \
+        and ResourceLoader.exists(LevelWaves.scene_path_for("warlock")))
+    var used: Dictionary = {}
+    for level_id in level_ids:
+        for wave in LevelWaves.get_waves(level_id):
+            for spawn in wave.get("spawns", []):
+                var enemy_type := str(spawn[0])
+                _check(
+                    "heavy_unlock:%s:%s" % [level_id, enemy_type],
+                    LevelWaves.enemy_allowed_in_level(level_id, enemy_type)
+                )
+                if enemy_type == "shieldman" or enemy_type == "warlock":
+                    if not used.has(enemy_type):
+                        used[enemy_type] = LevelWaves.chapter_for_level(level_id)
+    _check("shieldman_appears_from_ch3", int(used.get("shieldman", 0)) == LevelWaves.SHIELDMAN_FROM_CHAPTER)
+    _check("warlock_appears_from_ch4", int(used.get("warlock", 0)) == LevelWaves.WARLOCK_FROM_CHAPTER)
 
 func _check_level(level_id: String, level_type: String) -> void:
     var non_combat := level_type == "event" or level_type == "rest" or LevelWaves.is_non_combat(level_id)

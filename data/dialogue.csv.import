@@ -1,0 +1,17 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://c61hxmbgivif5"
+
+[deps]
+
+files=["res://data/dialogue.speaker.translation", "res://data/dialogue.portrait.translation", "res://data/dialogue.text.translation"]
+
+source_file="res://data/dialogue.csv"
+dest_files=["res://data/dialogue.speaker.translation", "res://data/dialogue.portrait.translation", "res://data/dialogue.text.translation"]
+
+[params]
+
+compress=true
+delimiter=0

@@ -33,6 +33,8 @@ func _ready() -> void:
     var enemy := ENEMY.instantiate()
     scene.add_child(enemy)
     enemy.global_position = player.global_position + Vector2(40, 0)
+    enemy.set("depth_offset", 0.0)
+    enemy.set("_depth_target", 0.0)
     await get_tree().physics_frame
     await get_tree().physics_frame
     var before: int = enemy.current_health
@@ -54,6 +56,8 @@ func _ready() -> void:
     dummy.maximum_health = 100000
     scene.add_child(dummy)
     dummy.global_position = player.global_position + Vector2(40, 0)
+    dummy.set("depth_offset", 0.0)
+    dummy.set("_depth_target", 0.0)
     await get_tree().physics_frame
     var hp_before_second: int = dummy.current_health
     await _press_attack()
@@ -64,6 +68,9 @@ func _ready() -> void:
     arc_enemy.maximum_health = 100000
     scene.add_child(arc_enemy)
     arc_enemy.global_position = player.global_position + Vector2(player.facing * 96.0, 0)
+    # Depth is a separate hit gate now; keep this probe on the player's lane so
+    # it still proves the X-only arc fallback outside the Area2D footprint.
+    arc_enemy.set("depth_offset", player.get("depth_offset"))
     await get_tree().physics_frame
     var arc_hp: int = arc_enemy.current_health
     await _press_attack()
@@ -73,6 +80,7 @@ func _ready() -> void:
     behind.maximum_health = 100000
     scene.add_child(behind)
     behind.global_position = player.global_position - Vector2(player.facing * 40.0, 0)
+    behind.set("depth_offset", player.get("depth_offset"))
     await get_tree().physics_frame
     await _wait_until(func() -> bool: return player.can_attack, 3.0)
     var behind_hp: int = behind.current_health

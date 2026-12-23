@@ -1,6 +1,8 @@
 extends Control
 
 const ItemDatabase := preload("res://game/scripts/item_database.gd")
+const CombatOverlay := preload("res://game/scripts/ui/combat_readability_overlay.gd")
+const Localization := preload("res://game/scripts/meta/localization.gd")
 
 const COLS := 6
 const ROWS := 4
@@ -49,6 +51,7 @@ var _tooltip_rarity: Label
 var _tooltip_desc: Label
 var _capacity_label: Label
 var _hint_label: Label
+var _close_button: Button = null
 
 func _ready() -> void:
     UIFactory.apply_theme(self)
@@ -61,6 +64,15 @@ func _ready() -> void:
         refresh()
     visible = false
     mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _attach_readability_overlay.call_deferred()
+
+## The inventory panel is a long-lived child of the battle HUD in every level,
+## so it is the safe place to attach the external readability layer without
+## touching game_hud.gd or the battle scene.
+func _attach_readability_overlay() -> void:
+    var host := get_parent()
+    if host is CanvasLayer:
+        CombatOverlay.attach_to_hud(host)
 
 func _process(_delta: float) -> void:
     if _tooltip == null or not _tooltip.visible:
@@ -98,6 +110,9 @@ func set_item_ids(ids: Array) -> void:
 func open() -> void:
     visible = true
     mouse_filter = Control.MOUSE_FILTER_STOP
+    refresh()
+    if _close_button != null:
+        _close_button.grab_focus()
     if not get_tree().paused:
         get_tree().paused = true
     inventory_toggled.emit(true)
@@ -106,6 +121,7 @@ func close() -> void:
     visible = false
     mouse_filter = Control.MOUSE_FILTER_IGNORE
     _hide_tooltip()
+    refresh()
     if get_tree().paused and not _other_modal_open():
         get_tree().paused = false
     inventory_toggled.emit(false)
@@ -150,7 +166,8 @@ func refresh() -> void:
     if _capacity_label != null:
         _capacity_label.text = "%d / %d" % [mini(source.size(), SLOT_COUNT), SLOT_COUNT]
     if _hint_label != null:
-        _hint_label.text = "Tab 关闭行囊" if visible else "Tab 打开行囊"
+        _hint_label.text = Localization.t("inventory.tab_close") if visible \
+            else Localization.t("inventory.tab_open")
 
 func _build_ui() -> void:
     var backdrop := ColorRect.new()
@@ -178,6 +195,8 @@ func _build_ui() -> void:
     frame.custom_minimum_size = Vector2(860, 640)
     frame.add_theme_stylebox_override("panel", _panel_style("panel_2", Color(0.64, 0.59, 0.50), true))
     center.add_child(frame)
+    UIFactory.add_panel_gloss(frame)
+    UIFactory.make_responsive(frame, Vector2(860, 640))
 
     var margin := MarginContainer.new()
     margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -205,7 +224,7 @@ func _build_ui() -> void:
 
     var title := Label.new()
     title.name = "TitleLabel"
-    title.text = "行囊"
+    title.text = Localization.t("inventory.title")
     title.add_theme_font_size_override("font_size", 44)
     title.add_theme_color_override("font_color", Color(1.0, 0.93, 0.76))
     title.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.9))
@@ -214,7 +233,7 @@ func _build_ui() -> void:
 
     var subtitle := Label.new()
     subtitle.name = "SubtitleLabel"
-    subtitle.text = "战利品 · 六乘四格"
+    subtitle.text = Localization.t("inventory.subtitle")
     subtitle.add_theme_font_size_override("font_size", 16)
     subtitle.add_theme_color_override("font_color", Color(0.74, 0.68, 0.52))
     title_box.add_child(subtitle)
@@ -231,14 +250,14 @@ func _build_ui() -> void:
     _capacity_label.add_theme_color_override("font_color", Color(0.92, 0.74, 0.34))
     capacity_box.add_child(_capacity_label)
 
-    var close_button := Button.new()
-    close_button.name = "CloseButton"
-    close_button.text = "关闭"
-    close_button.custom_minimum_size = Vector2(108, 46)
-    close_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-    _style_button(close_button, "button_6", "button_2")
-    close_button.pressed.connect(close)
-    header.add_child(close_button)
+    _close_button = Button.new()
+    _close_button.name = "CloseButton"
+    _close_button.text = Localization.t("ui.back")
+    _close_button.custom_minimum_size = Vector2(108, 46)
+    _close_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    _style_button(_close_button, "button_6", "button_2")
+    _close_button.pressed.connect(close)
+    header.add_child(_close_button)
 
     var rule := ColorRect.new()
     rule.name = "GoldRule"
@@ -260,11 +279,12 @@ func _build_ui() -> void:
 
     _hint_label = Label.new()
     _hint_label.name = "HintLabel"
-    _hint_label.text = "Tab 关闭行囊"
+    _hint_label.text = Localization.t("inventory.tab_close")
     _hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     _hint_label.add_theme_font_size_override("font_size", 15)
     _hint_label.add_theme_color_override("font_color", Color(0.58, 0.56, 0.50))
     column.add_child(_hint_label)
+    column.add_child(UIFactory.make_hint_label())
 
     _build_tooltip()
 
@@ -422,10 +442,15 @@ func _show_tooltip(index: int) -> void:
         _hide_tooltip()
         return
     var rarity := _rarity_of(item)
-    _tooltip_name.text = str(item.get("name", "未知道具"))
-    _tooltip_rarity.text = "稀有度 · %s" % str(rarity["label"])
+    var item_id := str(item.get("id", ""))
+    _tooltip_name.text = Localization.data("item", item_id, "name",
+            str(item.get("name", Localization.t("item.unknown"))))
+    var rarity_key := "rarity.%s" % str(item.get("rarity", "白"))
+    _tooltip_rarity.text = Localization.format("item.rarity_format", {
+        "rarity": Localization.t_or(rarity_key, str(rarity["label"]))
+    })
     _tooltip_rarity.add_theme_color_override("font_color", rarity["color"])
-    _tooltip_desc.text = str(item.get("description", ""))
+    _tooltip_desc.text = Localization.data("item", item_id, "desc", str(item.get("description", "")))
     _tooltip.visible = true
     _tooltip.size = Vector2(360, 176)
 
@@ -439,6 +464,9 @@ func _rarity_of(item: Dictionary) -> Dictionary:
 
 func _icon_for(item: Dictionary) -> String:
     var item_id := str(item.get("id", ""))
+    var dedicated := ItemDatabase.get_icon(item_id)
+    if dedicated != "":
+        return dedicated
     if ITEM_ICON.has(item_id):
         return str(ITEM_ICON[item_id])
     var element := str(item.get("element", "无"))
@@ -457,13 +485,19 @@ func _panel_style(piece: String, tint: Color, wide: bool) -> StyleBoxTexture:
 func _style_button(button: Button, normal: String, hover: String) -> void:
     var normal_style := UISkin.frame_style("button", normal, Color(0, 0, 0, 0), false)
     var hover_style := UISkin.frame_style("button", hover, Color(0, 0, 0, 0), false)
+    var pressed_style := UISkin.frame_style("button", "button_3", Color(0, 0, 0, 0), false)
     if normal_style != null:
         button.add_theme_stylebox_override("normal", normal_style)
     if hover_style != null:
         button.add_theme_stylebox_override("hover", hover_style)
+    if pressed_style != null:
+        button.add_theme_stylebox_override("pressed", pressed_style)
+    button.add_theme_stylebox_override("focus", UIFactory.gold_focus_style())
     button.add_theme_font_size_override("font_size", 17)
     button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
     button.focus_mode = Control.FOCUS_ALL
+    if not button.mouse_entered.is_connected(button.grab_focus):
+        button.mouse_entered.connect(button.grab_focus)
 
 func _fallback_texture_box(tint: Color) -> StyleBoxTexture:
     var dummy := StyleBoxTexture.new()

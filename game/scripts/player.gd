@@ -3,6 +3,7 @@ extends CharacterBody2D
 const ItemDatabase := preload("res://game/scripts/item_database.gd")
 const ItemRuntime := preload("res://game/scripts/combat/item_runtime.gd")
 const CharacterDatabase := preload("res://game/scripts/characters/character_database.gd")
+const LightingPipeline := preload("res://game/scripts/environment/lighting_pipeline.gd")
 const GuanyuSkills := preload("res://game/scripts/characters/skills/guanyu_skills.gd")
 const ZhaoyunSkills := preload("res://game/scripts/characters/skills/zhaoyun_skills.gd")
 const ZhangfeiSkills := preload("res://game/scripts/characters/skills/zhangfei_skills.gd")
@@ -27,6 +28,37 @@ const SKILL_SLOT_ACTIONS := ["skill_1", "skill_2", "skill_3", "skill_4"]
 const FALL_RESCUE_Y := 860.0
 const FALL_RESCUE_Y_TARGET := 560.0
 
+## How far one unit of depth_offset shifts the sprite/shadow on screen. Shared
+## by the visual offset, the attack area and hit-depth maths so they never drift.
+## 0.82 over a +/-190 band gives a ~310px walkable strip, which reads as a real
+## room instead of a single lane.
+const DEPTH_Y_SCALE := 0.82
+## Melee only connects when the attacker and target stand within this many
+## depth units of each other. Wide enough to feel forgiving, tight enough that
+## walking to another lane actually dodges a swing.
+const DEPTH_HIT_TOLERANCE := 70.0
+## A slightly tighter camera so heroes read at the same scale as the reference
+## co-op action games instead of looking like tiny board pieces.
+const CAMERA_ZOOM_MULTIPLIER := 1.12
+## Heroes were drawn at 150px tall inside a 1080p frame, which read as a board
+## piece. 200 puts the character at roughly a quarter of the screen height,
+## matching the reference co-op brawlers, while staying clear of the HUD.
+const HERO_DISPLAY_HEIGHT := 200.0
+## Keeps the walk line around 65% of the frame height: high enough that the
+## front depth lane still clears the HUD card, low enough to leave sky for the
+## painted backdrop.
+const CAMERA_VERTICAL_BIAS := 0.0
+## Co-op brawlers pull the frame back as the fight widens. Without it three
+## enemies converging from both sides leave the player unable to see who is
+## winding up, which is what makes a crowd read as noise instead of a fight.
+const CROWD_ZOOM_RADIUS := 520.0
+const CROWD_ZOOM_STEPS := [1.0, 0.94, 0.88, 0.82]
+const CROWD_ZOOM_LERP := 2.4
+const JUMP_BUFFER_TIME := 0.12
+const COYOTE_TIME := 0.10
+const ATTACK_BUFFER_TIME := 0.18
+const DASH_BUFFER_TIME := 0.15
+
 signal health_changed(current: int, maximum: int)
 signal shield_changed(current: int)
 signal died
@@ -36,7 +68,12 @@ signal rage_changed(current: int, maximum: int)
 signal ultimate_used
 signal owner_ready(is_local: bool)
 signal downed_state_changed(is_downed: bool, remaining: float, revive_progress: float)
+## Fires whenever the three-hit chain advances or drops back to zero, so the
+## HUD can show the current chain without polling player internals.
+signal combo_changed(step: int)
 signal revived(health_restored: int)
+signal roll_started(direction: int)
+signal roll_finished
 
 @export var move_speed: float = 320.0
 @export var jump_speed: float = 620.0
@@ -44,9 +81,15 @@ signal revived(health_restored: int)
 @export var attack_damage: int = 40
 @export var attack_range: float = 64.0
 @export var attack_cooldown: float = 0.45
+## Three-hit chain: swing 1 and 2 are quick, the third is a heavier finisher
+## with a forward lunge. Without the chain every press produced the same arc
+## on the same rhythm, which is what made melee feel like a placeholder.
+@export var combo_window: float = 0.62
+@export var combo_finisher_multiplier: float = 1.45
+@export var attack_lunge_speed: float = 190.0
 @export var dash_speed: float = 900.0
-@export var dash_duration: float = 0.12
-@export var dash_cooldown: float = 1.2
+@export var dash_duration: float = 0.28
+@export var dash_cooldown: float = 0.85
 @export var skill_damage: int = 90
 @export var skill_cooldown: float = 8.0
 @export var skill_range_x: float = 96.0
@@ -61,8 +104,20 @@ signal revived(health_restored: int)
 @export var revive_range: float = 110.0
 @export var revive_health_ratio: float = 0.3
 @export var revive_invulnerability: float = 1.5
-@export var depth_speed: float = 260.0
-@export var depth_limit: float = 96.0
+@export var depth_speed: float = 320.0
+## Depth band half-height. 150 keeps the whole strip on screen above the HUD
+## card once the camera bias and zoom are applied; the old 190 let the front
+## lane walk down behind the HUD.
+## Walkable depth half-band, measured toward the back of the room. 150 put only
+## ~246px of vertical travel on a 1080p screen, which still read as a single
+## line; 230 gives ~377px so the hero can visibly stand behind a tent.
+@export var depth_limit: float = 300.0
+## The front half is shorter on purpose. Walking toward the camera is what the
+## player does to read as "in front of the fight", but past ~120 the hero drops
+## behind the bottom-left HUD card and the skill dock, which is exactly the
+## "I moved down and disappeared" report. Clamping the front lane keeps the
+## silhouette above the HUD while still giving a full body-length of travel.
+@export var depth_front_limit: float = 170.0
 @export var depth_dodge_threshold: float = 40.0
 
 var current_health: int
@@ -70,12 +125,17 @@ var shield_points: int = 0
 var gold: int = 0
 var items: Array[String] = []
 var can_attack: bool = true
+var combo_step: int = 0
+var _combo_time_left: float = 0.0
 var can_dash: bool = true
 var is_dashing: bool = false
 var can_skill: bool = true
 var is_ultimate_active: bool = false
 var rage: int = 0
 var facing: int = 1
+## 局外天赋带来的局内经济/怒气倍率，默认 1.0 表示未加成。
+var meta_gold_multiplier: float = 1.0
+var meta_rage_multiplier: float = 1.0
 var gravity: float = ProjectSettings.get_setting("physics/2d/default_gravity")
 
 @onready var animation_player: AnimationPlayer = $AnimationPlayer
@@ -90,9 +150,20 @@ const DAMAGE_NUMBER_SCENE := preload("res://game/scenes/vfx/damage_number.tscn")
 const VfxDirector := preload("res://game/scripts/vfx/vfx_director.gd")
 const SKILL_SLASH_SCENE := preload("res://game/scenes/vfx/skill_slash.tscn")
 const ULTIMATE_SLASH_SCENE := preload("res://game/scenes/vfx/ultimate_slash.tscn")
+const SCREEN_GRADE_SCENE := preload("res://game/scenes/vfx/screen_grade.tscn")
 
-var _shake_strength: float = 0.0
+var _shake_trauma: float = 0.0
 var _shake_decay: float = 48.0
+var _shake_clock: float = 0.0
+var _look_ahead: float = 0.0
+var _base_camera_zoom: Vector2 = Vector2.ONE
+var _zoom_punch: float = 0.0
+var _crowd_zoom: float = 1.0
+var _jump_buffer: float = 0.0
+var _coyote: float = 0.0
+var _jump_lock: float = 0.0
+var _attack_buffer: float = 0.0
+var _dash_buffer: float = 0.0
 var _hit_stop_active: bool = false
 var _skill_timer: float = 0.0
 var _ultimate_timer: float = 0.0
@@ -141,17 +212,25 @@ var depth_offset: float = 0.0
 var _depth_target: float = 0.0
 var _shadow: Polygon2D
 var _base_sprite_position: Vector2 = Vector2.ZERO
+var _base_sprite_scale: Vector2 = Vector2.ONE
 var _base_visual_position: Vector2 = Vector2.ZERO
 var _base_attack_position: Vector2 = Vector2.ZERO
+var _atmosphere_ready: bool = false
+var _screen_grade: CanvasLayer = null
 
 func _ready() -> void:
     current_health = maximum_health
     health_changed.emit(current_health, maximum_health)
     _base_sprite_position = sprite.position
+    _base_sprite_scale = sprite.scale
     if visual != null:
         _base_visual_position = visual.position
     _base_attack_position = attack_area.position
+    _base_camera_zoom = camera.zoom * CAMERA_ZOOM_MULTIPLIER
+    camera.zoom = _base_camera_zoom
+    camera.offset = Vector2(0.0, CAMERA_VERTICAL_BIAS)
     _build_depth_shadow()
+    _setup_hero_fill_light()
     _item_runtime = ItemRuntime.new()
     _item_runtime.name = "ItemRuntime"
     add_child(_item_runtime)
@@ -170,6 +249,26 @@ func _build_depth_shadow() -> void:
     _shadow.z_index = -1
     add_child(_shadow)
 
+## A small fill light that only affects the hero (light layer 2). The painted
+## frames are baked with deep self-shadows, so in dusk chapters the scene key
+## light left the hero as a black cut-out with a bright rim. This keeps the
+## silhouette readable without brightening the ground or the enemies.
+func _setup_hero_fill_light() -> void:
+    if sprite != null:
+        sprite.light_mask = sprite.light_mask | 2
+    if visual != null:
+        visual.light_mask = visual.light_mask | 2
+    var fill := PointLight2D.new()
+    fill.name = "HeroFillLight"
+    fill.texture = LightingPipeline.radial_texture()
+    fill.color = Color(1.0, 0.95, 0.88)
+    fill.energy = 0.30
+    fill.texture_scale = 1.25
+    fill.position = Vector2(0.0, -62.0)
+    fill.shadow_enabled = false
+    fill.range_item_cull_mask = 2
+    add_child(fill)
+
 func setup_network_owner(owner_id: int, local: bool) -> void:
     network_owner_id = owner_id
     is_local_player = local
@@ -180,14 +279,83 @@ func setup_network_owner(owner_id: int, local: bool) -> void:
             camera_node.make_current()
     if not local:
         set_physics_process(false)
+    else:
+        _setup_atmosphere()
     owner_ready.emit(local)
+
+## Local-only presentation pass: a warm canvas tint, drifting dust motes and a
+## cheap screen grade so the battlefield stops looking like flat vector art.
+## Everything hangs off the local player, so remote peers never spawn it.
+func _setup_atmosphere() -> void:
+    if _atmosphere_ready:
+        return
+    _atmosphere_ready = true
+    var host := get_parent()
+    if host == null:
+        return
+    if host.get_node_or_null("BattleCanvasModulate") == null:
+        var tint := CanvasModulate.new()
+        tint.name = "BattleCanvasModulate"
+        tint.color = Color(1.0, 0.975, 0.94)
+        host.add_child(tint)
+    if camera.get_node_or_null("BattleDust") == null:
+        camera.add_child(_make_dust())
+    if _screen_grade == null:
+        _screen_grade = SCREEN_GRADE_SCENE.instantiate() as CanvasLayer
+        add_child(_screen_grade)
+        if _screen_grade.has_method("set_low_health"):
+            health_changed.connect(func(current: int, maximum: int) -> void:
+                _screen_grade.call("set_low_health", float(current) / maxf(float(maximum), 1.0))
+            )
+            _screen_grade.call("set_low_health", float(current_health) / maxf(float(maximum_health), 1.0))
+    if _screen_grade.has_method("set_chapter"):
+        var chapter_value: Variant = host.get("chapter_id")
+        var chapter_id := "" if chapter_value == null else str(chapter_value)
+        _screen_grade.call("set_chapter", chapter_id)
+
+func _make_dust() -> CPUParticles2D:
+    var dust := CPUParticles2D.new()
+    dust.name = "BattleDust"
+    dust.amount = 40
+    dust.lifetime = 7.0
+    dust.preprocess = 4.0
+    dust.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+    dust.emission_rect_extents = Vector2(780.0, 360.0)
+    dust.position = Vector2(0.0, -80.0)
+    dust.direction = Vector2(0.35, -1.0)
+    dust.spread = 28.0
+    dust.gravity = Vector2(5.0, -7.0)
+    dust.initial_velocity_min = 5.0
+    dust.initial_velocity_max = 20.0
+    # Big bright motes read as lens bokeh over the dark plates and as a
+    # snowstorm over the bright ones. Keep them small and dim; they should be
+    # felt, not counted.
+    dust.scale_amount_min = 0.35
+    dust.scale_amount_max = 1.05
+    dust.color = Color(1.0, 0.87, 0.68, 0.11)
+    dust.local_coords = false
+    dust.z_index = -2
+    dust.texture = _make_soft_dot_texture()
+    return dust
+
+func _make_soft_dot_texture() -> GradientTexture2D:
+    var gradient := Gradient.new()
+    gradient.set_color(0, Color(1.0, 1.0, 1.0, 1.0))
+    gradient.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+    var texture := GradientTexture2D.new()
+    texture.width = 32
+    texture.height = 32
+    texture.gradient = gradient
+    texture.fill = GradientTexture2D.FILL_RADIAL
+    texture.fill_from = Vector2(0.5, 0.5)
+    texture.fill_to = Vector2(1.0, 0.5)
+    return texture
 
 func apply_character_data(character: Dictionary) -> void:
     character_id = character.get("id", character_id)
     character_name = character.get("name", character_name)
     character_role = character.get("role", character_role)
     maximum_health = int(character.get("health", maximum_health))
-    current_health = maximum_health
     attack_damage = int(character.get("damage", attack_damage))
     move_speed = float(character.get("speed", move_speed))
     skill_damage = int(character.get("skill_damage", skill_damage))
@@ -196,10 +364,29 @@ func apply_character_data(character: Dictionary) -> void:
     skill_range_y = float(character.get("skill_range_y", skill_range_y))
     ultimate_damage = int(character.get("ultimate_damage", ultimate_damage))
     ultimate_radius = float(character.get("ultimate_radius", ultimate_radius))
+    _apply_meta_progression()
+    current_health = maximum_health
     _slot_durations = _skill_cooldowns_for_character()
     _slot_cooldowns = [0.0, 0.0, 0.0, 0.0]
     _apply_character_art()
     health_changed.emit(current_health, maximum_health)
+
+
+## 把局外天赋（魂火）的倍率乘到基础属性上。局外成长只影响开局数值，
+## 不改变角色本身的定位，所以这里全部走乘法而不是加法。
+func _apply_meta_progression() -> void:
+    var meta_node: Node = get_node_or_null("/root/MetaProgression")
+    if meta_node == null or not meta_node.has_method("get_run_modifiers"):
+        return
+    var modifiers: Dictionary = meta_node.get_run_modifiers()
+    maximum_health = int(round(maximum_health * float(modifiers.get("max_health_pct", 1.0))))
+    attack_damage = int(round(attack_damage * float(modifiers.get("attack_pct", 1.0))))
+    skill_damage = int(round(skill_damage * float(modifiers.get("attack_pct", 1.0))))
+    ultimate_damage = int(round(ultimate_damage * float(modifiers.get("attack_pct", 1.0))))
+    move_speed *= float(modifiers.get("move_speed_pct", 1.0))
+    skill_cooldown *= float(modifiers.get("cooldown_pct", 1.0))
+    meta_gold_multiplier = float(modifiers.get("gold_pct", 1.0))
+    meta_rage_multiplier = float(modifiers.get("rage_pct", 1.0))
 
 func _skill_cooldowns_for_character() -> Array[float]:
     var character := CharacterDatabase.get_character(character_id)
@@ -214,8 +401,9 @@ func _skill_cooldowns_for_character() -> Array[float]:
 
 func _apply_character_art() -> void:
     if sprite.has_method("set_actor_id"):
-        sprite.display_height = 150.0
+        sprite.display_height = HERO_DISPLAY_HEIGHT
         sprite.set_actor_id(character_id)
+        _base_sprite_scale = sprite.scale
         if sprite.has_method("has_art") and sprite.has_art():
             if visual != null:
                 visual.visible = false
@@ -230,10 +418,11 @@ func _apply_character_art() -> void:
     sprite.hframes = 1
     sprite.vframes = 1
     sprite.centered = true
-    # Source art is 560x940 with the feet near the bottom; scale to ~1.35m tall.
-    var target_height := 150.0
+    # Source art is 560x940 with the feet near the bottom; scale to ~1.6m tall.
+    var target_height := HERO_DISPLAY_HEIGHT
     var art_scale := target_height / float(texture.get_height())
     sprite.scale = Vector2(art_scale, art_scale)
+    _base_sprite_scale = sprite.scale
     var body_half := 48.0
     var body_shape := get_node_or_null("CollisionShape2D") as CollisionShape2D
     if body_shape != null and body_shape.shape is RectangleShape2D:
@@ -262,7 +451,9 @@ func _physics_process(delta: float) -> void:
         _ultimate_timer = maxf(_ultimate_timer - delta, 0.0)
     if is_dashing:
         velocity.y += gravity * delta * 0.25
+        _update_depth(0.0, delta)
         move_and_slide()
+        _apply_roll_depth_visual()
         return
 
     var direction := Input.get_axis("move_left", "move_right")
@@ -274,11 +465,23 @@ func _physics_process(delta: float) -> void:
     velocity.x = direction * move_speed
     _update_depth(depth_axis, delta)
 
+    _jump_lock = maxf(_jump_lock - delta, 0.0)
+    _coyote = COYOTE_TIME if is_on_floor() else maxf(_coyote - delta, 0.0)
+    if Input.is_action_just_pressed("jump"):
+        _jump_buffer = JUMP_BUFFER_TIME
     if not is_on_floor():
         velocity.y += gravity * delta
-    elif Input.is_action_just_pressed("jump"):
+    if _jump_buffer > 0.0 and _coyote > 0.0 and _jump_lock <= 0.0 and not is_dashing:
         velocity.y = -jump_speed
+        _jump_buffer = 0.0
+        _coyote = 0.0
+        _jump_lock = 0.16
         AudioDirector.play("jump", -6.0)
+    _jump_buffer = maxf(_jump_buffer - delta, 0.0)
+    # Variable jump height: tapping jump gives a short hop, holding gives the
+    # full arc. This is one of the cheapest ways to make movement feel modern.
+    if Input.is_action_just_released("jump") and velocity.y < -jump_speed * 0.35:
+        velocity.y *= 0.55
 
     if direction != 0:
         facing = 1 if direction > 0 else -1
@@ -289,7 +492,10 @@ func _physics_process(delta: float) -> void:
         attack_area.position.x = absf(_base_attack_position.x) * facing
 
     if sprite.has_method("play_walk"):
-        if absf(direction) > 0.05 and is_on_floor():
+        # Vertical lane movement should animate too, otherwise pressing up/down
+        # looks like the character is sliding on a single line.
+        var is_moving := absf(direction) > 0.05 or absf(depth_axis) > 0.15
+        if is_moving and is_on_floor():
             sprite.play_walk()
         else:
             sprite.play_idle()
@@ -299,11 +505,25 @@ func _physics_process(delta: float) -> void:
     if Input.is_action_just_pressed("talisman") and not talisman.is_empty():
         _use_talisman()
 
-    if Input.is_action_just_pressed("dash") and can_dash:
+    if Input.is_action_just_pressed("dash"):
+        _dash_buffer = DASH_BUFFER_TIME
+    if Input.is_action_just_pressed("attack"):
+        _attack_buffer = ATTACK_BUFFER_TIME
+    if can_dash and _dash_buffer > 0.0:
+        _dash_buffer = 0.0
         _start_dash()
-    elif Input.is_action_just_pressed("attack") and can_attack:
+    elif can_attack and _attack_buffer > 0.0:
+        _attack_buffer = 0.0
         _attack()
-    elif Input.is_action_just_pressed("skill"):
+    _dash_buffer = maxf(_dash_buffer - delta, 0.0)
+    _attack_buffer = maxf(_attack_buffer - delta, 0.0)
+    if _combo_time_left > 0.0:
+        _combo_time_left = maxf(_combo_time_left - delta, 0.0)
+        if _combo_time_left <= 0.0:
+            combo_step = 0
+            combo_changed.emit(0)
+
+    if Input.is_action_just_pressed("skill"):
         _use_skill()
     else:
         for slot in SKILL_SLOT_COUNT:
@@ -325,28 +545,37 @@ func _physics_process(delta: float) -> void:
             controller.broadcast_player_position(network_owner_id, global_position)
 
 func _update_depth(axis: float, delta: float) -> void:
-    if absf(axis) < 0.15:
-        _depth_target = move_toward(_depth_target, 0.0, depth_speed * 0.35 * delta)
-    else:
+    # Depth is a persistent lane position, not a spring back to centre. Releasing
+    # the up/down key must keep the player where they stopped, otherwise every
+    # input snaps back to one line and depth dodging is impossible.
+    if absf(axis) >= 0.15:
         _depth_target = clampf(
-            _depth_target + axis * depth_speed * delta, -depth_limit, depth_limit
+            _depth_target + axis * depth_speed * delta, -depth_limit, depth_front_limit
         )
     depth_offset = move_toward(depth_offset, _depth_target, depth_speed * 2.0 * delta)
 
 func _apply_depth_visual() -> void:
-    var offset := Vector2(0.0, depth_offset * 0.55)
+    var offset := Vector2(0.0, depth_offset * DEPTH_Y_SCALE)
+    var depth_ratio := absf(depth_offset) / maxf(depth_limit, 1.0)
+    if sprite.has_method("set_depth_scale"):
+        sprite.call("set_depth_scale", 1.0 - depth_ratio * 0.10)
+    if sprite.has_method("set_depth_shade"):
+        sprite.call("set_depth_shade", depth_offset / maxf(depth_limit, 1.0))
     sprite.position = _base_sprite_position + offset
     if visual != null:
         visual.position = _base_visual_position + offset
     if _shadow != null:
-        _shadow.position = Vector2(0.0, 44.0 + depth_offset * 0.25)
-        var shrink := 1.0 - absf(depth_offset) / maxf(depth_limit, 1.0) * 0.25
+        # The shadow has to travel with the feet, otherwise a back-lane player
+        # looks like they are floating above the ground.
+        _shadow.position = Vector2(0.0, 44.0 + depth_offset * DEPTH_Y_SCALE * 0.92)
+        var shrink := 1.0 - depth_ratio * 0.20
         _shadow.scale = Vector2(shrink, shrink)
-    attack_area.position.y = _base_attack_position.y + depth_offset * 0.55
+        _shadow.modulate.a = 0.35 * (1.0 - depth_ratio * 0.25)
+    attack_area.position.y = _base_attack_position.y + depth_offset * DEPTH_Y_SCALE
     z_index = int(depth_offset)
 
 func depth_distance_to(target_position: Vector2) -> float:
-    return absf((target_position.y - global_position.y) - depth_offset * 0.55)
+    return absf((target_position.y - global_position.y) - depth_offset * DEPTH_Y_SCALE)
 
 func _process(delta: float) -> void:
     if _fall_rescue_cooldown > 0.0:
@@ -359,11 +588,53 @@ func _process(delta: float) -> void:
     if is_downed:
         return
     _tick_burn(delta)
-    if _shake_strength > 0.0:
-        _shake_strength = maxf(_shake_strength - _shake_decay * delta, 0.0)
-        camera.offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * _shake_strength
-    else:
-        camera.offset = Vector2.ZERO
+    _update_camera_feel(delta)
+
+## Trauma-based shake (Squirrel Eiserloh style): impulses accumulate as trauma,
+## and the actual offset uses trauma squared so small hits stay subtle while
+## finishers kick hard. Look-ahead follows facing so the camera sees the fight.
+func _update_camera_feel(delta: float) -> void:
+    _shake_clock += delta
+    var look_target := float(facing) * 46.0
+    if is_downed:
+        look_target = 0.0
+    _look_ahead = lerpf(_look_ahead, look_target, clampf(delta * 3.6, 0.0, 1.0))
+    if _shake_trauma > 0.0:
+        _shake_trauma = maxf(_shake_trauma - (_shake_decay / 100.0) * delta, 0.0)
+    var shake_amount := _shake_trauma * _shake_trauma * 26.0
+    var shake := Vector2(
+        sin(_shake_clock * 63.0) * shake_amount,
+        cos(_shake_clock * 47.0) * shake_amount * 0.75
+    )
+    camera.offset = shake + Vector2(_look_ahead, CAMERA_VERTICAL_BIAS)
+    if _screen_grade != null and _screen_grade.has_method("set_aberration"):
+        _screen_grade.call("set_aberration", _shake_trauma * _shake_trauma * 0.008)
+    if _zoom_punch > 0.0001:
+        _zoom_punch = move_toward(_zoom_punch, 0.0, delta * 0.22)
+    _crowd_zoom = lerpf(
+        _crowd_zoom, _crowd_zoom_target(), clampf(delta * CROWD_ZOOM_LERP, 0.0, 1.0)
+    )
+    camera.zoom = _base_camera_zoom * _crowd_zoom * (1.0 + _zoom_punch)
+
+## Counts living enemies inside the fight radius and maps them onto the zoom
+## ladder. Only the local player drives the camera; remote peers keep the zoom
+## their own client computed.
+func _crowd_zoom_target() -> float:
+    if not is_local_player:
+        return _crowd_zoom
+    var nearby := 0
+    for enemy in get_tree().get_nodes_in_group("enemies"):
+        if not (enemy is Node2D) or not is_instance_valid(enemy):
+            continue
+        var health_value: Variant = enemy.get("current_health")
+        if health_value != null and int(health_value) <= 0:
+            continue
+        if (enemy as Node2D).global_position.distance_to(global_position) > CROWD_ZOOM_RADIUS:
+            continue
+        nearby += 1
+        if nearby >= CROWD_ZOOM_STEPS.size():
+            break
+    return float(CROWD_ZOOM_STEPS[clampi(nearby, 0, CROWD_ZOOM_STEPS.size() - 1)])
 
 func _process_revive_input() -> void:
     if not InputMap.has_action("revive"):
@@ -493,35 +764,55 @@ func _attack() -> void:
     can_attack = false
     _active_attack_id = BattleAuthority.begin_attack()
     _active_proc = 1.0
+    if _combo_time_left <= 0.0:
+        combo_step = 0
+    var step := combo_step
+    combo_step = (combo_step + 1) % 3
+    _combo_time_left = combo_window
+    # 1-based for display: the first swing is 连击 1, the finisher is 连击 3.
+    combo_changed.emit(step + 1)
     if sprite.has_method("play_attack"):
         sprite.play_attack(maxf(attack_cooldown * 0.9, 0.22))
-    AudioDirector.play_varied("slash")
-    _spawn_attack_slash()
-    _deal_damage("basic")
+    AudioDirector.play_varied("slash_heavy" if step == 2 else "slash", -2.0 if step == 2 else 0.0)
+    _spawn_attack_slash(step)
+    # The lunge is what carries the body into the swing; without it the hero
+    # plants and the chain reads as a turret firing arcs.
+    if is_on_floor() and not is_dashing:
+        velocity.x = facing * attack_lunge_speed * (1.6 if step == 2 else 1.0)
+    _deal_damage("basic", step)
     await get_tree().create_timer(attack_cooldown, true, false, true).timeout
     can_attack = true
 
-func _deal_damage(attack_kind: String = "basic") -> void:
+func _deal_damage(attack_kind: String = "basic", combo_index: int = 0) -> void:
+    var swing_damage := attack_damage
+    if combo_index == 2:
+        swing_damage = int(round(float(attack_damage) * combo_finisher_multiplier))
     var hit_any: bool = false
     var any_crit: bool = false
     var targets: Array[Node] = []
     for body in attack_area.get_overlapping_bodies():
         if body == self:
             continue
-        targets.append(body)
+        # Enemies can stand on another depth lane inside the Area2D footprint;
+        # only structures (granary, gate, ...) keep the pure Area2D hit.
+        if body.is_in_group("enemies"):
+            if _in_attack_arc(body):
+                targets.append(body)
+        else:
+            targets.append(body)
     for body in get_tree().get_nodes_in_group("enemies"):
         if not is_instance_valid(body) or targets.has(body):
             continue
-        if body.has_method("take_damage") and _in_attack_arc(body.global_position):
+        if body.has_method("take_damage") and _in_attack_arc(body):
             targets.append(body)
     for body in targets:
         if body.has_method("take_damage"):
             var is_crit := attack_kind == "skill" and character_id == "huangzhong"
             var impact_kind := "crit" if is_crit else "hit"
-            body.take_damage(attack_damage, global_position)
+            body.take_damage(swing_damage, global_position)
             VfxDirector.impact(get_parent(), body.global_position, impact_kind)
-            _spawn_damage_number(body.global_position, attack_damage, is_crit)
-            _emit_hit_event(body, attack_damage, attack_kind)
+            _spawn_damage_number(body.global_position, swing_damage, is_crit)
+            _emit_hit_event(body, swing_damage, attack_kind)
             hit_any = true
             any_crit = any_crit or is_crit
     if hit_any:
@@ -537,35 +828,47 @@ func _hit_feedback(tier: String) -> void:
     match tier:
         "crit":
             _shake_camera(16.0, 90.0)
+            _punch_zoom(0.022)
             _start_hit_stop(0.11)
             AudioDirector.play_varied("hit_crit", -2.0)
             InputSetup.vibrate(0.55, 0.9, 0.14)
         "ultimate":
             _shake_camera(20.0, 100.0)
+            _punch_zoom(0.042)
             _start_hit_stop(0.15)
             AudioDirector.play_varied("hit_crit", 0.0)
             InputSetup.vibrate(0.8, 1.0, 0.22)
         _:
             _shake_camera(9.0, 60.0)
+            _punch_zoom(0.012)
             _start_hit_stop(0.06)
             AudioDirector.play_varied("hit_flesh", -1.0)
             InputSetup.vibrate(0.35, 0.55, 0.08)
 
-func _in_attack_arc(target_position: Vector2) -> bool:
+func _in_attack_arc(target: Node) -> bool:
+    return _in_attack_arc_at(target.global_position, _body_depth(target))
+
+## Overload kept for tests/probes that still pass a bare position.
+func _in_attack_arc_at(target_position: Vector2, target_depth: float) -> bool:
     var offset: Vector2 = target_position - global_position
     if offset.x * float(facing) < -12.0:
         return false
     if absf(offset.x) > attack_range + 40.0:
         return false
-    return absf(offset.y - depth_offset * 0.55) <= attack_range
+    return absf(target_depth - depth_offset) <= DEPTH_HIT_TOLERANCE
 
-func _spawn_attack_slash() -> void:
+func _body_depth(node: Node) -> float:
+    var raw = node.get("depth_offset")
+    return float(raw) if raw != null else 0.0
+
+func _spawn_attack_slash(combo_index: int = 0) -> void:
     var slash := SKILL_SLASH_SCENE.instantiate()
     slash.lifetime = 0.14
+    slash.variant = combo_index
     slash.scale = Vector2(facing * 0.8, 0.8)
     slash.modulate = Color(1.0, 0.95, 0.75, 0.85)
     get_parent().add_child(slash)
-    slash.global_position = global_position + Vector2(facing * 50.0, -42.0)
+    slash.global_position = global_position + Vector2(facing * 55.0, -100.0)
 
 func _emit_hit_event(target: Node, amount: int, attack_kind: String) -> void:
     if CombatEventBus == null:
@@ -605,7 +908,8 @@ func _emit_hit_event(target: Node, amount: int, attack_kind: String) -> void:
         )
 
 func add_rage(amount: int) -> void:
-    rage = clampi(rage + amount, 0, 100)
+    var scaled := int(round(float(amount) * meta_rage_multiplier))
+    rage = clampi(rage + scaled, 0, 100)
     rage_changed.emit(rage, 100)
 
 func _spawn_hit_effect(position: Vector2) -> void:
@@ -627,8 +931,13 @@ func _spawn_damage_number(position: Vector2, amount: int, crit: bool = false) ->
     damage_number.set_amount(amount)
 
 func _shake_camera(strength: float = 9.0, decay: float = 60.0) -> void:
-    _shake_strength = maxf(_shake_strength, strength)
+    # 24px of raw strength maps to full trauma; repeated hits within the decay
+    # window accumulate instead of replacing each other.
+    _shake_trauma = clampf(maxf(_shake_trauma, strength / 24.0), 0.0, 1.0)
     _shake_decay = decay
+
+func _punch_zoom(amount: float) -> void:
+    _zoom_punch = maxf(_zoom_punch, amount)
 
 ## Freezes the frame briefly on impact. Longer stops read as heavier hits, so
 ## duration is scaled per attack tier instead of a flat value.
@@ -659,15 +968,83 @@ func _shake_camera_strong() -> void:
     _shake_camera(18.0, 95.0)
 
 func _start_dash() -> void:
+    if is_dashing:
+        return
+    var horizontal := Input.get_axis("move_left", "move_right")
+    var direction := facing
+    if absf(horizontal) >= 0.15:
+        direction = 1 if horizontal > 0.0 else -1
+    var depth_axis := 0.0
+    if InputMap.has_action("move_up") and InputMap.has_action("move_down"):
+        depth_axis = Input.get_axis("move_up", "move_down")
+
     can_dash = false
     is_dashing = true
-    velocity = Vector2(facing * dash_speed, 0)
-    AudioDirector.play_varied("dash", -4.0)
-    InputSetup.vibrate(0.15, 0.25, 0.06)
+    facing = direction
+    if sprite.has_method("set_facing"):
+        sprite.set_facing(facing)
+    else:
+        sprite.flip_h = facing < 0
+    attack_area.position.x = absf(_base_attack_position.x) * facing
+    velocity = Vector2(direction * dash_speed, 0)
+    # Restore to the authored scale, with the current lane's perspective
+    # factor reapplied so a back-lane roll does not pop to full size.
+    var roll_scale: Vector2 = _base_sprite_scale * _current_lane_scale()
+    sprite.scale = Vector2(roll_scale.x, roll_scale.y * 0.88)
+    invulnerable_time_left = maxf(invulnerable_time_left, 0.20)
+    if absf(depth_axis) >= 0.15:
+        var depth_roll := dash_speed * dash_duration * 0.45
+        _depth_target = clampf(
+            _depth_target + depth_axis * depth_roll, -depth_limit, depth_front_limit
+        )
+    AudioDirector.play_varied("dash", -2.0)
+    if InputSetup.has_method("vibrate"):
+        InputSetup.vibrate(0.35, 0.6, 0.12)
+    _spawn_roll_afterimage(direction)
+    roll_started.emit(direction)
     await get_tree().create_timer(dash_duration, true, false, true).timeout
+    sprite.scale = _base_sprite_scale * _current_lane_scale()
     is_dashing = false
+    invulnerable_time_left = maxf(invulnerable_time_left, 0.05)
+    roll_finished.emit()
     await get_tree().create_timer(dash_cooldown, true, false, true).timeout
     can_dash = true
+
+## Depth movement during a roll must not touch the actor's depth scale: that
+## would fight the squash animation and leave the sprite at the wrong size
+## after the roll. Position/shadow updates are enough for a 0.28s dash.
+func _apply_roll_depth_visual() -> void:
+    var offset := Vector2(0.0, depth_offset * DEPTH_Y_SCALE)
+    sprite.position = _base_sprite_position + offset
+    var roll_scale: Vector2 = _base_sprite_scale * _current_lane_scale()
+    sprite.scale = Vector2(roll_scale.x, roll_scale.y * 0.88)
+    if sprite.has_method("set_depth_shade"):
+        sprite.call("set_depth_shade", depth_offset / maxf(depth_limit, 1.0))
+    if visual != null:
+        visual.position = _base_visual_position + offset
+    if _shadow != null:
+        _shadow.position = Vector2(0.0, 44.0 + depth_offset * DEPTH_Y_SCALE * 0.92)
+        var depth_ratio := absf(depth_offset) / maxf(depth_limit, 1.0)
+        var shrink := 1.0 - depth_ratio * 0.20
+        _shadow.scale = Vector2(shrink, shrink)
+        _shadow.modulate.a = 0.35 * (1.0 - depth_ratio * 0.25)
+    attack_area.position.y = _base_attack_position.y + depth_offset * DEPTH_Y_SCALE
+    z_index = int(depth_offset)
+
+func _current_lane_scale() -> float:
+    var depth_ratio := absf(depth_offset) / maxf(depth_limit, 1.0)
+    return 1.0 - depth_ratio * 0.10
+
+## The afterimage lane is authored by another agent and may not exist yet, so
+## this stays a soft dependency: a missing script must never break a roll.
+func _spawn_roll_afterimage(direction: int) -> void:
+    const AFTERIMAGE_PATH := "res://game/scripts/vfx/dash_afterimage.gd"
+    if not ResourceLoader.exists(AFTERIMAGE_PATH):
+        return
+    var afterimage_script := load(AFTERIMAGE_PATH) as Script
+    if afterimage_script == null:
+        return
+    afterimage_script.spawn(self, global_position, direction)
 
 func _use_skill() -> void:
     _use_skill_slot(1)
@@ -818,6 +1195,7 @@ func receive_authority_player_damage(amount: int, source_position: Vector2) -> v
     VfxDirector.impact(get_parent(), global_position, "hurt")
     AudioDirector.play_varied("hurt", -3.0)
     _shake_camera(12.0, 85.0)
+    _punch_zoom(0.018)
     _start_hit_stop(0.05)
     InputSetup.vibrate(0.6, 0.9, 0.16)
     var knockback_direction := signf(global_position.x - source_position.x)
@@ -861,7 +1239,8 @@ func receive_authority_shield(current: int) -> void:
     shield_changed.emit(shield_points)
 
 func add_gold(amount: int) -> void:
-    BattleAuthority.request_gold(network_owner_id, amount)
+    var scaled := int(round(float(amount) * meta_gold_multiplier))
+    BattleAuthority.request_gold(network_owner_id, scaled)
 
 func receive_authority_gold(amount: int) -> void:
     gold += amount

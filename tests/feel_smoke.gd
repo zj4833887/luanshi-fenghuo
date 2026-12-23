@@ -185,9 +185,15 @@ func _test_input_bindings() -> void:
 ## physical press would trigger two skills.
 func _test_button_conflicts() -> void:
     var core := ["attack", "dash", "skill", "ultimate", "jump"]
-    # attack and jump intentionally share A: the pad layout puts attack on
-    # A/RT and jump on Space/A, so A is context-sensitive on a pad.
-    var allowed_overlap := {"attack": ["jump"], "jump": ["attack"]}
+    # Two deliberate aliases survive from the old layout:
+    #   attack/jump  - A is context-sensitive out of combat
+    #   skill/skill_1 - "skill" is legacy slot 1; player.gd checks it first and
+    #                   only then falls through to the numbered slots, so a
+    #                   single LB press can never cast twice.
+    var allowed_overlap := {
+        "attack": ["jump"], "jump": ["attack"],
+        "skill": ["skill_1"], "skill_1": ["skill"],
+    }
     var owner_of := {}
     var conflicts := 0
     for action in core:

@@ -13,9 +13,13 @@ static func apply(enemy: Node, affix: Dictionary, modify_stats: bool = true) -> 
         "shielded":
             enemy.maximum_health = int(enemy.maximum_health * 1.6)
             enemy.current_health = enemy.maximum_health
+            if enemy.has_method("grant_elite_shield"):
+                enemy.grant_elite_shield(0.45)
         "frenzied":
             enemy.attack_damage = int(enemy.attack_damage * 1.5)
             enemy.move_speed = enemy.move_speed * 1.35
+            if enemy.has_method("begin_frenzy"):
+                enemy.begin_frenzy(0.4)
         "fire_arrows":
             enemy.attack_damage = int(enemy.attack_damage * 1.2)
         "summoner":

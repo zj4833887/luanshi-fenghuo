@@ -2,12 +2,19 @@ extends CanvasLayer
 
 signal abandon_run_requested
 
+const Localization := preload("res://game/scripts/meta/localization.gd")
+
+@onready var pause_frame: Panel = $CenterContainer/PauseFrame
+@onready var pause_box: VBoxContainer = $CenterContainer/PauseBox
+@onready var title_label: Label = $CenterContainer/PauseBox/Title
+@onready var subtitle_label: Label = $CenterContainer/PauseBox/Subtitle
 @onready var resume_button: Button = $CenterContainer/PauseBox/ResumeButton
 @onready var inventory_button: Button = $CenterContainer/PauseBox/InventoryButton
 @onready var settings_button: Button = $CenterContainer/PauseBox/SettingsButton
 @onready var abandon_button: Button = $CenterContainer/PauseBox/AbandonButton
 @onready var menu_button: Button = $CenterContainer/PauseBox/MenuButton
 @onready var status_label: Label = $CenterContainer/PauseBox/StatusLabel
+@onready var hint_label: Label = $CenterContainer/PauseBox/HintLabel
 
 var _paused: bool = false
 var _returning_to_menu: bool = false
@@ -55,6 +62,9 @@ func _toggle_pause() -> void:
 
 func _ready() -> void:
     process_mode = Node.PROCESS_MODE_ALWAYS
+    _apply_localization()
+    if not GameSettings.language_changed.is_connected(_apply_localization):
+        GameSettings.language_changed.connect(_apply_localization)
     resume_button.pressed.connect(_toggle_pause)
     inventory_button.pressed.connect(_on_open_inventory)
     settings_button.pressed.connect(_on_open_settings)
@@ -63,8 +73,30 @@ func _ready() -> void:
     for button in [resume_button, inventory_button, settings_button, abandon_button, menu_button]:
         button.focus_mode = Control.FOCUS_ALL
         UIFactory.prepare_button(button, Vector2(360, 56))
-    UIFactory.apply_theme($CenterContainer/PauseBox)
+    UIFactory.apply_theme(pause_box)
+    UIFactory.link_focus_vertical(
+        [resume_button, inventory_button, settings_button, abandon_button, menu_button]
+    )
+    hint_label.text = UIFactory.control_hint_text()
+    var frame_style := UISkin.frame_style("panel", "panel_2", Color(0, 0, 0, 0), true)
+    if frame_style != null:
+        frame_style.modulate_color = Color(0.64, 0.59, 0.50)
+        pause_frame.add_theme_stylebox_override("panel", frame_style)
+    else:
+        pause_frame.add_theme_stylebox_override("panel", UIFactory.make_panel_style())
+    UIFactory.add_panel_gloss(pause_frame)
     _build_settings_panel.call_deferred()
+
+func _apply_localization(_language: String = "") -> void:
+    title_label.text = Localization.t("pause.title")
+    subtitle_label.text = Localization.t("pause.subtitle")
+    resume_button.text = Localization.t("pause.resume")
+    inventory_button.text = Localization.t("pause.inventory")
+    settings_button.text = Localization.t("pause.settings")
+    abandon_button.text = Localization.t("pause.abandon")
+    menu_button.text = Localization.t("pause.menu")
+    hint_label.text = UIFactory.control_hint_text()
+    _refresh_status()
 
 func _build_settings_panel() -> void:
     var packed := load("res://game/scenes/ui/settings_panel.tscn") as PackedScene
@@ -78,7 +110,10 @@ func _refresh_status() -> void:
     if status_label == null:
         return
     if RunState != null:
-        status_label.text = "本局：%s ｜ 已过 %d 关" % [RunState.summary(), RunState.levels_cleared]
+        status_label.text = Localization.format("pause.status", {
+            "summary": RunState.summary(),
+            "count": RunState.levels_cleared
+        })
     else:
         status_label.text = ""
 

@@ -35,6 +35,7 @@ func _ready() -> void:
         return
     map_buttons[0].pressed.emit()
     await get_tree().create_timer(1.2).timeout
+    _dismiss_dialogue()
     await _shot("03_battle_idle")
 
     var player := get_tree().get_first_node_in_group("players")
@@ -65,6 +66,17 @@ func _shot(label: String) -> void:
     DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://tests/artifacts"))
     image.save_png(ProjectSettings.globalize_path(path))
     print("SHOT %s" % label)
+
+func _dismiss_dialogue() -> void:
+    var scene := get_tree().current_scene
+    if scene == null:
+        return
+    var hud := scene.get_node_or_null("HUD")
+    if hud == null:
+        return
+    var dialogue_layer = hud.get("dialogue_layer")
+    if dialogue_layer != null and is_instance_valid(dialogue_layer):
+        dialogue_layer.call("skip")
 
 func _find_buttons(node: Node) -> Array[Button]:
     var found: Array[Button] = []

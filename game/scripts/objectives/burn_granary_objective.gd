@@ -1,4 +1,5 @@
 extends StaticBody2D
+const Localization := preload("res://game/scripts/meta/localization.gd")
 
 signal granary_completed
 signal granary_failed
@@ -60,7 +61,7 @@ func take_damage(amount: int, source_position: Vector2 = global_position) -> voi
     if BattleAuthority.is_authority:
         _apply_burn(float(amount))
     elif NetworkManager.is_network_active() and multiplayer.has_multiplayer_peer():
-        _request_damage.rpc_id(1, amount, source_position)
+        _request_damage.rpc_id(NetworkManager.host_peer_id(), amount, source_position)
 
 func apply_fire(amount: float) -> void:
     if completed or failed or amount <= 0.0:
@@ -111,18 +112,18 @@ func get_durability() -> int:
 
 func get_progress_text() -> String:
     if completed:
-        return "焚粮完成：粮仓已焚毁"
+        return Localization.t("obj.burn_done")
     if failed:
-        return "焚粮失败：时间耗尽"
+        return Localization.t("obj.burn_failed")
     var percent := 0
     if max_durability > 0.0:
         percent = int(round(burn_progress / max_durability * 100.0))
-    return "焚粮 %d%% | 粮仓耐久 %d/%d | 剩余 %d 秒" % [
-        percent,
-        get_durability(),
-        int(round(max_durability)),
-        int(ceil(time_left)),
-    ]
+    return Localization.format("obj.burn_progress", {
+        "percent": percent,
+        "hp": get_durability(),
+        "max": int(round(max_durability)),
+        "seconds": int(ceil(time_left)),
+    })
 
 func get_sync_state() -> Dictionary:
     return {

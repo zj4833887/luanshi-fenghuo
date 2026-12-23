@@ -16,10 +16,16 @@ func _ready() -> void:
             label.add_theme_font_size_override("font_size", CRIT_FONT)
         else:
             label.add_theme_font_size_override("font_size", NORMAL_FONT)
+    # Spawners assign global_position after add_child; defer so the float starts
+    # from the hit point instead of the scene origin.
+    _start_tween.call_deferred()
+
+func _start_tween() -> void:
+    var origin := position
+    var rise := 48.0 if crit else 36.0
     var tween := create_tween()
     tween.set_parallel(true)
-    var rise := 48.0 if crit else 36.0
-    tween.tween_property(self, "position", position + Vector2(0, -rise), lifetime).set_ease(Tween.EASE_OUT)
+    tween.tween_property(self, "position", origin + Vector2(0, -rise), lifetime).set_ease(Tween.EASE_OUT)
     tween.tween_property(self, "modulate:a", 0.0, lifetime).set_ease(Tween.EASE_IN)
     tween.chain().tween_callback(queue_free)
 

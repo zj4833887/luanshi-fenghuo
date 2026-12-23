@@ -155,14 +155,15 @@ def validate(image: Image.Image, layer: str, force_size: bool) -> list[str]:
             problems.append(f"SIZE_MISMATCH got {width}x{height} want {want_w}x{want_h}")
     alpha = image.getchannel("A")
     alpha_min = alpha.getextrema()[0]
-    # Only the foreground plate is a transparency overlay (mist, branches,
-    # embers). sky/far/mid/near/tile are full-bleed opaque plates.
+    # The foreground plate must be a transparency overlay (mist, branches,
+    # embers). Painted far/mid/near plates may also carry real cut-outs (sky
+    # gaps, smoke) so only the sky is required to stay fully opaque.
     if layer == "fore" and alpha_min > 20:
         problems.append("FORE_NOT_TRANSPARENT alpha min > 20")
-    if layer != "fore" and alpha_min < 200:
+    if layer == "sky" and alpha_min < 200:
         problems.append(
             f"LAYER_TOO_TRANSPARENT alpha min {alpha_min} < 200 "
-            "(only the fore layer should be see-through)"
+            "(the sky plate must be full-bleed opaque)"
         )
     return problems
 

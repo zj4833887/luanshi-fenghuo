@@ -1,5 +1,8 @@
 extends Control
 
+const ItemDatabase := preload("res://game/scripts/item_database.gd")
+const Localization := preload("res://game/scripts/meta/localization.gd")
+
 const RARITY_COLOR := {
     "白": Color(0.76, 0.77, 0.73),
     "绿": Color(0.33, 0.78, 0.44),
@@ -45,28 +48,50 @@ var _title_label: Label
 var _subtitle_label: Label
 var _kill_label: Label
 var _gold_label: Label
+var _damage_label: Label
+var _time_label: Label
+var _reward_title_label: Label
 var _reward_list: HBoxContainer
 var _again_button: Button
 var _map_button: Button
+var _stat_captions: Dictionary = {}
 var _already_shown: bool = false
+var _last_victory: bool = true
 
 func _ready() -> void:
     UIFactory.apply_theme(self)
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     _build_ui()
+    _apply_localization()
+    if not GameSettings.language_changed.is_connected(_apply_localization):
+        GameSettings.language_changed.connect(_apply_localization)
     if auto_demo:
-        show_result(true, 12, 340, DEMO_REWARDS)
+        show_result(true, 12, 340, DEMO_REWARDS, 860, 307.0)
 
-func show_result(victory: bool, kills: int = 0, gold: int = 0, rewards: Array = []) -> void:
+func show_result(
+    victory: bool,
+    kills: int = 0,
+    gold: int = 0,
+    rewards: Array = [],
+    damage_taken: int = 0,
+    duration_seconds: float = 0.0
+) -> void:
     _already_shown = true
-    _title_label.text = "胜利" if victory else "失败"
+    _last_victory = victory
+    _title_label.text = Localization.t("result.victory" if victory else "result.defeat")
     _title_label.add_theme_color_override(
         "font_color",
         Color(0.95, 0.91, 0.80) if victory else Color(0.86, 0.24, 0.19)
     )
-    _subtitle_label.text = "破阵 · 战报" if victory else "折戟 · 战报"
+    _subtitle_label.text = Localization.t(
+        "result.subtitle_victory" if victory else "result.subtitle_defeat"
+    )
     _kill_label.text = str(kills)
     _gold_label.text = str(gold)
+    if _damage_label != null:
+        _damage_label.text = str(damage_taken)
+    if _time_label != null:
+        _time_label.text = _format_duration(duration_seconds)
     _rebuild_rewards(rewards)
     visible = true
     _play_intro()
@@ -89,30 +114,32 @@ func _build_ui() -> void:
     glow_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
     add_child(glow_top)
 
-    var center := CenterContainer.new()
+    var center := Control.new()
     center.name = "Center"
     center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     center.mouse_filter = Control.MOUSE_FILTER_IGNORE
     add_child(center)
 
-    var edge := Panel.new()
-    edge.name = "GoldEdge"
-    edge.custom_minimum_size = Vector2(1096, 836)
-    var edge_style := UISkin.frame_style("panel", "panel_6", Color(0, 0, 0, 0), true)
-    if edge_style != null:
-        edge_style.modulate_color = Color(0.85, 0.60, 0.50, 0.52)
-        edge.add_theme_stylebox_override("panel", edge_style)
-    edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    center.add_child(edge)
-
     _frame = Panel.new()
     _frame.name = "Frame"
     _frame.custom_minimum_size = Vector2(1080, 820)
+    _frame.anchor_left = 0.5
+    _frame.anchor_top = 0.5
+    _frame.anchor_right = 0.5
+    _frame.anchor_bottom = 0.5
+    _frame.offset_left = -540.0
+    _frame.offset_top = -410.0
+    _frame.offset_right = 540.0
+    _frame.offset_bottom = 410.0
+    _frame.grow_horizontal = Control.GROW_DIRECTION_BOTH
+    _frame.grow_vertical = Control.GROW_DIRECTION_BOTH
     var frame_style := UISkin.frame_style("panel", "panel_2", Color(0, 0, 0, 0), true)
     if frame_style != null:
         frame_style.modulate_color = Color(0.64, 0.59, 0.50)
         _frame.add_theme_stylebox_override("panel", frame_style)
     center.add_child(_frame)
+    UIFactory.add_panel_gloss(_frame)
+    UIFactory.make_responsive(_frame, Vector2(1080, 820))
 
     var margin := MarginContainer.new()
     margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -129,7 +156,7 @@ func _build_ui() -> void:
 
     _title_label = Label.new()
     _title_label.name = "TitleLabel"
-    _title_label.text = "胜利"
+    _title_label.text = Localization.t("result.victory")
     _title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     _title_label.add_theme_font_size_override("font_size", 92)
     _title_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.48))
@@ -140,7 +167,7 @@ func _build_ui() -> void:
 
     _subtitle_label = Label.new()
     _subtitle_label.name = "SubtitleLabel"
-    _subtitle_label.text = "破阵 · 战报"
+    _subtitle_label.text = Localization.t("result.subtitle_victory")
     _subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     _subtitle_label.add_theme_font_size_override("font_size", 18)
     _subtitle_label.add_theme_color_override("font_color", Color(0.76, 0.66, 0.44))
@@ -180,18 +207,21 @@ func _build_ui() -> void:
     var reward_column := VBoxContainer.new()
     reward_column.add_theme_constant_override("separation", 8)
     reward_margin.add_child(reward_column)
-    var reward_title := Label.new()
-    reward_title.name = "RewardTitle"
-    reward_title.text = "战 利 品"
-    reward_title.add_theme_font_size_override("font_size", 20)
-    reward_title.add_theme_color_override("font_color", Color(0.92, 0.76, 0.40))
-    reward_column.add_child(reward_title)
+    _reward_title_label = Label.new()
+    _reward_title_label.name = "RewardTitle"
+    _reward_title_label.text = Localization.t("result.rewards")
+    _reward_title_label.add_theme_font_size_override("font_size", 20)
+    _reward_title_label.add_theme_color_override("font_color", Color(0.92, 0.76, 0.40))
+    reward_column.add_child(_reward_title_label)
 
     _reward_list = HBoxContainer.new()
     _reward_list.name = "RewardList"
     _reward_list.add_theme_constant_override("separation", 14)
     _reward_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
     reward_column.add_child(_reward_list)
+
+    var hint := UIFactory.make_hint_label()
+    column.add_child(hint)
 
     var buttons := HBoxContainer.new()
     buttons.name = "Buttons"
@@ -201,7 +231,7 @@ func _build_ui() -> void:
 
     _again_button = Button.new()
     _again_button.name = "AgainButton"
-    _again_button.text = "再 战"
+    _again_button.text = Localization.t("result.again")
     _again_button.custom_minimum_size = Vector2(300, 66)
     _style_button(_again_button, "button_3", "button_2", "button_4")
     _again_button.pressed.connect(_on_again)
@@ -209,11 +239,12 @@ func _build_ui() -> void:
 
     _map_button = Button.new()
     _map_button.name = "MapButton"
-    _map_button.text = "返回地图"
+    _map_button.text = Localization.t("result.map")
     _map_button.custom_minimum_size = Vector2(300, 66)
     _style_button(_map_button, "button_1", "button_2", "button_4")
     _map_button.pressed.connect(_on_map)
     buttons.add_child(_map_button)
+    UIFactory.link_focus_horizontal([_again_button, _map_button])
 
 func _portrait_block() -> Control:
     var holder := Control.new()
@@ -240,39 +271,43 @@ func _portrait_block() -> Control:
     return holder
 
 func _stats_block() -> Control:
-    var box := VBoxContainer.new()
-    box.name = "Stats"
-    box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    box.alignment = BoxContainer.ALIGNMENT_CENTER
-    box.add_theme_constant_override("separation", 18)
+    var grid := GridContainer.new()
+    grid.name = "Stats"
+    grid.columns = 2
+    grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    grid.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    grid.add_theme_constant_override("h_separation", 14)
+    grid.add_theme_constant_override("v_separation", 14)
+    var entries := [
+        [Localization.t("result.kills"), "12", Color(0.90, 0.34, 0.26), "KillLabel"],
+        [Localization.t("result.gold"), "340", Color(0.94, 0.78, 0.38), "GoldLabel"],
+        [Localization.t("result.damage"), "0", Color(0.82, 0.30, 0.48), "DamageLabel"],
+        [Localization.t("result.time"), "--", Color(0.40, 0.76, 0.82), "TimeLabel"],
+    ]
+    for entry in entries:
+        var block := UIFactory.make_stat_block(
+            str(entry[0]), str(entry[1]), entry[2] as Color, str(entry[3])
+        )
+        grid.add_child(block)
+        var caption_label := block.find_child("Caption", true, false) as Label
+        if caption_label != null:
+            _stat_captions[str(entry[3])] = caption_label
+        var value_label := block.find_child(str(entry[3]), true, false) as Label
+        if str(entry[3]) == "KillLabel":
+            _kill_label = value_label
+        elif str(entry[3]) == "GoldLabel":
+            _gold_label = value_label
+        elif str(entry[3]) == "DamageLabel":
+            _damage_label = value_label
+        elif str(entry[3]) == "TimeLabel":
+            _time_label = value_label
+    return grid
 
-    box.add_child(_stat_row("斩杀", "KillLabel", "12", Color(0.90, 0.30, 0.24)))
-    box.add_child(_stat_row("金币", "GoldLabel", "340", Color(0.94, 0.78, 0.38)))
-
-    var bar_row := VBoxContainer.new()
-    bar_row.name = "MeritBar"
-    bar_row.add_theme_constant_override("separation", 4)
-    var bar := ProgressBar.new()
-    bar.name = "MeritProgress"
-    bar.max_value = 100.0
-    bar.value = 78.0
-    bar.show_percentage = false
-    bar.custom_minimum_size = Vector2(0, 18)
-    var styles := UISkin.bar_styles(4, Color(0.82, 0.62, 0.24), Color(0.96, 0.80, 0.42))
-    if styles.get("background") != null:
-        bar.add_theme_stylebox_override("background", styles["background"])
-    if styles.get("fill") != null:
-        bar.add_theme_stylebox_override("fill", styles["fill"])
-    bar_row.add_child(bar)
-    var merit_label := Label.new()
-    merit_label.name = "MeritLabel"
-    merit_label.text = "战功 78%"
-    merit_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-    merit_label.add_theme_font_size_override("font_size", 14)
-    merit_label.add_theme_color_override("font_color", Color(0.66, 0.60, 0.48))
-    bar_row.add_child(merit_label)
-    box.add_child(bar_row)
-    return box
+func _format_duration(seconds: float) -> String:
+    if seconds <= 0.0:
+        return "--"
+    var total := int(seconds)
+    return "%02d:%02d" % [int(total / 60.0), total % 60]
 
 func _stat_row(caption: String, label_name: String, value: String, accent: Color) -> Control:
     var row := HBoxContainer.new()
@@ -305,7 +340,7 @@ func _rebuild_rewards(rewards: Array) -> void:
     if rewards.is_empty():
         var empty := Label.new()
         empty.name = "RewardEmpty"
-        empty.text = "此战未获战利品"
+        empty.text = Localization.t("result.empty_rewards")
         empty.add_theme_font_size_override("font_size", 16)
         empty.add_theme_color_override("font_color", Color(0.56, 0.54, 0.48))
         _reward_list.add_child(empty)
@@ -342,7 +377,8 @@ func _reward_card(index: int, item: Dictionary) -> Panel:
 
     var label := Label.new()
     label.name = "ItemName"
-    label.text = str(item.get("name", "道具"))
+    label.text = Localization.data("item", str(item.get("id", "")), "name",
+            str(item.get("name", Localization.t("result.item_fallback"))))
     label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
     label.add_theme_font_size_override("font_size", 14)
@@ -368,22 +404,52 @@ func _style_button(button: Button, normal: String, hover: String, pressed: Strin
         button.add_theme_stylebox_override("hover", hover_style)
     if pressed_style != null:
         button.add_theme_stylebox_override("pressed", pressed_style)
+    button.add_theme_stylebox_override("focus", UIFactory.gold_focus_style())
     button.add_theme_font_size_override("font_size", 24)
     button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
     button.focus_mode = Control.FOCUS_ALL
+    if not button.mouse_entered.is_connected(button.grab_focus):
+        button.mouse_entered.connect(button.grab_focus)
+
+func _apply_localization(_language: String = "") -> void:
+    if _subtitle_label != null and not _already_shown:
+        _subtitle_label.text = Localization.t("result.subtitle_victory")
+    if _reward_title_label != null:
+        _reward_title_label.text = Localization.t("result.rewards")
+    if _again_button != null:
+        _again_button.text = Localization.t("result.again")
+    if _map_button != null:
+        _map_button.text = Localization.t("result.map")
+    var caption_keys := {
+        "KillLabel": "result.kills",
+        "GoldLabel": "result.gold",
+        "DamageLabel": "result.damage",
+        "TimeLabel": "result.time",
+    }
+    for label_name in caption_keys.keys():
+        var caption := _stat_captions.get(label_name) as Label
+        if caption != null:
+            caption.text = Localization.t(str(caption_keys[label_name]))
+    var empty_reward: Label = null
+    if _reward_list != null:
+        empty_reward = _reward_list.get_node_or_null("RewardEmpty") as Label
+    if empty_reward != null:
+        empty_reward.text = Localization.t("result.empty_rewards")
+    if _already_shown and _title_label != null:
+        _title_label.text = Localization.t("result.victory" if _last_victory else "result.defeat")
+        _subtitle_label.text = Localization.t(
+            "result.subtitle_victory" if _last_victory else "result.subtitle_defeat"
+        )
 
 func _play_intro() -> void:
     if _frame == null:
         return
-    _frame.pivot_offset = _frame.custom_minimum_size * 0.5
     _frame.modulate.a = 0.0
-    _frame.scale = Vector2(0.96, 0.96)
     var tween := create_tween()
     tween.set_parallel(true)
     tween.set_trans(Tween.TRANS_CUBIC)
     tween.set_ease(Tween.EASE_OUT)
     tween.tween_property(_frame, "modulate:a", 1.0, 0.35)
-    tween.tween_property(_frame, "scale", Vector2.ONE, 0.42)
     if _title_label != null:
         _title_label.modulate.a = 0.0
         tween.tween_property(_title_label, "modulate:a", 1.0, 0.5)
@@ -398,6 +464,9 @@ func _on_map() -> void:
 
 func _icon_for(item: Dictionary) -> String:
     var item_id := str(item.get("id", ""))
+    var dedicated := ItemDatabase.get_icon(item_id)
+    if dedicated != "":
+        return dedicated
     if ITEM_ICON.has(item_id):
         return str(ITEM_ICON[item_id])
     return str(ELEMENT_ICON.get(str(item.get("element", "无")), "icon_ring_crest"))

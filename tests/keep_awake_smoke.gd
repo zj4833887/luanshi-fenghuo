@@ -37,7 +37,7 @@ func _run() -> void:
     add_child(panel)
     await get_tree().process_frame
     var check: CheckButton = panel.get_node_or_null(
-        "Center/Frame/Margin/Body/Rows/Row_KeepAwake/Check_KeepAwake"
+        "Center/Frame/Margin/Body/RowsScroll/Rows/Row_KeepAwake/Check_KeepAwake"
     )
     _check("settings_has_keep_awake", check != null)
     if check != null:

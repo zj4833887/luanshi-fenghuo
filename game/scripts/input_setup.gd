@@ -4,6 +4,7 @@ extends Node
 const ACTIONS_WITH_KEYS := [
     "move_left", "move_right", "move_up", "move_down",
     "jump", "attack", "dash", "skill", "ultimate", "talisman", "revive",
+    "interact",
     "skill_1", "skill_2", "skill_3", "skill_4",
 ]
 
@@ -11,20 +12,31 @@ const ACTIONS_WITH_KEYS := [
 const GAMEPLAY_ACTIONS := [
     "move_left", "move_right", "jump", "attack", "dash", "skill", "ultimate",
     "talisman", "revive", "move_up", "move_down",
+    "interact",
     "skill_1", "skill_2", "skill_3", "skill_4",
 ]
 
 ## Face buttons and shoulders. Each action may list several buttons.
+##
+## One physical button may only belong to ONE action. The previous table bound
+## A to both attack and jump, LB to both talisman and skill_1, and RB to both
+## dash and skill_2, so a single press fired two behaviours and the pad felt
+## broken. The layout below is the standard action-game split:
+##   A jump · X attack · B roll · Y ultimate · LB/RB/L3/R3 skill 1-4
 const PAD_BUTTONS := {
-    # Face buttons: A attack / jump, B dash, X skill, Y ultimate.
-    "attack": [JOY_BUTTON_A],
-    "dash": [JOY_BUTTON_B, JOY_BUTTON_RIGHT_SHOULDER],
-    "skill": [JOY_BUTTON_X],
+    "attack": [JOY_BUTTON_X],
+    "dash": [JOY_BUTTON_B],
     "ultimate": [JOY_BUTTON_Y],
     "jump": [JOY_BUTTON_A],
+    # Legacy "skill" is an alias for skill slot 1: player.gd checks "skill"
+    # first and only falls through to skill_1..4 when it did not fire, so the
+    # shared LB press can never double-cast.
+    "skill": [JOY_BUTTON_LEFT_SHOULDER],
     # Hold-to-revive on a face button that nothing else uses.
     "revive": [JOY_BUTTON_BACK],
-    "talisman": [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_DPAD_UP],
+    # 符箓放在 LT，交互放在十字键上；LB/RB 留给技能槽。
+    "talisman": [],
+    "interact": [JOY_BUTTON_DPAD_UP],
     # D-pad drives the 8-way move axes; right stick mirrors it.
     "move_left": [JOY_BUTTON_DPAD_LEFT],
     "move_right": [JOY_BUTTON_DPAD_RIGHT],
@@ -50,12 +62,21 @@ const PAD_BUTTONS := {
 const PAD_AXES := {
     "move_left": [JOY_AXIS_LEFT_X, -1.0],
     "move_right": [JOY_AXIS_LEFT_X, 1.0],
-    "move_up": [JOY_AXIS_RIGHT_Y, -1.0],
-    "move_down": [JOY_AXIS_RIGHT_Y, 1.0],
+    # Both sticks drive the depth axis. The left stick is what a player reaches
+    # for by default; only mapping the right stick made the hero feel locked to
+    # a single line on a pad even though the code supported 8-way movement.
+    "move_up": [JOY_AXIS_LEFT_Y, -1.0],
+    "move_down": [JOY_AXIS_LEFT_Y, 1.0],
     "talisman": [JOY_AXIS_TRIGGER_LEFT, 1.0],
     "attack": [JOY_AXIS_TRIGGER_RIGHT, 1.0],
-    "skill": [JOY_AXIS_TRIGGER_LEFT, 1.0],
-    "jump": [JOY_AXIS_TRIGGER_RIGHT, 1.0],
+}
+
+## Extra axis bindings for actions that already own a primary stick axis. The
+## right stick still works as a secondary depth control, which is what twin-stick
+## players expect.
+const PAD_EXTRA_AXES := {
+    "move_up": [JOY_AXIS_RIGHT_Y, -1.0],
+    "move_down": [JOY_AXIS_RIGHT_Y, 1.0],
 }
 
 ## Fallback keyboard bindings, used when project.godot does not define the
@@ -68,12 +89,23 @@ const PAD_FALLBACK_KEYS := {
     "ultimate": KEY_U,
     "talisman": KEY_T,
     "revive": KEY_E,
+    "interact": KEY_F,
     "move_up": KEY_W,
     "move_down": KEY_S,
     "skill_1": KEY_1,
     "skill_2": KEY_2,
     "skill_3": KEY_3,
     "skill_4": KEY_4,
+}
+
+## Arrow-key bindings for all four move axes. project.godot only ships W/A/S/D
+## for movement, which makes the d-pad-like arrow keys silently do nothing for
+## up/down even though left/right work. Ensure both wasd and arrows always move.
+const MOVE_ARROW_KEYS := {
+    "move_left": [KEY_LEFT],
+    "move_right": [KEY_RIGHT],
+    "move_up": [KEY_UP],
+    "move_down": [KEY_DOWN],
 }
 
 ## Actions whose trigger/analog threshold should be forgiving.
@@ -96,6 +128,7 @@ func _ready() -> void:
     _disable_ime()
     _remap_actions_to_keycode()
     _ensure_fallback_keyboard_bindings()
+    _ensure_move_arrow_bindings()
     _setup_gamepad()
     _apply_deadzones()
     if not Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
@@ -125,6 +158,14 @@ func _setup_gamepad() -> void:
         axis_event.axis_value = float(PAD_AXES[action][1])
         axis_event.device = -1
         InputMap.action_add_event(action, axis_event)
+    for action in PAD_EXTRA_AXES.keys():
+        if not InputMap.has_action(action):
+            InputMap.add_action(action)
+        var extra_event := InputEventJoypadMotion.new()
+        extra_event.axis = int(PAD_EXTRA_AXES[action][0])
+        extra_event.axis_value = float(PAD_EXTRA_AXES[action][1])
+        extra_event.device = -1
+        InputMap.action_add_event(action, extra_event)
 
 ## Normalizes a button entry that may be a single index or an array.
 func _button_list(value) -> Array:
@@ -166,6 +207,33 @@ func _ensure_fallback_keyboard_bindings() -> void:
         key_event.keycode = int(PAD_FALLBACK_KEYS[action])
         key_event.pressed = true
         InputMap.action_add_event(action, key_event)
+
+## Adds an arrow-key copy for every movement axis if it is missing. This keeps
+## the physical-keycode convention used everywhere else so AZERTY/QWERTZ layouts
+## stay correct and the IME fix in the remap pass still applies to the arrows.
+func _ensure_move_arrow_bindings() -> void:
+    for action in MOVE_ARROW_KEYS.keys():
+        if not InputMap.has_action(action):
+            InputMap.add_action(action)
+        for key in _key_list(MOVE_ARROW_KEYS[action]):
+            if _has_physical_key_event(action, key):
+                continue
+            var key_event := InputEventKey.new()
+            key_event.physical_keycode = int(key)
+            key_event.keycode = int(key)
+            key_event.pressed = true
+            InputMap.action_add_event(action, key_event)
+
+func _has_physical_key_event(action: String, physical_keycode: int) -> bool:
+    for event in InputMap.action_get_events(action):
+        if event is InputEventKey and event.physical_keycode == physical_keycode:
+            return true
+    return false
+
+func _key_list(value) -> Array:
+    if value is Array:
+        return value
+    return [value]
 
 func _has_keyboard_event(action: String) -> bool:
     for event in InputMap.action_get_events(action):

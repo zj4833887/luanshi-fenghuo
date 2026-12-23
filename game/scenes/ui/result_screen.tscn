@@ -6,26 +6,101 @@
 visible = false
 script = ExtResource("1_result")
 
+[node name="Backdrop" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.012, 0.015, 0.02, 0.86)
+mouse_filter = 0
+
 [node name="CenterContainer" type="CenterContainer" parent="."]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
 
-[node name="ResultBox" type="VBoxContainer" parent="CenterContainer"]
-custom_minimum_size = Vector2(420, 0)
-theme_override_constants/separation = 18
+[node name="ResultFrame" type="Panel" parent="CenterContainer"]
+custom_minimum_size = Vector2(820, 520)
+layout_mode = 2
 
-[node name="TitleLabel" type="Label" parent="CenterContainer/ResultBox"]
-theme_override_font_sizes/font_size = 56
-text = "胜利"
+[node name="Margin" type="MarginContainer" parent="CenterContainer/ResultFrame"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 44
+theme_override_constants/margin_top = 30
+theme_override_constants/margin_right = 44
+theme_override_constants/margin_bottom = 28
+
+[node name="ResultBox" type="VBoxContainer" parent="CenterContainer/ResultFrame/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="KickerLabel" type="Label" parent="CenterContainer/ResultFrame/Margin/ResultBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.68, 0.27, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 18
+text = "VICTORY"
 horizontal_alignment = 1
 
-[node name="DetailLabel" type="Label" parent="CenterContainer/ResultBox"]
+[node name="TitleLabel" type="Label" parent="CenterContainer/ResultFrame/Margin/ResultBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.86, 0.48, 1)
+theme_override_colors/font_outline_color = Color(0.02, 0.02, 0.03, 0.95)
+theme_override_constants/outline_size = 12
+theme_override_font_sizes/font_size = 76
+text = "胜利！"
+horizontal_alignment = 1
+
+[node name="DetailLabel" type="Label" parent="CenterContainer/ResultFrame/Margin/ResultBox"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 32)
+theme_override_colors/font_color = Color(0.82, 0.78, 0.68, 1)
+theme_override_font_sizes/font_size = 17
 text = ""
 horizontal_alignment = 1
 
-[node name="RestartButton" type="Button" parent="CenterContainer/ResultBox"]
+[node name="GoldRule" type="ColorRect" parent="CenterContainer/ResultFrame/Margin/ResultBox"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 2)
+color = Color(0.72, 0.56, 0.24, 0.85)
+
+[node name="StatsGrid" type="GridContainer" parent="CenterContainer/ResultFrame/Margin/ResultBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 12
+columns = 4
+
+[node name="Spacer" type="Control" parent="CenterContainer/ResultFrame/Margin/ResultBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="HintLabel" type="Label" parent="CenterContainer/ResultFrame/Margin/ResultBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.58, 0.56, 0.5, 1)
+theme_override_font_sizes/font_size = 14
+text = "A 确认 · B 返回 · 十字键选择"
+horizontal_alignment = 1
+
+[node name="Buttons" type="HBoxContainer" parent="CenterContainer/ResultFrame/Margin/ResultBox"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 26
+
+[node name="RestartButton" type="Button" parent="CenterContainer/ResultFrame/Margin/ResultBox/Buttons"]
+custom_minimum_size = Vector2(280, 62)
+layout_mode = 2
 text = "重新挑战"
 
-[node name="MapButton" type="Button" parent="CenterContainer/ResultBox"]
+[node name="MapButton" type="Button" parent="CenterContainer/ResultFrame/Margin/ResultBox/Buttons"]
+custom_minimum_size = Vector2(280, 62)
+layout_mode = 2
 text = "返回章节地图"

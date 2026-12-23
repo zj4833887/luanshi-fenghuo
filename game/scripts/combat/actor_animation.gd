@@ -21,12 +21,22 @@ const BOSS_FRAME_FOOT_Y := 722.0
 const BOSS_FPS := 13.0
 const HERO_FRAME_DIR := "res://assets/actors/heroes/"
 const HERO_IDS := ["guanyu", "zhaoyun", "zhangfei", "huangzhong", "zhugeliang", "huaxiong"]
+## Non-playable actors that share the 256x420 six-action hero format but live
+## outside res://assets/actors/heroes/ (v10 elite_general + affix overlays).
+const EXTRA_ACTOR_DIRS := {
+    "elite_general": "res://assets/actors/elite_general/",
+}
 const HERO_ACTIONS := {
     "idle": 8, "walk": 8, "attack": 6, "skill": 10, "hit": 3, "death": 8,
 }
 const HERO_FPS := {
     "idle": 6.0, "walk": 12.0, "attack": 18.0, "skill": 15.0, "hit": 10.0, "death": 8.0,
 }
+
+## Shared silhouette treatment for every actor. The painted backdrops are soft
+## and the strips are hard-edged, so without an inked contour plus depth haze
+## the figures read as stickers pasted onto the scene.
+const ACTOR_SHADING := preload("res://game/scripts/vfx/actor_shading.gdshader")
 
 enum State { IDLE, WALK, ATTACK, SKILL, HIT, DEATH }
 
@@ -48,8 +58,14 @@ var _loaded_id: String = ""
 var _facing: int = 1
 var _attack_time_left: float = 0.0
 var _state_time_left: float = 0.0
+## Extra perspective multiplier layered on top of display_height. The 2.5D
+## depth lanes push back-lane actors slightly smaller without touching art.
+var depth_scale: float = 1.0
+var _shading: ShaderMaterial = null
+var _depth_shade: float = 0.0
 
 func _ready() -> void:
+    _ensure_shading()
     centered = true
     # Boss frames are single 768x768 images, so the 18-column strip grid must
     # not be applied on top of them or the sprite is sliced into slivers.
@@ -91,7 +107,8 @@ func set_actor_id(value: String) -> void:
     _load_placeholder_frames(value)
 
 func has_art() -> bool:
-    return not _boss_frames.is_empty() or not _hero_frames.is_empty() or _strip != null
+    return not _boss_frames.is_empty() or not _hero_frames.is_empty() \
+        or not _hero_strips.is_empty() or _strip != null
 
 ## Placeholder art is only used when no real sheet exists for this actor, so the
 ## generated stand-in can never shadow the hand-drawn strips.
@@ -120,9 +137,9 @@ func _load_placeholder_frames(value: String) -> bool:
     return true
 
 func _load_hero_frames(value: String) -> bool:
-    if not value in HERO_IDS:
+    if not value in HERO_IDS and not EXTRA_ACTOR_DIRS.has(value):
         return false
-    var directory: String = HERO_FRAME_DIR + value + "/"
+    var directory: String = EXTRA_ACTOR_DIRS.get(value, HERO_FRAME_DIR + value + "/")
     if not ResourceLoader.exists(directory + "idle_strip.png"):
         return false
     var loaded_any := false
@@ -242,7 +259,7 @@ func _apply_scale() -> void:
     if not _boss_frames.is_empty():
         source_height = int(BOSS_FRAME_SIZE.y)
     var art_scale := display_height / float(source_height)
-    scale = Vector2(art_scale, art_scale)
+    scale = Vector2(art_scale, art_scale) * depth_scale
     # Cell is bottom-anchored: align the feet with the collider bottom so the
     # sprite stands on the same ground as the physics body.
     var foot_offset := 0.0
@@ -256,6 +273,33 @@ func _apply_scale() -> void:
         )
     else:
         position = Vector2(0.0, -CELL_HEIGHT * 0.5 * art_scale + foot_offset)
+
+func set_depth_scale(value: float) -> void:
+    var clamped := clampf(value, 0.72, 1.28)
+    if is_equal_approx(clamped, depth_scale):
+        return
+    depth_scale = clamped
+    _apply_scale()
+
+## Signed lane shading: -1 is the farthest back lane, +1 the front lane.
+## Kept separate from set_depth_scale because both the back and the front lane
+## shrink slightly, but only the back lane takes atmospheric haze.
+func set_depth_shade(value: float) -> void:
+    var clamped := clampf(value, -1.0, 1.0)
+    if is_equal_approx(clamped, _depth_shade):
+        return
+    _depth_shade = clamped
+    _ensure_shading()
+    if _shading != null:
+        _shading.set_shader_parameter("depth_shade", clamped)
+
+func _ensure_shading() -> void:
+    if _shading != null:
+        return
+    _shading = ShaderMaterial.new()
+    _shading.shader = ACTOR_SHADING
+    _shading.set_shader_parameter("depth_shade", _depth_shade)
+    material = _shading
 
 func set_facing(direction: int) -> void:
     _facing = 1 if direction >= 0 else -1

@@ -66,12 +66,58 @@ text = "单人出征"
 
 [node name="HostButton" type="Button" parent="LeftColumn/MenuBox"]
 layout_mode = 2
-text = "创建房间（房主）"
+text = "一键建房（当房主）"
+
+[node name="SteamHostButton" type="Button" parent="LeftColumn/MenuBox"]
+layout_mode = 2
+text = "Steam 公开建房"
+
+[node name="SteamRoomsButton" type="Button" parent="LeftColumn/MenuBox"]
+layout_mode = 2
+text = "Steam 公开房间"
+
+[node name="SharePanel" type="PanelContainer" parent="LeftColumn/MenuBox"]
+visible = false
+layout_mode = 2
+
+[node name="ShareBox" type="VBoxContainer" parent="LeftColumn/MenuBox/SharePanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ShareTitle" type="Label" parent="LeftColumn/MenuBox/SharePanel/ShareBox"]
+layout_mode = 2
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.86, 0.68, 0.27, 1)
+theme_override_font_sizes/font_size = 17
+text = "把有内容的那行发给朋友，他点「加入房间」粘贴即可"
+
+[node name="ShareAddress" type="LineEdit" parent="LeftColumn/MenuBox/SharePanel/ShareBox"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 44)
+editable = false
+placeholder_text = "正在为你的房间开洞…"
+
+[node name="ShareAddressV6" type="LineEdit" parent="LeftColumn/MenuBox/SharePanel/ShareBox"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 44)
+editable = false
+placeholder_text = "正在检测公网 IPv6…"
+
+[node name="ShareHint" type="Label" parent="LeftColumn/MenuBox/SharePanel/ShareBox"]
+layout_mode = 2
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.58, 0.65, 0.67, 1)
+theme_override_font_sizes/font_size = 14
+text = ""
+
+[node name="ScanButton" type="Button" parent="LeftColumn/MenuBox"]
+layout_mode = 2
+text = "自动找房间（同一 WiFi）"
 
 [node name="AddressInput" type="LineEdit" parent="LeftColumn/MenuBox"]
 layout_mode = 2
 custom_minimum_size = Vector2(0, 48)
-placeholder_text = "主机地址，默认 127.0.0.1"
+placeholder_text = "粘贴房主给的地址，例如 1.2.3.4:24565"
 
 [node name="JoinButton" type="Button" parent="LeftColumn/MenuBox"]
 layout_mode = 2
@@ -80,6 +126,18 @@ text = "加入房间"
 [node name="CodexButton" type="Button" parent="LeftColumn/MenuBox"]
 layout_mode = 2
 text = "图鉴与战绩"
+
+[node name="SoulButton" type="Button" parent="LeftColumn/MenuBox"]
+layout_mode = 2
+text = "魂火天赋（永久强化）"
+
+[node name="SettingsButton" type="Button" parent="LeftColumn/MenuBox"]
+layout_mode = 2
+text = "设置"
+
+[node name="QuitButton" type="Button" parent="LeftColumn/MenuBox"]
+layout_mode = 2
+text = "退出游戏"
 
 [node name="StatusLabel" type="Label" parent="LeftColumn/MenuBox"]
 layout_mode = 2
@@ -113,7 +171,7 @@ text = "战况简报"
 layout_mode = 2
 theme_override_colors/font_color = Color(0.78, 0.80, 0.78, 1)
 theme_override_font_sizes/font_size = 17
-text = "7 章 · 25 关完整路线\n手柄：X 普攻 / A 跳跃 / B 冲刺 / Y 技能\nRB 大招 / LB 锦囊 / Start 暂停"
+text = "7 章 · 45 关完整路线\n手柄：X 普攻 / A 跳跃 / B 冲刺 / Y 技能\nRB 大招 / LB 锦囊 / Start 暂停"
 
 [node name="VersionLabel" type="Label" parent="."]
 layout_mode = 1
@@ -128,5 +186,5 @@ offset_right = -72.0
 offset_bottom = -20.0
 theme_override_colors/font_color = Color(0.48, 0.52, 0.54, 1)
 theme_override_font_sizes/font_size = 14
-text = "VERSION 0.5 · LOCAL PLAYTEST BUILD"
+text = "VERSION"
 horizontal_alignment = 2

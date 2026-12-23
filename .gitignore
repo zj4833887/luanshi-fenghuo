@@ -1,6 +1,8 @@
 # Godot cache and editor state
 .godot/
 *.tmp
+# Local image backups produced by the art repair scripts
+*.bak
 
 # Local tooling / browser profiles
 tools_*.gd
@@ -31,6 +33,37 @@ art_incoming/*_extracted/
 art_incoming/ingest_report.json
 art_incoming/bg_ingest_report.json
 art_incoming/_bg_backup/
+# 顶层原始散图只是管线输入，入库的是 assets/ 下切好的成品；
+# 不忽略的话，一次 22 张交付就会把 50MB 级原图带进仓库。
+art_incoming/*.png
+art_incoming/*.jpg
+art_incoming/*.import
+art_incoming/**/*.import
+# 道具图标原始投放（38 张 1600px，约 80MB）同理：入库的是
+# assets/ui/icon/ 下抠好透明的 256px 成品。
+art_incoming/ui/
 # Raw artist drops are duplicated by the sliced assets under assets/; keep the
 # folder + README in git so the pipeline is documented, not the 54MB source zip.
 art_incoming/_v3_pack/
+# v7 source-delivery PDF is 22 MB of verification thumbnails; keep it locally
+# for provenance but out of git (the real assets live under assets/).
+art_incoming/_v7_pdf/
+# 分层背景的原始投放（41MB）与 assets/backgrounds/layers/ 完全重复；
+# 真正入库的是切好的图层，这里只保留目录结构说明。
+art_incoming/bg/
+art_incoming/bg_v6_preview/
+
+# Export output. The exe is ~260MB and fully reproducible from the repo, so it
+# never belongs in git; only export_presets.cfg (the recipe) is tracked.
+build/
+# Downloaded Godot export templates (~853MB) live here only while packaging.
+_templates/
+
+# Godot 4.4 generated script UID files
+*.uid
+
+# Documentation/store images are not gameplay resources
+docs/steam-store/*.import
+docs/steam-store/screenshots/*.import
+art_incoming/steam_store/*.import
+

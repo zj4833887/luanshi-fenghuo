@@ -214,4 +214,14 @@ const CHARACTERS := {
 }
 
 static func get_character(character_id: String) -> Dictionary:
-    return CHARACTERS.get(character_id, CHARACTERS["guanyu"])
+    # Callers (player.gd, HUD, skills) read `id` off the returned block. The
+    # table is keyed by id instead of storing it, so inject it here rather than
+    # repeating the field on all six entries.
+    var resolved_id := character_id
+    var block: Dictionary = CHARACTERS.get(character_id, {})
+    if block.is_empty():
+        resolved_id = "guanyu"
+        block = CHARACTERS["guanyu"]
+    var result := block.duplicate(true)
+    result["id"] = resolved_id
+    return result

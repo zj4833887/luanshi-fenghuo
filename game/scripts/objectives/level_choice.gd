@@ -2,6 +2,8 @@ extends CanvasLayer
 
 signal choice_made(index: int)
 
+const Localization := preload("res://game/scripts/meta/localization.gd")
+
 var _options: Array = []
 
 @onready var panel: ColorRect = $Dim
@@ -21,7 +23,10 @@ func setup(title: String, hint: String, options: Array) -> void:
     for index in _options.size():
         var option: Dictionary = _options[index]
         var button := Button.new()
-        button.text = "%s：%s" % [str(option.get("title", "")), str(option.get("desc", ""))]
+        button.text = Localization.format("level_choice.option", {
+            "title": str(option.get("title", "")),
+            "desc": str(option.get("desc", "")),
+        })
         button.custom_minimum_size = Vector2(520, 46)
         button.pressed.connect(_on_option_pressed.bind(index))
         options_box.add_child(button)

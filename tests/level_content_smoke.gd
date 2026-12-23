@@ -1,6 +1,6 @@
 extends Node
 
-## Guards the 25-stage content contract: every level has waves + rewards,
+## Guards the 45-stage content contract: every level has waves + rewards,
 ## non-combat stages stay empty, boss stages end on a boss wave, and every
 ## reward item id really exists in ItemDatabase.
 
@@ -22,7 +22,7 @@ func _ready() -> void:
                 level_ids.append(str(level.get("id", "")))
                 _check_level(str(chapter_id), level)
 
-    _check("level_count_is_25", level_ids.size() == 25)
+    _check("level_count_is_45", level_ids.size() == 45)
     for level_id in level_ids:
         _check("waves_defined:" + level_id, LevelWaves.has_level(level_id))
         _check("reward_defined:" + level_id, LevelRewards.has_level(level_id))

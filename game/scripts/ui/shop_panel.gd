@@ -1,11 +1,12 @@
 extends Control
 
 const ItemDatabase := preload("res://game/scripts/item_database.gd")
+const Localization := preload("res://game/scripts/meta/localization.gd")
 
 const CATALOG := [
-    {"id": "G05", "price": 180},
-    {"id": "H05", "price": 220},
-    {"id": "F05", "price": 260},
+    {"id": "G05", "price": 140},
+    {"id": "H05", "price": 170},
+    {"id": "R06", "price": 200},
 ]
 
 const RARITY_COLOR := {
@@ -32,6 +33,7 @@ const ITEM_ICON := {
     "F05": "icon_flag_red",
     "R01": "icon_sword_1",
     "R03": "icon_sword_3",
+    "R06": "icon_ring_crest",
     "T03": "icon_scroll",
     "C02": "icon_helmet_face",
 }
@@ -68,7 +70,13 @@ func open(player_node: Node = null) -> void:
     if player_node != null:
         set_player(player_node)
     visible = true
-    if _close_button != null:
+    var focused := false
+    for button in _buy_buttons:
+        if button != null and not button.disabled:
+            button.grab_focus()
+            focused = true
+            break
+    if not focused and _close_button != null:
         _close_button.grab_focus()
 
 func close() -> void:
@@ -78,7 +86,10 @@ func close() -> void:
         get_tree().paused = false
 
 func _any_other_pause_owner() -> bool:
-    var pause_menu := get_tree().current_scene.get_node_or_null("PauseMenu")
+    var current := get_tree().current_scene
+    if current == null:
+        return false
+    var pause_menu := current.get_node_or_null("PauseMenu")
     if pause_menu != null and pause_menu.visible:
         return true
     return false
@@ -102,11 +113,12 @@ func purchase(index: int) -> bool:
     var price := int(entry["price"])
     var item := ItemDatabase.get_item(str(entry["id"]))
     if item.is_empty():
-        purchase_failed.emit("道具缺失")
+        purchase_failed.emit(Localization.t("shop.no_item"))
         return false
     if current_gold() < price:
-        _set_status("金币不足", Color(0.86, 0.28, 0.22))
-        purchase_failed.emit("金币不足")
+        var no_gold_text := Localization.t("shop.no_gold")
+        _set_status(no_gold_text, Color(0.86, 0.28, 0.22))
+        purchase_failed.emit(no_gold_text)
         return false
     if player != null and is_instance_valid(player):
         var owner_id := int(player.get("network_owner_id"))
@@ -121,7 +133,10 @@ func purchase(index: int) -> bool:
     else:
         gold -= price
         owned_item_ids.append(str(entry["id"]))
-    _set_status("购得 %s" % str(item.get("name", "道具")), Color(0.90, 0.74, 0.36))
+    _set_status(Localization.format("shop.bought", {
+        "name": Localization.data("item", str(item.get("id", "")), "name",
+                str(item.get("name", Localization.t("item.fallback"))))
+    }), Color(0.90, 0.74, 0.36))
     purchased.emit(item, price)
     refresh()
     return true
@@ -151,27 +166,32 @@ func _build_ui() -> void:
     backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     add_child(backdrop)
 
-    var center := CenterContainer.new()
+    var center := Control.new()
     center.name = "Center"
     center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     center.mouse_filter = Control.MOUSE_FILTER_IGNORE
     add_child(center)
 
-    var edge := Panel.new()
-    edge.name = "GoldEdge"
-    edge.custom_minimum_size = Vector2(1128, 738)
-    edge.add_theme_stylebox_override("panel", _gold_edge_style())
-    edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    center.add_child(edge)
-
     var frame := Panel.new()
     frame.name = "Frame"
-    frame.custom_minimum_size = Vector2(1120, 730)
+    frame.custom_minimum_size = Vector2(1120, 820)
+    frame.anchor_left = 0.5
+    frame.anchor_top = 0.5
+    frame.anchor_right = 0.5
+    frame.anchor_bottom = 0.5
+    frame.offset_left = -560.0
+    frame.offset_top = -410.0
+    frame.offset_right = 560.0
+    frame.offset_bottom = 410.0
+    frame.grow_horizontal = Control.GROW_DIRECTION_BOTH
+    frame.grow_vertical = Control.GROW_DIRECTION_BOTH
     var frame_style := UISkin.frame_style("panel", "panel_2", Color(0, 0, 0, 0), true)
     if frame_style != null:
         frame_style.modulate_color = Color(0.64, 0.59, 0.50)
         frame.add_theme_stylebox_override("panel", frame_style)
     center.add_child(frame)
+    UIFactory.add_panel_gloss(frame)
+    UIFactory.make_responsive(frame, Vector2(1120, 820))
 
     var margin := MarginContainer.new()
     margin.name = "Margin"
@@ -198,7 +218,7 @@ func _build_ui() -> void:
     header.add_child(title_box)
     var title := Label.new()
     title.name = "TitleLabel"
-    title.text = "军需铺"
+    title.text = Localization.t("shop.title")
     title.add_theme_font_size_override("font_size", 46)
     title.add_theme_color_override("font_color", Color(1.0, 0.93, 0.76))
     title.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.9))
@@ -206,7 +226,7 @@ func _build_ui() -> void:
     title_box.add_child(title)
     var subtitle := Label.new()
     subtitle.name = "SubtitleLabel"
-    subtitle.text = "Gold and steel · 三件珍品"
+    subtitle.text = Localization.t("shop.subtitle")
     subtitle.add_theme_font_size_override("font_size", 16)
     subtitle.add_theme_color_override("font_color", Color(0.74, 0.68, 0.52))
     title_box.add_child(subtitle)
@@ -231,20 +251,22 @@ func _build_ui() -> void:
 
     _status_label = Label.new()
     _status_label.name = "StatusLabel"
-    _status_label.text = "选择一件，即刻入囊。"
+    _status_label.text = Localization.t("shop.status")
     _status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     _status_label.add_theme_font_size_override("font_size", 15)
     _status_label.add_theme_color_override("font_color", Color(0.66, 0.62, 0.52))
     column.add_child(_status_label)
+    column.add_child(UIFactory.make_hint_label())
 
     _close_button = Button.new()
     _close_button.name = "CloseButton"
-    _close_button.text = "离 开"
+    _close_button.text = Localization.t("ui.back")
     _close_button.custom_minimum_size = Vector2(240, 54)
     _close_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
     _style_button(_close_button)
     _close_button.pressed.connect(close)
     column.add_child(_close_button)
+    UIFactory.link_focus_vertical(_buy_buttons + [_close_button])
 
 func _coin_block() -> Control:
     var holder := HBoxContainer.new()
@@ -324,11 +346,14 @@ func _make_card(index: int) -> Panel:
     icon.offset_bottom = -18.0
     icon_holder.add_child(icon)
 
-    column.add_child(_name_band(str(item.get("name", "道具")), rarity))
+    column.add_child(_name_band(Localization.data("item", str(item.get("id", "")), "name",
+            str(item.get("name", Localization.t("item.fallback")))), rarity))
 
     var rarity_label := Label.new()
     rarity_label.name = "ItemRarity"
-    rarity_label.text = "稀有度 · %s" % rarity
+    rarity_label.text = Localization.format("item.rarity_format", {
+        "rarity": Localization.t_or("rarity.%s" % rarity, rarity)
+    })
     rarity_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     rarity_label.add_theme_font_size_override("font_size", 15)
     rarity_label.add_theme_color_override("font_color", accent)
@@ -336,7 +361,8 @@ func _make_card(index: int) -> Panel:
 
     var desc := Label.new()
     desc.name = "ItemDesc"
-    desc.text = str(item.get("description", ""))
+    desc.text = Localization.data("item", str(item.get("id", "")), "desc",
+            str(item.get("description", "")))
     desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     desc.custom_minimum_size = Vector2(0, 92)
     desc.add_theme_font_size_override("font_size", 15)
@@ -364,7 +390,7 @@ func _make_card(index: int) -> Panel:
 
     var buy := Button.new()
     buy.name = "BuyButton"
-    buy.text = "购 入"
+    buy.text = Localization.t("shop.buy")
     buy.custom_minimum_size = Vector2(0, 58)
     _style_button(buy)
     buy.pressed.connect(purchase.bind(index))
@@ -386,9 +412,12 @@ func _style_button(button: Button) -> void:
         button.add_theme_stylebox_override("pressed", pressed)
     if disabled != null:
         button.add_theme_stylebox_override("disabled", disabled)
+    button.add_theme_stylebox_override("focus", UIFactory.gold_focus_style())
     button.add_theme_font_size_override("font_size", 20)
     button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
     button.focus_mode = Control.FOCUS_ALL
+    if not button.mouse_entered.is_connected(button.grab_focus):
+        button.mouse_entered.connect(button.grab_focus)
 
 func _set_status(text: String, color: Color) -> void:
     if _status_label == null:
@@ -408,6 +437,9 @@ func _rarity_index(rarity: String) -> int:
 
 func _icon_for(item: Dictionary) -> String:
     var item_id := str(item.get("id", ""))
+    var dedicated := ItemDatabase.get_icon(item_id)
+    if dedicated != "":
+        return dedicated
     if ITEM_ICON.has(item_id):
         return str(ITEM_ICON[item_id])
     return str(ELEMENT_ICON.get(str(item.get("element", "无")), "icon_ring_crest"))

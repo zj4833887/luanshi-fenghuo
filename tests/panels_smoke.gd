@@ -31,13 +31,11 @@ func _test_settings() -> void:
     var panel := SETTINGS_SCENE.instantiate()
     add_child(panel)
     await get_tree().process_frame
-    _check("settings_builds", panel.get_node_or_null("Center/Frame/Margin/Body/Rows") != null)
+    _check("settings_builds", panel.find_child("Rows", true, false) != null)
     _check("settings_hidden_by_default", not panel.visible)
     panel.open()
     _check("settings_opens", panel.visible)
-    var master: HSlider = panel.get_node_or_null(
-        "Center/Frame/Margin/Body/Rows/Row_Master/Slider_Master"
-    )
+    var master: HSlider = panel.find_child("Slider_Master", true, false) as HSlider
     _check("settings_has_master", master != null)
     if master != null:
         master.value = 0.4
@@ -93,6 +91,11 @@ func _test_shop_prop() -> void:
         await get_tree().process_frame
         _check("shop_has_collision", shop.get_node_or_null("CollisionShape2D") != null)
         _check("shop_has_label", shop.get_node_or_null("Label") != null)
+        # 军需铺以前挂的是 assets/ui/icon/icon_tent.png（米色三角占位图），
+        # 进关卡像个白三角。现在必须是程序化摊位，占位贴图保持隐藏。
+        _check("shop_has_stall_art", shop.get_node_or_null("Stall") != null)
+        var placeholder := shop.get_node_or_null("Visual") as Sprite2D
+        _check("shop_placeholder_hidden", placeholder != null and not placeholder.visible)
         shop.queue_free()
     var panel := SHOP_SCENE.instantiate()
     add_child(panel)

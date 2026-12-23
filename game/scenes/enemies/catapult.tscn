@@ -1,0 +1,23 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://game/scripts/catapult.gd" id="1_catapult"]
+[ext_resource type="Script" path="res://game/scripts/combat/actor_animation.gd" id="2_actor_art"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
+size = Vector2(64, 70)
+
+[node name="Catapult" type="CharacterBody2D" groups=["enemies"]]
+collision_layer = 4
+collision_mask = 3
+script = ExtResource("1_catapult")
+art_id = "spearman_blue"
+
+[node name="Visual" type="Polygon2D" parent="."]
+color = Color(0.35, 0.24, 0.14, 1)
+polygon = PackedVector2Array(-32, -35, 32, -35, 32, 35, -32, 35)
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+script = ExtResource("2_actor_art")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_body")

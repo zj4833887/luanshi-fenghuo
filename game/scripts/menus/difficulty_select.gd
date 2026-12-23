@@ -1,14 +1,7 @@
 extends Control
 
 const CHARACTER_SELECT_SCENE := preload("res://game/scenes/menus/character_select.tscn")
-const DIFFICULTY_NAMES := ["轻松", "普通", "困难", "噩梦", "炼狱"]
-const DIFFICULTY_TAGS := [
-    "适合首次体验 · 敌人伤害较低",
-    "标准战场节奏 · 推荐 1-2 人",
-    "精英开始携带词缀 · 补给更少",
-    "夜袭与火攻频率提升 · 敌人会追击",
-    "为四人队伍准备的极限战场"
-]
+const Localization := preload("res://game/scripts/meta/localization.gd")
 const DIFFICULTY_COLORS := [
     Color(0.30, 0.58, 0.42),
     Color(0.64, 0.52, 0.22),
@@ -22,10 +15,14 @@ const DIFFICULTY_COLORS := [
 
 func _ready() -> void:
     UIFactory.style_screen(self, "res://assets/backgrounds/chapter1.png")
+    var back_button := UIFactory.add_back_button(
+        self, Localization.t("difficulty.back"), _on_back_pressed
+    )
+    var focus_buttons: Array[Control] = []
     var first_button: Button = null
     for difficulty_index in range(1, 6):
         var unlocked: bool = difficulty_index <= clampi(Progression.unlocked_difficulty, 1, 5)
-        var difficulty_name: String = DIFFICULTY_NAMES[difficulty_index - 1]
+        var difficulty_name := Localization.t("difficulty.%d.name" % difficulty_index)
         var card := PanelContainer.new()
         card.custom_minimum_size = Vector2(290, 360)
         card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -44,7 +41,7 @@ func _ready() -> void:
         name_label.add_theme_font_size_override("font_size", 34)
         box.add_child(name_label)
         var tag := Label.new()
-        tag.text = DIFFICULTY_TAGS[difficulty_index - 1]
+        tag.text = Localization.t("difficulty.%d.desc" % difficulty_index)
         tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
         tag.add_theme_font_size_override("font_size", 15)
         tag.add_theme_color_override("font_color", Color(0.62, 0.66, 0.66))
@@ -54,11 +51,13 @@ func _ready() -> void:
         rule.color = Color(0.28, 0.26, 0.20, 0.8)
         box.add_child(rule)
         var info := Label.new()
-        info.text = "敌军强度  %d%%\n首领血量  %d%%\n金币收益  %d%%" % [
-            100 + (difficulty_index - 1) * 15,
-            100 + (difficulty_index - 1) * 12,
-            100 + (difficulty_index - 1) * 8
-        ]
+        # 数值必须和 enemy.gd / boss_generic.gd 里的真实倍率一致，否则玩家是在
+        # 按一张假的说明卡做选择。
+        info.text = Localization.format("difficulty.stats", {
+            "enemy": 100 + (difficulty_index - 1) * 30,
+            "boss": 100 + (difficulty_index - 1) * 12,
+            "gold": 100 + (difficulty_index - 1) * 8
+        })
         info.add_theme_font_size_override("font_size", 15)
         info.add_theme_color_override("font_color", Color(0.72, 0.74, 0.72))
         box.add_child(info)
@@ -68,17 +67,31 @@ func _ready() -> void:
         var button := Button.new()
         button.custom_minimum_size = Vector2(0, 54)
         if unlocked:
-            button.text = "进入战场" if difficulty_index == Progression.unlocked_difficulty else "重游此难度"
+            button.text = Localization.t(
+                "difficulty.enter" if difficulty_index == Progression.unlocked_difficulty else "difficulty.replay"
+            )
             button.pressed.connect(_on_difficulty_selected.bind(difficulty_index))
             UIFactory.prepare_button(button, Vector2(0, 54))
+            focus_buttons.append(button)
             if first_button == null:
                 first_button = button
         else:
-            button.text = "尚未解锁"
+            button.text = Localization.t("difficulty.locked")
             button.disabled = true
         box.add_child(button)
+    UIFactory.link_focus_horizontal(focus_buttons)
+    for button in focus_buttons:
+        button.focus_neighbor_bottom = button.get_path_to(back_button)
+    if not focus_buttons.is_empty():
+        back_button.focus_neighbor_top = back_button.get_path_to(focus_buttons[0])
+        back_button.focus_previous = back_button.get_path_to(focus_buttons[focus_buttons.size() - 1])
     if first_button != null:
         first_button.grab_focus()
+
+func _unhandled_input(event: InputEvent) -> void:
+    if event.is_action_pressed("ui_cancel"):
+        get_viewport().set_input_as_handled()
+        _on_back_pressed()
 
 func _on_difficulty_selected(difficulty: int) -> void:
     GameState.selected_difficulty = difficulty
@@ -86,3 +99,6 @@ func _on_difficulty_selected(difficulty: int) -> void:
         RunState.end_run()
     UIFactory.play_confirm()
     get_tree().change_scene_to_packed(CHARACTER_SELECT_SCENE)
+
+func _on_back_pressed() -> void:
+    get_tree().change_scene_to_file("res://game/scenes/menus/main_menu.tscn")

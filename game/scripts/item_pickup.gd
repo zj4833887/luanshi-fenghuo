@@ -1,6 +1,7 @@
 extends Area2D
 
 const ItemDatabase := preload("res://game/scripts/item_database.gd")
+const Localization := preload("res://game/scripts/meta/localization.gd")
 
 var item: Dictionary = {}
 var pickup_id: int = 0
@@ -12,7 +13,7 @@ func _ready() -> void:
         item = ItemDatabase.get_random_normal_item()
     if pickup_id == 0:
         pickup_id = get_instance_id()
-    $Label.text = item["name"]
+    $Label.text = Localization.data("item", str(item.get("id", "")), "name", str(item["name"]))
     if item["element"] == "诅咒":
         $Visual.color = Color(0.42, 0.12, 0.42)
         $Label.add_theme_color_override("font_color", Color(0.85, 0.5, 0.95))
