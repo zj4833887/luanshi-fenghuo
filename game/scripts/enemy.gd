@@ -39,6 +39,10 @@ const CHAPTER_SCALING_START := 3
 ## entitled to swing at once. Two committed attackers keeps the fight readable;
 ## everyone else circles at a wider radius and takes a flank lane.
 const MAX_SIMULTANEOUS_ATTACKERS := 2
+## Brief recovery after a committed swing: the window where a well-timed roll
+## or heavy strike is rewarded instead of being immediately traded into.
+var recovery_time: float = 0.34
+var _recovery_left: float = 0.0
 const FLANK_HOLD_BASE := 46.0
 const FLANK_DEPTH_BIAS := 74.0
 const FLANK_RETRY_MIN := 0.75
@@ -208,6 +212,7 @@ func _desired_art_id() -> String:
 func _draw() -> void:
     _draw_affix_marker()
     _draw_shield_bar()
+    _draw_recovery_window()
     _draw_attack_windup()
     if current_health <= 0 or current_health >= maximum_health:
         return
@@ -246,6 +251,17 @@ func _draw_attack_windup() -> void:
     draw_line(start, tip, warn, 4.0)
     draw_circle(tip, 4.5 + 2.0 * progress, warn)
 
+## Short pale arc under the enemy while it is open after a swing.
+func _draw_recovery_window() -> void:
+    if _recovery_left <= 0.0 or recovery_time <= 0.0:
+        return
+    var progress := clampf(_recovery_left / recovery_time, 0.0, 1.0)
+    var direction := 1.0 if facing >= 0 else -1.0
+    var start := Vector2(direction * 12.0, 42.0)
+    var tip := Vector2(direction * (attack_range * 0.7), 42.0)
+    draw_line(start, tip, Color(0.02, 0.02, 0.02, 0.36 * progress), 8.0)
+    draw_line(start, tip, Color(1.0, 0.85, 0.42, 0.65 * progress), 3.0)
+
 ## Small diamond over the head so an elite is identifiable even before it takes
 ## a hit and the tint alone is not enough in a crowded wave.
 func _draw_affix_marker() -> void:
@@ -279,6 +295,15 @@ func _physics_process(delta: float) -> void:
     if not BattleAuthority.is_authority:
         return
     _tick_affix_state(delta)
+    if _recovery_left > 0.0:
+        _recovery_left = maxf(_recovery_left - delta, 0.0)
+        velocity.x = move_toward(velocity.x, 0.0, 1300.0 * delta)
+        if not is_on_floor():
+            velocity.y += gravity * delta
+        move_and_slide()
+        _sync_network_position()
+        queue_redraw()
+        return
     if _stun_timer > 0.0:
         _stun_timer -= delta
         velocity.x = move_toward(velocity.x, 0.0, 1400.0 * delta)
@@ -557,7 +582,13 @@ func receive_authority_damage(amount: int, source_position: Vector2) -> void:
     velocity.x += knockback_direction * 220.0
     _stun_timer = 0.18
     # A hit interrupts a committed swing, otherwise trading blows feels unfair.
+    var interrupted := _attack_windup_left > 0.0
     _attack_windup_left = 0.0
+    if interrupted:
+        # The cut swing also leaves the unit open: the stun alone is shorter
+        # than the recovery window, so a roll-read counter has time to land.
+        _recovery_left = maxf(_recovery_left, recovery_time)
+        attack_timer = maxf(attack_timer, recovery_time + 0.08)
     queue_redraw()
     if sprite != null:
         if sprite.has_method("play_hit"):
@@ -938,6 +969,10 @@ func _tick_attack_windup(delta: float) -> void:
         # The player stepped out of the swing: sell the miss instead of
         # silently whiffing, so dodging reads as a real dodge.
         AudioDirector.play_varied("whiff", -8.0)
+    _attack_windup_total = 0.0
+    _recovery_left = recovery_time
+    attack_timer = maxf(attack_timer, recovery_time + 0.08)
+    queue_redraw()
 
 func _tick_summoner(delta: float) -> void:
     if str(get_meta("affix_id", "")) != "summoner":

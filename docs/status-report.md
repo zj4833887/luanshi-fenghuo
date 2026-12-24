@@ -4,6 +4,27 @@
 > 范围：当前仓库实现状态对照原设计里程碑
 > 口径：区分“已实现”“已自动化验证”“仅有原型”“未实现”。本机双开不等于真机局域网实测，也不等于 Steam 联机。
 
+## 2026-12-24 战斗决策深度与手感轮（Codex）
+
+- **翻滚读招反击**：敌方进入前摇且攻击范围能覆盖当前站位时，翻滚会被判定为一次“读招”。
+  判定在翻滚起手瞬间执行，反击窗口在翻滚落地时开启（0.7 秒，普通攻击 1.4 倍伤害），
+  避免在翻滚位移途中把增益自动消耗掉。窗口内命中会触发暖金色斩击、`parry` 音效、
+  更长顿帧与更强震屏（`player.gd` 的 `counter_window_opened` 信号可供 HUD 后续接入）。
+- **敌人收招破绽**：所有普通敌人攻击落地或落空后进入 0.34 秒硬直（`recovery_time`），
+  期间不再移动和起手，脚下绘制淡金色收招提示线，下一次攻击间隔至少再等 0.08 秒；
+  攻击被打断时同样进入破绽，让“打断”与“躲开”都有可兑现的收益。
+- **打击分档**：普攻、连段终结、反击分别使用不同档位的顿帧/震屏/音效，
+  伤害数值仍全部经由 `BattleAuthority` 结算，客户端只表现结果，联机逻辑未改。
+- **验证**：新增 `tests/counter_read_smoke.tscn` 10/0；
+  `attack_smoke`、`impact_feel_smoke`、`enemy_aggression_smoke`、`boss_telegraph_smoke`、
+  `boss_phase_smoke` 全通过；最小回归集 `all_levels_smoke` 309/0、`campaign_smoke` 45 关全 PASS、
+  `room_mode_smoke`（含 `no_fall_rescue_bounce`）、`level_pacing_smoke` 361/0、
+  `downed_revive_smoke` 13 PASS、`affix_smoke` 35/0、`panels_smoke` 28/0、`run_state_smoke` 28/0、
+  `heavy_units_smoke` 47/0、`relic_smoke` 23/0、`enemy_roster_smoke` 51/0；
+  `verify_network_surface.ps1` 91/0。
+- **未验证**：反击窗口的实际手感与 0.34 秒破绽长度只用无头自动化确认了逻辑，
+  仍需真人多局调参；Boss 的技能收招目前沿用通用硬直，未单独设计。
+
 ## 2026-12-24 海克斯强化与 20 分钟节奏轮（Codex）
 
 - **海克斯强化 30 个**（银 12 / 金 10 / 棱彩 8，权重 60/30/10）：

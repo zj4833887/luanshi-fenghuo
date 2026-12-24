@@ -63,6 +63,9 @@ const JUMP_BUFFER_TIME := 0.12
 const COYOTE_TIME := 0.10
 const ATTACK_BUFFER_TIME := 0.18
 const DASH_BUFFER_TIME := 0.15
+## Rolling through a committed enemy swing opens a short counter window.
+const COUNTER_WINDOW := 0.7
+const COUNTER_DAMAGE_MULTIPLIER := 1.4
 
 signal health_changed(current: int, maximum: int)
 signal shield_changed(current: int)
@@ -79,6 +82,7 @@ signal combo_changed(step: int)
 signal revived(health_restored: int)
 signal roll_started(direction: int)
 signal roll_finished
+signal counter_window_opened
 signal hex_changed(hex_ids: Array)
 
 const ULT_COOLDOWN := 8.0
@@ -173,6 +177,10 @@ var _jump_lock: float = 0.0
 var _attack_buffer: float = 0.0
 var _dash_buffer: float = 0.0
 var _hit_stop_active: bool = false
+var _counter_window_left: float = 0.0
+var _counter_ready: bool = false
+var _pending_counter: bool = false
+var _counter_fx_tween: Tween = null
 var _skill_timer: float = 0.0
 var _ultimate_timer: float = 0.0
 var _slot_cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0]
@@ -477,6 +485,10 @@ func _physics_process(delta: float) -> void:
             velocity.y += gravity * delta
         move_and_slide()
         return
+    if _counter_window_left > 0.0:
+        _counter_window_left = maxf(_counter_window_left - delta, 0.0)
+        if _counter_window_left <= 0.0:
+            _counter_ready = false
     _process_revive_input()
     if _ultimate_timer > 0.0:
         _ultimate_timer = maxf(_ultimate_timer - delta, 0.0)
@@ -797,6 +809,10 @@ func apply_burn(tick_damage: int, duration: float) -> void:
 
 func _attack() -> void:
     can_attack = false
+    var counter_strike := _counter_ready
+    if counter_strike:
+        _counter_ready = false
+        _counter_window_left = 0.0
     _active_attack_id = BattleAuthority.begin_attack()
     _active_proc = 1.0
     var attack_interval := attack_cooldown * _hex_attack_interval_multiplier()
@@ -811,22 +827,25 @@ func _attack() -> void:
     combo_changed.emit(step + 1)
     if sprite.has_method("play_attack"):
         sprite.play_attack(maxf(attack_interval * 0.9, 0.22))
-    AudioDirector.play_varied("slash_heavy" if step == 2 else "slash", -2.0 if step == 2 else 0.0)
-    _spawn_attack_slash(step)
+    var heavy_swing := step == 2 or counter_strike
+    AudioDirector.play_varied("slash_heavy" if heavy_swing else "slash", -2.0 if heavy_swing else 0.0)
+    _spawn_attack_slash(step, counter_strike)
     # The lunge is what carries the body into the swing; without it the hero
     # plants and the chain reads as a turret firing arcs.
     if is_on_floor() and not is_dashing:
-        velocity.x = facing * attack_lunge_speed * (1.6 if step == 2 else 1.0)
-    _deal_damage("basic", step)
+        velocity.x = facing * attack_lunge_speed * (1.6 if heavy_swing else 1.0)
+    _deal_damage("basic", step, counter_strike)
     if step == 2 and _hex_runtime != null and is_instance_valid(_hex_runtime):
         _hex_runtime.call("notify_combo_finisher", global_position, facing)
     await get_tree().create_timer(attack_interval, true, false, true).timeout
     can_attack = true
 
-func _deal_damage(attack_kind: String = "basic", combo_index: int = 0) -> void:
+func _deal_damage(attack_kind: String = "basic", combo_index: int = 0, counter_strike: bool = false) -> void:
     var swing_damage := attack_damage
     if combo_index == 2:
         swing_damage = int(round(float(attack_damage) * combo_finisher_multiplier))
+    if counter_strike:
+        swing_damage = int(round(float(swing_damage) * COUNTER_DAMAGE_MULTIPLIER))
     var dash_empower := 0.0
     if attack_kind == "basic" and _hex_runtime != null and is_instance_valid(_hex_runtime):
         dash_empower = float(_hex_runtime.call("consume_dash_empower"))
@@ -862,14 +881,19 @@ func _deal_damage(attack_kind: String = "basic", combo_index: int = 0) -> void:
                     is_crit = true
                     damage_value = int(round(float(damage_value) * 1.5))
             var impact_kind := "crit" if is_crit else "hit"
+            var impact_weight := 1.0
+            if counter_strike:
+                impact_weight = 1.35
+            elif combo_index == 2:
+                impact_weight = 1.2
             body.take_damage(damage_value, global_position)
-            VfxDirector.impact(get_parent(), body.global_position, impact_kind)
+            VfxDirector.impact(get_parent(), body.global_position, impact_kind, impact_weight)
             _spawn_damage_number(body.global_position, damage_value, is_crit)
             _emit_hit_event(body, damage_value, attack_kind, is_crit)
             hit_any = true
             any_crit = any_crit or is_crit
     if hit_any:
-        _hit_feedback("crit" if any_crit else "hit")
+        _hit_feedback("crit" if any_crit else ("heavy" if counter_strike else ("finisher" if combo_index == 2 else "hit")))
     else:
         # Whiffing must still read as a swing, just a lighter one.
         AudioDirector.play_varied("whiff", -12.0)
@@ -885,6 +909,18 @@ func _hit_feedback(tier: String) -> void:
             _start_hit_stop(0.11)
             AudioDirector.play_varied("hit_crit", -2.0)
             InputSetup.vibrate(0.55, 0.9, 0.14)
+        "heavy":
+            _shake_camera(15.0, 88.0)
+            _punch_zoom(0.026)
+            _start_hit_stop(0.10)
+            AudioDirector.play_varied("parry", -2.0)
+            InputSetup.vibrate(0.6, 0.95, 0.16)
+        "finisher":
+            _shake_camera(12.0, 74.0)
+            _punch_zoom(0.018)
+            _start_hit_stop(0.085)
+            AudioDirector.play_varied("hit_crit", -5.0)
+            InputSetup.vibrate(0.45, 0.75, 0.12)
         "ultimate":
             _shake_camera(20.0, 100.0)
             _punch_zoom(0.042)
@@ -914,12 +950,12 @@ func _body_depth(node: Node) -> float:
     var raw = node.get("depth_offset")
     return float(raw) if raw != null else 0.0
 
-func _spawn_attack_slash(combo_index: int = 0) -> void:
+func _spawn_attack_slash(combo_index: int = 0, counter_strike: bool = false) -> void:
     var slash := SKILL_SLASH_SCENE.instantiate()
     slash.lifetime = 0.14
-    slash.variant = combo_index
-    slash.scale = Vector2(facing * 0.8, 0.8)
-    slash.modulate = Color(1.0, 0.95, 0.75, 0.85)
+    slash.variant = 2 if counter_strike else combo_index
+    slash.scale = Vector2(facing * 0.8, 0.8) * (1.18 if counter_strike else 1.0)
+    slash.modulate = Color(1.0, 0.86, 0.55, 0.95) if counter_strike else Color(1.0, 0.95, 0.75, 0.85)
     get_parent().add_child(slash)
     slash.global_position = global_position + Vector2(facing * 55.0, -100.0)
 
@@ -1053,15 +1089,56 @@ func _start_dash() -> void:
     AudioDirector.play_varied("dash", -2.0)
     if InputSetup.has_method("vibrate"):
         InputSetup.vibrate(0.35, 0.6, 0.12)
+    # The read is judged at roll start, while the enemy is still committed to
+    # a swing that would have connected; the reward window opens when the roll
+    # lands, so the counter strike comes from a clean stance instead of firing
+    # mid-roll, when the hero is already past the enemy.
+    _pending_counter = _is_countering_threat()
     _spawn_roll_afterimage(direction)
     roll_started.emit(direction)
     await get_tree().create_timer(dash_duration, true, false, true).timeout
     sprite.scale = _base_sprite_scale * _current_lane_scale()
     is_dashing = false
     invulnerable_time_left = maxf(invulnerable_time_left, 0.05)
+    if _pending_counter:
+        _begin_counter_window()
     roll_finished.emit()
     await get_tree().create_timer(dash_cooldown * _hex_dash_cooldown_multiplier(), true, false, true).timeout
     can_dash = true
+
+## A roll counts as a read when an enemy is committed to a swing that would
+## have connected on the hero's current spot. The reward is local feedback and
+## a short damage window, so it works identically in offline and authoritative
+## multiplayer without changing who computes damage.
+func _is_countering_threat() -> bool:
+    for enemy in get_tree().get_nodes_in_group("enemies"):
+        if not is_instance_valid(enemy) or int(enemy.get("current_health")) <= 0:
+            continue
+        if float(enemy.get("_attack_windup_left")) <= 0.0:
+            continue
+        var reach := float(enemy.get("attack_range"))
+        if reach <= 0.0:
+            continue
+        if absf(enemy.global_position.x - global_position.x) > reach + 24.0:
+            continue
+        if enemy.has_method("_is_depth_aligned") and not enemy.call("_is_depth_aligned", self):
+            continue
+        return true
+    return false
+
+func _begin_counter_window() -> void:
+    _counter_ready = true
+    _counter_window_left = COUNTER_WINDOW
+    AudioDirector.play_varied("parry", -6.0)
+    InputSetup.vibrate(0.25, 0.45, 0.08)
+    if sprite != null:
+        if _counter_fx_tween != null and _counter_fx_tween.is_valid():
+            _counter_fx_tween.kill()
+        var base_modulate: Color = sprite.modulate
+        sprite.modulate = Color(1.35, 1.15, 0.75, 1.0)
+        _counter_fx_tween = create_tween()
+        _counter_fx_tween.tween_property(sprite, "modulate", base_modulate, 0.26)
+    counter_window_opened.emit()
 
 ## Depth movement during a roll must not touch the actor's depth scale: that
 ## would fight the squash animation and leave the sprite at the wrong size
