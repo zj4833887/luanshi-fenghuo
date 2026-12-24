@@ -29,6 +29,10 @@ const HeroTraitHost := preload("res://game/scripts/characters/hero_trait_host.gd
 const DepthFloorScript := preload("res://game/scripts/environment/depth_floor.gd")
 const DepthDressingScript := preload("res://game/scripts/environment/depth_dressing.gd")
 const BACKDROP_BLUR_SHADER := preload("res://game/scripts/vfx/backdrop_blur.gdshader")
+const HexDatabase := preload("res://game/scripts/combat/hex_database.gd")
+const HexChoicePanel := preload("res://game/scripts/ui/hex_choice_panel.gd")
+const HexAllyScript := preload("res://game/scripts/combat/hex_ally.gd")
+const LevelPacing := preload("res://game/scripts/campaign/level_pacing.gd")
 
 const CHAPTER_THEMES := {
     "chapter1": {"sky": Color(0.043, 0.086, 0.110), "ground": Color(0.12, 0.13, 0.13), "accent": Color(0.85, 0.72, 0.25)},
@@ -74,6 +78,12 @@ const PARALLAX_GROUND_WORLD_Y := 670.0
 @export var cycle_count: int = 0
 @export var map_layer: int = 0
 @export var return_map_path: String = ""
+## Level pacing expands each stage's waves to hit the ~20 minute chapter run
+## target. Headless smoke tests keep the authored tables unless they opt in,
+## so legacy assertions about exact room ids / wave counts stay stable.
+@export var enable_level_pacing: bool = true
+@export var force_pacing_for_test: bool = false
+@export var force_hex_choice_for_test: bool = false
 
 var objective_manager: Node
 var _general_alive: bool = false
@@ -111,9 +121,26 @@ var lighting_pipeline: Node
 var depth_floor: Node2D = null
 var depth_dressing: Node2D = null
 var _foreground_root: Node2D = null
+var _pacing_active: bool = false
+var _pacing_plan: Dictionary = {}
+var _level_started_msec: int = 0
+var _result_shown: bool = false
+var _hex_panel: CanvasLayer = null
+var _hex_offer: Array = []
+var _hex_offer_key: String = ""
+var _hex_choice_pending: bool = false
+var _hex_offer_token: int = 0
+var _pending_result_after_hex: bool = false
+var _pending_result_victory: bool = true
+var _pending_result_detail: String = ""
+var _hex_ally_serial: int = 0
 
 func _ready() -> void:
     _initialize_seed()
+    _level_started_msec = Time.get_ticks_msec()
+    _pacing_active = enable_level_pacing \
+        and (DisplayServer.get_name() != "headless" or force_pacing_for_test) \
+        and not _is_non_battle_level() and not is_curse_altar
     _apply_level_theme()
     _show_level_name()
     if is_boss_level:
@@ -182,6 +209,7 @@ func _ready() -> void:
     add_child(result_screen)
     result_screen.restart_requested.connect(_request_restart)
     result_screen.map_requested.connect(_request_return_map)
+    _open_stage_hex_offer()
 
 
 ## 章节开场对白只在主机/离线播放，客户端跟随主机同步的战斗流程。
@@ -1196,7 +1224,8 @@ func _sync_full_state_to_peer(peer_id: int) -> void:
             int(player_node.maximum_health),
             int(player_node.gold),
             player_node.items.duplicate(),
-            player_node.talisman.duplicate()
+            player_node.talisman.duplicate(),
+            player_node.hex_ids.duplicate()
         )
     if objective_manager != null and objective_manager.has_method("sync_full_state_to_peer"):
         objective_manager.sync_full_state_to_peer(peer_id)
@@ -1252,6 +1281,8 @@ func _restore_reconnected_player(peer_id: int, session_id: String) -> void:
     target.global_position = restored["position"]
     if target.has_method("sync_item_snapshot"):
         target.sync_item_snapshot(restored["items"], restored["talisman"])
+    if target.has_method("sync_hex_snapshot"):
+        target.sync_hex_snapshot(restored.get("hex_ids", []))
     target.maximum_health = int(restored["maximum_health"])
     target.current_health = int(restored["health"])
     target.gold = int(restored["gold"])
@@ -1271,7 +1302,8 @@ func _on_player_removed(peer_id: int) -> void:
                 "maximum_health": int(removed.maximum_health),
                 "gold": int(removed.gold),
                 "items": removed.items.duplicate(),
-                "talisman": removed.talisman.duplicate()
+                "talisman": removed.talisman.duplicate(),
+                "hex_ids": removed.hex_ids.duplicate() if "hex_ids" in removed else []
             }
         _player_nodes.erase(peer_id)
         if is_instance_valid(removed):
@@ -1308,6 +1340,8 @@ func _restore_reconnected_player_state(new_peer_id: int, old_peer_id: int) -> vo
     target.global_position = restored["position"]
     if target.has_method("sync_item_snapshot"):
         target.sync_item_snapshot(restored["items"], restored["talisman"])
+    if target.has_method("sync_hex_snapshot"):
+        target.sync_hex_snapshot(restored.get("hex_ids", []))
     target.maximum_health = int(restored["maximum_health"])
     target.current_health = int(restored["health"])
     target.gold = int(restored["gold"])
@@ -1328,7 +1362,8 @@ func _restore_reconnected_player_state(new_peer_id: int, old_peer_id: int) -> vo
             target.maximum_health,
             target.gold,
             target.items.duplicate(),
-            target.talisman.duplicate()
+            target.talisman.duplicate(),
+            target.hex_ids.duplicate()
         )
 
 @rpc("authority", "call_remote", "reliable")
@@ -1569,9 +1604,32 @@ func _setup_objective() -> void:
             objective_manager.burn_duration = 75.0
         _:
             objective_manager.objective_type = objective_manager.ObjectiveType.SURVIVE
+    _apply_pacing_to_objective()
     objective_manager.objective_completed.connect(_on_objective_completed)
     objective_manager.objective_failed.connect(_on_player_died)
     _get_hud().setup_objective(objective_manager)
+
+## Stretches time-based objective windows to the paced stage budget. Room-mode
+## objectives (defend / capture / kill_general) are driven by the room count
+## instead; only the linear timers need explicit scaling.
+func _apply_pacing_to_objective() -> void:
+    if not _pacing_active or objective_manager == null:
+        return
+    var target: float = LevelPacing.stage_target_seconds(
+        map_layer, LevelPacing.chapter_layer_count(chapter_id)
+    )
+    match objective_type:
+        "burn_granary":
+            objective_manager.burn_duration = clampf(target * 0.6, 75.0, 300.0)
+        "escort":
+            var distance: float = objective_manager.escort_start.distance_to(objective_manager.escort_end)
+            objective_manager.escort_move_speed = maxf(distance / maxf(target * 0.6, 60.0), 8.0)
+        "defend":
+            objective_manager.defend_duration = clampf(target * 0.6, 60.0, 260.0)
+        "escape":
+            objective_manager.escape_duration = maxf(objective_manager.escape_duration, target * 0.6)
+        "survive":
+            objective_manager.survive_duration = maxf(objective_manager.survive_duration, target * 0.8)
 
 func _setup_wave_director() -> void:
     if is_curse_altar:
@@ -1595,6 +1653,16 @@ func _setup_wave_director() -> void:
         wave_director.queue_free()
         wave_director = null
         return
+    if _pacing_active:
+        _pacing_plan = LevelPacing.build_plan(
+            level_id,
+            map_layer,
+            LevelPacing.chapter_layer_count(chapter_id),
+            _live_player_total()
+        )
+        var plan_waves: Array = _pacing_plan.get("waves", [])
+        if not plan_waves.is_empty():
+            wave_director.call("apply_wave_plan", plan_waves)
     _setup_room_manager()
 
 ## Lighting + glow. Built here rather than in each scene so all 25 levels share
@@ -1928,7 +1996,8 @@ func _sync_player_state_remote(
     max_health: int,
     gold_value: int,
     item_ids: Array,
-    talisman_item: Dictionary
+    talisman_item: Dictionary,
+    hex_ids_snapshot: Array = []
 ) -> void:
     var target: Node = _player_nodes.get(peer_id, null)
     if target == null or not is_instance_valid(target):
@@ -1936,6 +2005,8 @@ func _sync_player_state_remote(
     target.global_position = state_position
     if target.has_method("sync_item_snapshot"):
         target.sync_item_snapshot(item_ids, talisman_item)
+    if target.has_method("sync_hex_snapshot"):
+        target.sync_hex_snapshot(hex_ids_snapshot)
     target.maximum_health = max_health
     target.current_health = health
     target.gold = gold_value
@@ -2335,10 +2406,39 @@ func _on_boss_defeated() -> void:
             Progression.chapter_layer_progress.erase(chapter_id)
         Progression.save_progress()
         NetworkManager.sync_chapter_progress(chapter_id, 0)
-    var summary: String = _get_hud().get_result_summary()
-    result_screen.show_result(true, summary)
+    var summary: String = _get_hud().get_result_summary() + _duration_suffix()
+    var reward_key := "boss:%s:%d:%d" % [chapter_id, cycle_count, run_seed]
+    if _hex_ui_enabled() and RunState != null and not RunState.hex_offer_keys.has(reward_key):
+        _pending_result_after_hex = true
+        _pending_result_victory = true
+        _pending_result_detail = summary
+        _begin_hex_offer(reward_key, true)
+        if NetworkManager.is_network_active() and multiplayer.is_server():
+            for peer_id in NetworkManager.connected_players:
+                if peer_id == multiplayer.get_unique_id():
+                    continue
+                _client_boss_reward_offer.rpc_id(peer_id, reward_key, summary)
+        return
+    _show_final_result(true, summary)
+
+@rpc("authority", "call_remote", "reliable")
+func _client_boss_reward_offer(reward_key: String, summary: String) -> void:
+    if not _hex_ui_enabled() or RunState == null:
+        return
+    _pending_result_after_hex = true
+    _pending_result_victory = true
+    _pending_result_detail = summary
+    _begin_hex_offer(reward_key, true)
+
+## Shows the result screen once and (on the host) tells clients to do the same.
+## Kept separate from the boss/objective handlers because the boss victory path
+## waits for the boss-trophy hex pick before calling it.
+func _show_final_result(victory: bool, detail: String) -> void:
+    _result_shown = true
+    if result_screen != null and is_instance_valid(result_screen):
+        result_screen.show_result(victory, detail)
     if NetworkManager.is_network_active() and multiplayer.is_server():
-        NetworkManager.broadcast_to_ready(self, "_client_show_result", [true, summary])
+        NetworkManager.broadcast_to_ready(self, "_client_show_result", [victory, detail])
 
 ## How many heroes are actually in this battle. Used by the boss squad scaling
 ## so a 4-person room fights a boss sized for 4 people. Falls back to 1 when the
@@ -2351,10 +2451,15 @@ func _live_player_total() -> int:
 
 @rpc("authority", "call_remote", "reliable")
 func _client_show_result(victory: bool, detail: String) -> void:
-    if _finished:
+    if _finished and _result_shown:
         return
     _finished = true
-    result_screen.show_result(victory, detail)
+    _result_shown = true
+    var full_detail := detail
+    if not full_detail.contains("用时") and not full_detail.contains("Time "):
+        full_detail += _duration_suffix()
+    if result_screen != null and is_instance_valid(result_screen):
+        result_screen.show_result(victory, full_detail)
 
 func _on_player_died() -> void:
     if _finished:
@@ -2363,7 +2468,7 @@ func _on_player_died() -> void:
     if RunState != null:
         RunState.end_run()
     _settle_soul_for_run(false)
-    result_screen.show_result(false, _get_hud().get_result_summary())
+    _show_final_result(false, _get_hud().get_result_summary() + _duration_suffix())
 
 
 ## 一局结束（胜或败）都把战绩折算成魂火。失败也有收益，
@@ -2377,8 +2482,6 @@ func _settle_soul_for_run(victory: bool = true) -> void:
     var chapters_cleared := 1 if victory else 0
     var bosses_killed := 1 if victory and chapter_id != "" else 0
     MetaProgression.settle_run(kills, chapters_cleared, bosses_killed)
-    if NetworkManager.is_network_active() and multiplayer.is_server():
-        NetworkManager.broadcast_to_ready(self, "_client_show_result", [false, _get_hud().get_result_summary()])
 
 func _on_objective_completed() -> void:
     if _finished:
@@ -2391,11 +2494,148 @@ func _on_objective_completed() -> void:
         Progression.save_progress()
         NetworkManager.sync_chapter_progress(chapter_id, map_layer + 1)
     var objective_suffix := Localization.t("result.suffix_objective")
-    result_screen.show_result(true, _get_hud().get_result_summary() + objective_suffix)
-    if NetworkManager.is_network_active() and multiplayer.is_server():
-        NetworkManager.broadcast_to_ready(
-            self, "_client_show_result", [true, _get_hud().get_result_summary() + objective_suffix]
+    _show_final_result(true, _get_hud().get_result_summary() + objective_suffix + _duration_suffix())
+
+## ------------------------------------------------------------ hex augments
+
+func _hex_ui_enabled() -> bool:
+    return force_hex_choice_for_test or DisplayServer.get_name() != "headless"
+
+## Stage-start pick: every combat stage opens with a three-card hex choice.
+## A chapter has 3-4 layers, so this plus the boss-trophy pick yields the
+## 3-4 picks per run promised by the design.
+func _open_stage_hex_offer() -> void:
+    if not _hex_ui_enabled() or is_curse_altar or _is_non_battle_level():
+        return
+    if RunState == null:
+        return
+    var key := "stage:%s:%d:%d" % [level_id, map_layer, cycle_count]
+    if RunState.hex_offer_keys.has(key):
+        return
+    _begin_hex_offer(key, false)
+
+func _hex_offer_seed(key: String, owner_id: int) -> int:
+    return absi(hash("%d|%s|%d|%s" % [run_seed, key, owner_id, GameState.selected_character]))
+
+func _begin_hex_offer(key: String, is_boss_reward: bool) -> void:
+    if RunState == null:
+        _resume_after_hex_choice()
+        return
+    if not RunState.hex_offer_keys.has(key):
+        RunState.hex_offer_keys.append(key)
+    var owner_id := 1
+    if player != null and is_instance_valid(player):
+        owner_id = int(player.network_owner_id)
+    var exclude: Array = RunState.hex_ids.duplicate()
+    _hex_offer = HexDatabase.roll_offers(_hex_offer_seed(key, owner_id), 3, exclude)
+    _hex_offer_key = key
+    if _hex_offer.is_empty():
+        _resume_after_hex_choice()
+        if _pending_result_after_hex and not _result_shown:
+            _pending_result_after_hex = false
+            _show_final_result(_pending_result_victory, _pending_result_detail)
+        return
+    _hex_choice_pending = true
+    _hex_offer_token += 1
+    var token := _hex_offer_token
+    if _hex_panel == null or not is_instance_valid(_hex_panel):
+        _hex_panel = HexChoicePanel.new()
+        _hex_panel.name = "HexChoicePanel"
+        add_child(_hex_panel)
+        _hex_panel.hex_chosen.connect(_on_hex_chosen)
+    var subtitle := Localization.format(
+        "hex.boss_subtitle" if is_boss_reward else "hex.stage_subtitle",
+        {"n": RunState.hex_choices_made + 1}
+    )
+    _hex_panel.call("open", _hex_offer, subtitle)
+    if _can_spawn_authoritative() and wave_director != null and is_instance_valid(wave_director):
+        wave_director.set_physics_process(false)
+    if player != null and is_instance_valid(player):
+        player.set_physics_process(false)
+    _auto_pick_hex_after(token, 30.0)
+
+## Never let a disconnected/away player freeze the host's wave director.
+func _auto_pick_hex_after(token: int, seconds: float) -> void:
+    await get_tree().create_timer(seconds, true, false, true).timeout
+    if not is_inside_tree() or token != _hex_offer_token or not _hex_choice_pending:
+        return
+    var fallback := ""
+    if not _hex_offer.is_empty():
+        fallback = str(_hex_offer[0].get("id", ""))
+    _on_hex_chosen(fallback)
+
+func _on_hex_chosen(hex_id: String) -> void:
+    if not _hex_choice_pending:
+        return
+    _hex_choice_pending = false
+    _hex_offer_token += 1
+    if hex_id == "":
+        _resume_after_hex_choice()
+        return
+    if player != null and is_instance_valid(player) and player.has_method("apply_hex"):
+        player.apply_hex(hex_id)
+    if RunState != null:
+        RunState.hex_choices_made += 1
+        if not RunState.hex_ids.has(hex_id):
+            RunState.hex_ids.append(hex_id)
+    var hex_entry := HexDatabase.get_hex(hex_id)
+    if not hex_entry.is_empty() and _get_hud() != null and _get_hud().has_method("show_subtitle"):
+        _get_hud().show_subtitle(
+            Localization.format("hud.subtitle_hex", {"name": HexDatabase.display_name(hex_entry)}),
+            3.0
         )
+    _resume_after_hex_choice()
+    if _pending_result_after_hex and not _result_shown:
+        _pending_result_after_hex = false
+        _show_final_result(_pending_result_victory, _pending_result_detail)
+    _pending_result_after_hex = false
+
+func _resume_after_hex_choice() -> void:
+    if player != null and is_instance_valid(player):
+        player.set_physics_process(true)
+    if _can_spawn_authoritative() and wave_director != null and is_instance_valid(wave_director) and not _finished:
+        wave_director.set_physics_process(true)
+
+## Host-side hook used by HexRuntime for "召唤援军"; clients get a visual copy.
+func spawn_hex_ally(
+    owner_id: int, ally_position: Vector2, serial: int, damage: int, lifetime: float
+) -> void:
+    if not _can_spawn_authoritative():
+        return
+    _spawn_hex_ally_local(owner_id, ally_position, serial, damage, lifetime)
+    if NetworkManager.is_network_active():
+        NetworkManager.broadcast_to_ready(
+            self, "_spawn_hex_ally_remote", [owner_id, ally_position, serial, damage, lifetime]
+        )
+
+@rpc("authority", "call_remote", "reliable")
+func _spawn_hex_ally_remote(
+    owner_id: int, ally_position: Vector2, serial: int, damage: int, lifetime: float
+) -> void:
+    _spawn_hex_ally_local(owner_id, ally_position, serial, damage, lifetime)
+
+func _spawn_hex_ally_local(
+    owner_id: int, ally_position: Vector2, serial: int, damage: int, lifetime: float
+) -> void:
+    _hex_ally_serial += 1
+    var ally := HexAllyScript.new()
+    ally.name = "HexAlly_%d_%d_%d" % [owner_id, serial, _hex_ally_serial]
+    var owner_node: Node = _player_nodes.get(owner_id, null)
+    ally.setup(owner_node, owner_id, lifetime, damage)
+    add_child(ally)
+    ally.global_position = ally_position
+
+func get_elapsed_seconds() -> float:
+    return maxf(float(Time.get_ticks_msec() - _level_started_msec) / 1000.0, 0.0)
+
+func _duration_suffix() -> String:
+    return Localization.format("result.suffix_duration", {
+        "time": _format_duration(get_elapsed_seconds())
+    })
+
+static func _format_duration(seconds: float) -> String:
+    var total := maxi(int(round(seconds)), 0)
+    return "%d:%02d" % [total / 60, total % 60]
 
 func _get_hud() -> Node:
     return $HUD

@@ -101,6 +101,21 @@ func set_manual_mode(enabled: bool = true) -> void:
 func is_manual_mode() -> bool:
     return _manual_mode
 
+## Replaces the authored wave list with a paced plan from LevelPacing. Must be
+## called before the first wave starts (the controller calls it right after
+## setup()). Each entry keeps a `source_wave_index` so elite markers still
+## resolve against the authored table.
+func apply_wave_plan(waves: Array) -> void:
+    if waves.is_empty():
+        return
+    _waves = waves.duplicate(true)
+    _wave_index = -1
+    _phase = "delay"
+    _delay_timer = 0.0
+
+func get_wave_plan_size() -> int:
+    return _waves.size()
+
 ## RoomManager calls this before starting a wave so elite rooms are visibly and
 ## mechanically harder than battle rooms, not just differently coloured on the map.
 func set_elite_room(value: bool) -> void:
@@ -222,12 +237,13 @@ func _begin_current_wave() -> void:
     if not _boss_wave:
         # Per-wave elite marks (tier 3+) take priority; fall back to the
         # legacy final-wave roll so older tables keep their behaviour.
+        var authored_index := int(wave.get("source_wave_index", _wave_index))
         var marked := LevelWaves.elite_affix_for_wave(
-            level_id, _wave_index, difficulty_tier, cycle_count
+            level_id, authored_index, difficulty_tier, cycle_count
         )
         if marked != "":
             _elite_affix = marked
-        elif _wave_index == _waves.size() - 1:
+        elif authored_index == LevelWaves.wave_count(level_id) - 1:
             _elite_affix = LevelWaves.elite_affix_for(level_id, difficulty_tier, cycle_count)
     _elite_pending = _elite_affix != ""
     # Elite rooms mark two elites per wave instead of one, which is what makes the

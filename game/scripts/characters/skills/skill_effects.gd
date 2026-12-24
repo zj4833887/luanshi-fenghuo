@@ -83,7 +83,10 @@ static func damage_for(player: Node, ratio: float, base_damage: int = 0) -> int:
         base = int(player.get("attack_damage"))
     if base <= 0:
         base = DEFAULT_DAMAGE
-    return maxi(int(round(float(base) * maxf(ratio, 0.0))), 1)
+    var multiplier := maxf(ratio, 0.0)
+    if player.has_method("hex_skill_multiplier"):
+        multiplier *= float(player.call("hex_skill_multiplier"))
+    return maxi(int(round(float(base) * multiplier)), 1)
 
 static func apply_damage(target: Node, amount: int, source_position: Vector2) -> void:
     if target == null or not is_instance_valid(target) or amount <= 0:

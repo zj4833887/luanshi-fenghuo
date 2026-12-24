@@ -2,6 +2,7 @@ extends CharacterBody2D
 
 const ItemDatabase := preload("res://game/scripts/item_database.gd")
 const ItemRuntime := preload("res://game/scripts/combat/item_runtime.gd")
+const HexRuntime := preload("res://game/scripts/combat/hex_runtime.gd")
 const CharacterDatabase := preload("res://game/scripts/characters/character_database.gd")
 const LightingPipeline := preload("res://game/scripts/environment/lighting_pipeline.gd")
 const GuanyuSkills := preload("res://game/scripts/characters/skills/guanyu_skills.gd")
@@ -74,6 +75,9 @@ signal combo_changed(step: int)
 signal revived(health_restored: int)
 signal roll_started(direction: int)
 signal roll_finished
+signal hex_changed(hex_ids: Array)
+
+const ULT_COOLDOWN := 8.0
 
 @export var move_speed: float = 320.0
 @export var jump_speed: float = 620.0
@@ -195,6 +199,10 @@ func _rescue_from_fall() -> void:
         invulnerable_time_left = maxf(invulnerable_time_left, 1.0)
         AudioDirector.play_varied("dash")
 var _item_runtime: Node
+var _hex_runtime: Node
+var hex_ids: Array[String] = []
+var _hex_double_cast_mult: float = 1.0
+var _ult_cooldown_left: float = 0.0
 var talisman: Dictionary = {}
 var talisman_ready_at: float = 0.0
 var _syncing_item_snapshot: bool = false
@@ -235,6 +243,10 @@ func _ready() -> void:
     _item_runtime.name = "ItemRuntime"
     add_child(_item_runtime)
     _item_runtime.setup(self)
+    _hex_runtime = HexRuntime.new()
+    _hex_runtime.name = "HexRuntime"
+    add_child(_hex_runtime)
+    _hex_runtime.setup(self)
 
 func _build_depth_shadow() -> void:
     _shadow = Polygon2D.new()
@@ -449,6 +461,8 @@ func _physics_process(delta: float) -> void:
     _process_revive_input()
     if _ultimate_timer > 0.0:
         _ultimate_timer = maxf(_ultimate_timer - delta, 0.0)
+    if _ult_cooldown_left > 0.0:
+        _ult_cooldown_left = maxf(_ult_cooldown_left - delta, 0.0)
     if is_dashing:
         velocity.y += gravity * delta * 0.25
         _update_depth(0.0, delta)
@@ -462,7 +476,7 @@ func _physics_process(delta: float) -> void:
         depth_axis = Input.get_axis("move_up", "move_down")
     if is_ultimate_active:
         direction = 0.0
-    velocity.x = direction * move_speed
+    velocity.x = direction * move_speed * _hex_move_multiplier()
     _update_depth(depth_axis, delta)
 
     _jump_lock = maxf(_jump_lock - delta, 0.0)
@@ -500,7 +514,9 @@ func _physics_process(delta: float) -> void:
         else:
             sprite.play_idle()
 
-    if Input.is_action_just_pressed("ultimate") and rage >= ultimate_rage_cost and not is_ultimate_active:
+    if Input.is_action_just_pressed("ultimate") \
+            and (rage >= ultimate_rage_cost or _hex_ult_is_free()) \
+            and _ult_cooldown_left <= 0.0 and not is_ultimate_active:
         _use_ultimate()
     if Input.is_action_just_pressed("talisman") and not talisman.is_empty():
         _use_talisman()
@@ -764,6 +780,9 @@ func _attack() -> void:
     can_attack = false
     _active_attack_id = BattleAuthority.begin_attack()
     _active_proc = 1.0
+    var attack_interval := attack_cooldown * _hex_attack_interval_multiplier()
+    if _hex_runtime != null and is_instance_valid(_hex_runtime):
+        _hex_runtime.call("notify_basic_attack")
     if _combo_time_left <= 0.0:
         combo_step = 0
     var step := combo_step
@@ -772,7 +791,7 @@ func _attack() -> void:
     # 1-based for display: the first swing is 连击 1, the finisher is 连击 3.
     combo_changed.emit(step + 1)
     if sprite.has_method("play_attack"):
-        sprite.play_attack(maxf(attack_cooldown * 0.9, 0.22))
+        sprite.play_attack(maxf(attack_interval * 0.9, 0.22))
     AudioDirector.play_varied("slash_heavy" if step == 2 else "slash", -2.0 if step == 2 else 0.0)
     _spawn_attack_slash(step)
     # The lunge is what carries the body into the swing; without it the hero
@@ -780,13 +799,18 @@ func _attack() -> void:
     if is_on_floor() and not is_dashing:
         velocity.x = facing * attack_lunge_speed * (1.6 if step == 2 else 1.0)
     _deal_damage("basic", step)
-    await get_tree().create_timer(attack_cooldown, true, false, true).timeout
+    if step == 2 and _hex_runtime != null and is_instance_valid(_hex_runtime):
+        _hex_runtime.call("notify_combo_finisher", global_position, facing)
+    await get_tree().create_timer(attack_interval, true, false, true).timeout
     can_attack = true
 
 func _deal_damage(attack_kind: String = "basic", combo_index: int = 0) -> void:
     var swing_damage := attack_damage
     if combo_index == 2:
         swing_damage = int(round(float(attack_damage) * combo_finisher_multiplier))
+    var dash_empower := 0.0
+    if attack_kind == "basic" and _hex_runtime != null and is_instance_valid(_hex_runtime):
+        dash_empower = float(_hex_runtime.call("consume_dash_empower"))
     var hit_any: bool = false
     var any_crit: bool = false
     var targets: Array[Node] = []
@@ -807,12 +831,22 @@ func _deal_damage(attack_kind: String = "basic", combo_index: int = 0) -> void:
             targets.append(body)
     for body in targets:
         if body.has_method("take_damage"):
+            var damage_value := swing_damage
+            if _hex_runtime != null and is_instance_valid(_hex_runtime):
+                damage_value = int(round(float(damage_value) * float(_hex_runtime.call("damage_multiplier", body))))
+            if dash_empower > 0.0:
+                damage_value = int(round(float(damage_value) * (1.0 + dash_empower)))
             var is_crit := attack_kind == "skill" and character_id == "huangzhong"
+            if _hex_runtime != null and is_instance_valid(_hex_runtime):
+                var crit_chance := float(_hex_runtime.call("bonus_crit_chance"))
+                if crit_chance > 0.0 and randf() < crit_chance:
+                    is_crit = true
+                    damage_value = int(round(float(damage_value) * 1.5))
             var impact_kind := "crit" if is_crit else "hit"
-            body.take_damage(swing_damage, global_position)
+            body.take_damage(damage_value, global_position)
             VfxDirector.impact(get_parent(), body.global_position, impact_kind)
-            _spawn_damage_number(body.global_position, swing_damage, is_crit)
-            _emit_hit_event(body, swing_damage, attack_kind)
+            _spawn_damage_number(body.global_position, damage_value, is_crit)
+            _emit_hit_event(body, damage_value, attack_kind, is_crit)
             hit_any = true
             any_crit = any_crit or is_crit
     if hit_any:
@@ -870,11 +904,11 @@ func _spawn_attack_slash(combo_index: int = 0) -> void:
     get_parent().add_child(slash)
     slash.global_position = global_position + Vector2(facing * 55.0, -100.0)
 
-func _emit_hit_event(target: Node, amount: int, attack_kind: String) -> void:
+func _emit_hit_event(target: Node, amount: int, attack_kind: String, crit_override: bool = false) -> void:
     if CombatEventBus == null:
         return
     var target_id := int(target.get_instance_id())
-    var is_crit := attack_kind == "skill" and character_id == "huangzhong"
+    var is_crit := crit_override or (attack_kind == "skill" and character_id == "huangzhong")
     if BattleAuthority.is_authority:
         CombatEventBus.emit_event("hit", self, {
             "target": target,
@@ -908,7 +942,7 @@ func _emit_hit_event(target: Node, amount: int, attack_kind: String) -> void:
         )
 
 func add_rage(amount: int) -> void:
-    var scaled := int(round(float(amount) * meta_rage_multiplier))
+    var scaled := int(round(float(amount) * meta_rage_multiplier * _hex_rage_multiplier()))
     rage = clampi(rage + scaled, 0, 100)
     rage_changed.emit(rage, 100)
 
@@ -1007,7 +1041,7 @@ func _start_dash() -> void:
     is_dashing = false
     invulnerable_time_left = maxf(invulnerable_time_left, 0.05)
     roll_finished.emit()
-    await get_tree().create_timer(dash_cooldown, true, false, true).timeout
+    await get_tree().create_timer(dash_cooldown * _hex_dash_cooldown_multiplier(), true, false, true).timeout
     can_dash = true
 
 ## Depth movement during a roll must not touch the actor's depth scale: that
@@ -1061,10 +1095,13 @@ func _use_skill_slot(slot: int) -> bool:
     var cast_ok: bool = bool(script.cast(self, slot))
     if not cast_ok:
         return false
-    _slot_cooldowns[slot - 1] = _slot_durations[slot - 1]
+    _slot_cooldowns[slot - 1] = _slot_durations[slot - 1] * _hex_cooldown_multiplier()
     _active_attack_id = BattleAuthority.begin_attack()
     _active_proc = 0.8
     _emit_skill_cast(_skill_cast_key(slot))
+    if _hex_runtime != null and is_instance_valid(_hex_runtime) \
+            and bool(_hex_runtime.call("has_effect", "double_cast")):
+        _hex_runtime.call("schedule_double_cast", slot)
     if sprite.has_method("play_skill"):
         sprite.play_skill(maxf(_slot_durations[slot - 1] * 0.6, 0.5))
     AudioDirector.play_varied("slash_heavy", -2.0)
@@ -1138,8 +1175,9 @@ func _use_ultimate() -> void:
     AudioDirector.play("boss_roar", -12.0)
     InputSetup.vibrate(0.8, 1.0, 0.4)
     _emit_skill_cast("ultimate")
-    rage -= ultimate_rage_cost
-    rage_changed.emit(rage, 100)
+    if not _hex_ult_is_free():
+        rage -= ultimate_rage_cost
+        rage_changed.emit(rage, 100)
     ultimate_used.emit()
     _ultimate_timer = 1.5
 
@@ -1155,15 +1193,19 @@ func _use_ultimate() -> void:
         for body in get_tree().get_nodes_in_group("enemies"):
             var offset: Vector2 = body.global_position - global_position
             if absf(offset.x) <= ultimate_radius and absf(offset.y) <= ultimate_radius:
-                body.take_damage(ultimate_damage, global_position)
+                var ult_damage := ultimate_damage
+                if _hex_runtime != null and is_instance_valid(_hex_runtime):
+                    ult_damage = int(round(float(ult_damage) * float(_hex_runtime.call("damage_multiplier", body))))
+                body.take_damage(ult_damage, global_position)
                 VfxDirector.impact(get_parent(), body.global_position, "ultimate")
-                _spawn_damage_number(body.global_position, ultimate_damage, true)
-                _emit_hit_event(body, ultimate_damage, "ultimate")
+                _spawn_damage_number(body.global_position, ult_damage, true)
+                _emit_hit_event(body, ult_damage, "ultimate", true)
                 hit_any = true
         if hit_any:
             _hit_feedback("ultimate")
 
     is_ultimate_active = false
+    _ult_cooldown_left = ULT_COOLDOWN * _hex_ult_cooldown_multiplier()
 
 func _emit_skill_cast(skill_name: String) -> void:
     BattleAuthority.request_skill_cast(
@@ -1188,7 +1230,20 @@ func receive_authority_player_damage(amount: int, source_position: Vector2) -> v
         InputSetup.vibrate(0.2, 0.3, 0.06)
     if amount <= 0:
         return
-    current_health = maxi(current_health - amount, 0)
+    if _hex_runtime != null and is_instance_valid(_hex_runtime):
+        amount = maxi(amount - int(round(float(_hex_runtime.call("armor_flat")))), 1)
+        amount = maxi(int(round(float(amount) * float(_hex_runtime.call("damage_taken_multiplier")))), 1)
+    var next_health := maxi(current_health - amount, 0)
+    if next_health <= 0 and _hex_runtime != null and is_instance_valid(_hex_runtime) \
+            and bool(_hex_runtime.call("try_cheat_death")):
+        current_health = maxi(int(round(float(maximum_health) * 0.5)), 1)
+        invulnerable_time_left = maxf(invulnerable_time_left, 1.5)
+        health_changed.emit(current_health, maximum_health)
+        BattleAuthority.broadcast_player_health(network_owner_id, current_health, maximum_health)
+        AudioDirector.play("ultimate_activate", -4.0)
+        InputSetup.vibrate(0.7, 1.0, 0.3)
+        return
+    current_health = next_health
     health_changed.emit(current_health, maximum_health)
     if sprite.has_method("play_hit"):
         sprite.play_hit(0.22)
@@ -1239,7 +1294,7 @@ func receive_authority_shield(current: int) -> void:
     shield_changed.emit(shield_points)
 
 func add_gold(amount: int) -> void:
-    var scaled := int(round(float(amount) * meta_gold_multiplier))
+    var scaled := int(round(float(amount) * meta_gold_multiplier * _hex_gold_multiplier()))
     BattleAuthority.request_gold(network_owner_id, scaled)
 
 func receive_authority_gold(amount: int) -> void:
@@ -1266,6 +1321,8 @@ func receive_authority_item(item: Dictionary) -> void:
         return
     items.append(item_id)
     ItemDatabase.apply_item_effects(self, item)
+    if _hex_item_multiplier() > 1.0:
+        ItemDatabase.apply_item_effects(self, item)
     item_acquired.emit(item_id, item_name)
 
 func sync_item_snapshot(item_ids: Array, talisman_item: Dictionary) -> void:
@@ -1286,8 +1343,112 @@ func sync_item_snapshot(item_ids: Array, talisman_item: Dictionary) -> void:
         if _item_runtime != null and is_instance_valid(_item_runtime):
             _item_runtime.add_item(item)
         ItemDatabase.apply_item_effects(self, item)
+        if _hex_item_multiplier() > 1.0:
+            ItemDatabase.apply_item_effects(self, item)
     _syncing_item_snapshot = false
     health_changed.emit(current_health, maximum_health)
+
+## ------------------------------------------------------------ hex augments
+
+func apply_hex(hex_id: String) -> void:
+    BattleAuthority.request_hex_choice(network_owner_id, hex_id)
+
+func receive_authority_hex(hex_id: String) -> bool:
+    if _hex_runtime == null or not is_instance_valid(_hex_runtime):
+        return false
+    var accepted := bool(_hex_runtime.call("add_hex", hex_id))
+    if not accepted:
+        return false
+    hex_ids.append(hex_id)
+    hex_changed.emit(hex_ids.duplicate())
+    return true
+
+func sync_hex_snapshot(ids: Array) -> void:
+    hex_ids.clear()
+    if _hex_runtime != null and is_instance_valid(_hex_runtime):
+        _hex_runtime.call("reset_state")
+        for raw_id in ids:
+            var hex_id := str(raw_id)
+            if bool(_hex_runtime.call("add_hex", hex_id)):
+                hex_ids.append(hex_id)
+    health_changed.emit(current_health, maximum_health)
+    hex_changed.emit(hex_ids.duplicate())
+
+func hex_skill_multiplier() -> float:
+    var mult := _hex_double_cast_mult
+    if _hex_runtime != null and is_instance_valid(_hex_runtime):
+        mult *= float(_hex_runtime.call("skill_multiplier"))
+    return mult
+
+func hex_double_cast_slot(slot: int, ratio: float = 0.85) -> void:
+    if current_health <= 0 or is_downed:
+        return
+    var script: Script = SKILL_SCRIPTS.get(character_id)
+    if script == null:
+        return
+    _hex_double_cast_mult = ratio
+    var cast_ok: bool = bool(script.cast(self, slot))
+    _hex_double_cast_mult = 1.0
+    if not cast_ok:
+        return
+    _active_attack_id = BattleAuthority.begin_attack()
+    _active_proc = 0.8
+    _emit_skill_cast(_skill_cast_key(slot))
+
+func reduce_skill_cooldowns(seconds: float) -> void:
+    if seconds <= 0.0:
+        return
+    for index in _slot_cooldowns.size():
+        _slot_cooldowns[index] = maxf(_slot_cooldowns[index] - seconds, 0.0)
+    if _skill_timer > 0.0:
+        _skill_timer = maxf(_skill_timer - seconds, 0.0)
+    if _slot_cooldowns.size() > 0 and _slot_cooldowns[0] <= 0.0:
+        can_skill = true
+
+func _hex_attack_interval_multiplier() -> float:
+    if _hex_runtime == null or not is_instance_valid(_hex_runtime):
+        return 1.0
+    return float(_hex_runtime.call("attack_interval_multiplier"))
+
+func _hex_move_multiplier() -> float:
+    if _hex_runtime == null or not is_instance_valid(_hex_runtime):
+        return 1.0
+    return float(_hex_runtime.call("move_speed_multiplier"))
+
+func _hex_rage_multiplier() -> float:
+    if _hex_runtime == null or not is_instance_valid(_hex_runtime):
+        return 1.0
+    return float(_hex_runtime.call("rage_multiplier"))
+
+func _hex_gold_multiplier() -> float:
+    if _hex_runtime == null or not is_instance_valid(_hex_runtime):
+        return 1.0
+    return float(_hex_runtime.call("gold_multiplier"))
+
+func _hex_cooldown_multiplier() -> float:
+    if _hex_runtime == null or not is_instance_valid(_hex_runtime):
+        return 1.0
+    return float(_hex_runtime.call("cooldown_multiplier"))
+
+func _hex_dash_cooldown_multiplier() -> float:
+    if _hex_runtime == null or not is_instance_valid(_hex_runtime):
+        return 1.0
+    return float(_hex_runtime.call("dash_cooldown_multiplier"))
+
+func _hex_ult_is_free() -> bool:
+    if _hex_runtime == null or not is_instance_valid(_hex_runtime):
+        return false
+    return bool(_hex_runtime.call("ult_is_free"))
+
+func _hex_ult_cooldown_multiplier() -> float:
+    if _hex_runtime == null or not is_instance_valid(_hex_runtime):
+        return 1.0
+    return float(_hex_runtime.call("ult_cooldown_multiplier"))
+
+func _hex_item_multiplier() -> float:
+    if _hex_runtime == null or not is_instance_valid(_hex_runtime):
+        return 1.0
+    return float(_hex_runtime.call("item_multiplier"))
 
 func _use_talisman() -> void:
     if talisman.is_empty():

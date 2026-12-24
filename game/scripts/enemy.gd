@@ -67,6 +67,9 @@ var _pending_cycle: int = 0
 var _depth_shadow: Polygon2D = null
 var _attack_windup_left: float = 0.0
 var _attack_windup_total: float = 0.0
+## "混乱之策" hex: while this timestamp is in the future the unit ignores
+## heroes and attacks the nearest fellow enemy instead. Host-side only.
+var confusion_until_msec: int = 0
 ## Stable per-instance flank profile. Hash-based rather than random so an enemy
 ## does not jitter between left and right every time it loses the attack slot.
 var _flank_side: int = 1
@@ -291,7 +294,11 @@ func _physics_process(delta: float) -> void:
 
     _hold_flank_timer = maxf(_hold_flank_timer - delta, 0.0)
 
-    if target == null or not is_instance_valid(target):
+    var target_lost := target == null or not is_instance_valid(target)
+    if not target_lost and target.is_in_group("enemies"):
+        if int(target.get("current_health")) <= 0 or not is_confused():
+            target_lost = true
+    if target_lost:
         target = _find_nearest_player()
         return
 
@@ -950,6 +957,8 @@ func _tick_summoner(delta: float) -> void:
         )
 
 func _find_nearest_player() -> Node2D:
+    if is_confused():
+        return _find_nearest_confused_target()
     var nearest: Node2D = null
     var nearest_distance: float = INF
     for player_node in get_tree().get_nodes_in_group("players"):
@@ -959,4 +968,29 @@ func _find_nearest_player() -> Node2D:
         if distance < nearest_distance:
             nearest_distance = distance
             nearest = player_node
+    return nearest
+
+func apply_confusion(duration: float) -> void:
+    if current_health <= 0 or duration <= 0.0:
+        return
+    var until := Time.get_ticks_msec() + int(duration * 1000.0)
+    if until > confusion_until_msec:
+        confusion_until_msec = until
+        target = null
+
+func is_confused() -> bool:
+    return Time.get_ticks_msec() < confusion_until_msec
+
+func _find_nearest_confused_target() -> Node2D:
+    var nearest: Node2D = null
+    var nearest_distance: float = INF
+    for other in get_tree().get_nodes_in_group("enemies"):
+        if other == null or other == self or not is_instance_valid(other):
+            continue
+        if int(other.get("current_health")) <= 0:
+            continue
+        var distance: float = global_position.distance_squared_to(other.global_position)
+        if distance < nearest_distance:
+            nearest_distance = distance
+            nearest = other
     return nearest

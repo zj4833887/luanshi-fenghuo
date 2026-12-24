@@ -120,3 +120,11 @@ static func get_chapter(chapter_id: String) -> Dictionary:
 
 static func get_chapter_ids() -> Array:
     return LEVELS.keys()
+
+static func get_level(level_id: String) -> Dictionary:
+    for chapter in LEVELS.values():
+        for layer in chapter.get("layers", []):
+            for level in layer:
+                if str(level.get("id", "")) == level_id:
+                    return level
+    return {}

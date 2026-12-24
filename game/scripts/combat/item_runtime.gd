@@ -120,12 +120,23 @@ func get_stack_value(item_id: String) -> float:
         return 0.0
     var base: float = float(item.get("value", 0))
     var kind: String = STACK_KINDS.get(item_id, STACK_LINEAR)
+    var multiplier := _item_multiplier()
     match kind:
         STACK_DIMINISHING:
-            return base * (1.0 - pow(0.7, stacks)) / 0.3
+            return base * (1.0 - pow(0.7, stacks)) / 0.3 * multiplier
         STACK_EXPONENTIAL:
-            return base * pow(1.35, stacks - 1)
-    return base * stacks
+            return base * pow(1.35, stacks - 1) * multiplier
+    return base * stacks * multiplier
+
+## "五行共鸣" prismatic hex doubles every item's effect value. Kept as a
+## multiplier rather than mutating stacks so removing/restoring a snapshot
+## never double-applies.
+func _item_multiplier() -> float:
+    if _owner_player == null or not is_instance_valid(_owner_player):
+        return 1.0
+    if _owner_player.has_method("_hex_item_multiplier"):
+        return maxf(float(_owner_player.call("_hex_item_multiplier")), 1.0)
+    return 1.0
 
 func get_element_counts() -> Dictionary:
     var result: Dictionary = {}
@@ -398,7 +409,7 @@ func _execute_item_effect(
     event: Dictionary
 ) -> void:
     var effect := str(item.get("effect", "none"))
-    var value := float(item.get("value", 0)) * float(stacks)
+    var value := float(item.get("value", 0)) * float(stacks) * _item_multiplier()
     var attack_power := float(_owner_player.attack_damage)
     var cooldown := float(item.get("cooldown", 0.0))
     var item_id := str(item.get("id", ""))

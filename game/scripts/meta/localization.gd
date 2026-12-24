@@ -449,6 +449,22 @@ const STRINGS := {
         " | 诅咒：{name} | 奖励宝箱已生成",
         " | Curse: {name} | Reward chest spawned"
     ],
+    "result.suffix_duration": [" | 用时 {time}", " | Time {time}"],
+    "hex.title": ["海克斯强化 · 三选一", "Hex Augment · Pick One"],
+    "hex.subtitle": ["选择一项强化，本局永久生效", "Choose one augment — it lasts for the whole run"],
+    "hex.stage_subtitle": [
+        "关卡开始 · 第 {n} 次强化 · 选择后生效",
+        "Stage start · Augment #{n} · Pick one to begin"
+    ],
+    "hex.boss_subtitle": [
+        "首领战利品 · 第 {n} 次强化 · 选择后生效",
+        "Boss trophy · Augment #{n} · Pick one"
+    ],
+    "hex.hint": ["← → 选择 · Enter / 手柄 A 确认", "← → Select · Enter / Gamepad A Confirm"],
+    "hex.pick": ["选择此强化", "Choose this augment"],
+    "hex.chosen": ["已获得强化：{name}", "Augment acquired: {name}"],
+    "hud.subtitle_hex": ["获得海克斯强化：{name}", "Hex augment acquired: {name}"],
+    "hud.subtitle_cheat_death": ["涅槃发动！原地复活", "Nirvana! Revived on the spot"],
 }
 
 static var _entries: Dictionary = {}

@@ -5,6 +5,7 @@ const MODE_CLIENT := 0
 const MODE_HOST := 1
 
 const ItemDatabase := preload("res://game/scripts/item_database.gd")
+const HexDatabase := preload("res://game/scripts/combat/hex_database.gd")
 
 var _authority_mode: int = MODE_AUTO
 var _downed_states: Dictionary = {}
@@ -683,3 +684,48 @@ func _client_item(owner_id: int, item: Dictionary) -> void:
     var target := find_player_by_owner(owner_id)
     if target != null and target.has_method("receive_authority_item"):
         target.receive_authority_item(item)
+
+## ------------------------------------------------------------ hex augments
+## A hex choice is a run-long power spike, so like items the client only sends
+## the hex id it picked; the host looks the id up in its own table, rejects
+## duplicates/overflow, applies it to the authoritative player and mirrors the
+## accepted id to every peer.
+
+const MAX_HEX_PER_RUN := 8
+
+func request_hex_choice(owner_id: int, hex_id: String) -> void:
+    if hex_id == "":
+        return
+    if is_authority:
+        _apply_hex_choice(owner_id, hex_id)
+    elif NetworkManager.is_network_active() and NetworkManager.is_connection_ready():
+        _server_hex_choice.rpc_id(NetworkManager.host_peer_id(), owner_id, hex_id)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _server_hex_choice(owner_id: int, hex_id: String) -> void:
+    if multiplayer.get_unique_id() != NetworkManager.host_peer_id():
+        return
+    if not _is_authorized_owner(owner_id):
+        return
+    _apply_hex_choice(owner_id, hex_id)
+
+func _apply_hex_choice(owner_id: int, hex_id: String) -> void:
+    if not HexDatabase.has_hex(hex_id):
+        return
+    var target := find_player_by_owner(owner_id)
+    if target == null or not target.has_method("receive_authority_hex"):
+        return
+    var owned: Array = target.get("hex_ids")
+    if owned is Array and owned.size() >= MAX_HEX_PER_RUN:
+        return
+    var accepted := bool(target.receive_authority_hex(hex_id))
+    if not accepted:
+        return
+    if NetworkManager.is_network_active():
+        NetworkManager.broadcast_to_ready(self, "_client_hex", [owner_id, hex_id])
+
+@rpc("authority", "call_remote", "reliable")
+func _client_hex(owner_id: int, hex_id: String) -> void:
+    var target := find_player_by_owner(owner_id)
+    if target != null and target.has_method("receive_authority_hex"):
+        target.receive_authority_hex(hex_id)

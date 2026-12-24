@@ -6,6 +6,7 @@ const RoomMapPanel := preload("res://game/scripts/environment/room_map_panel.gd"
 const DialogueBoxScene := preload("res://game/scenes/story/dialogue_box.tscn")
 const DialogueDatabaseScript := preload("res://game/scripts/story/dialogue_database.gd")
 const Localization := preload("res://game/scripts/meta/localization.gd")
+const HexDatabase := preload("res://game/scripts/combat/hex_database.gd")
 
 const INK := Color(0.035, 0.043, 0.050)
 const PAPER := Color(0.93, 0.90, 0.82)
@@ -88,6 +89,10 @@ var teammate_down_panel: Panel
 var teammate_down_label: Label
 var subtitle_panel: Panel
 var subtitle_label: Label
+var hex_chip: Panel
+var hex_bar: HBoxContainer
+var _hex_snapshot: Array = []
+var _hex_icon_nodes: Array = []
 var _subtitle_time_left: float = 0.0
 var _subtitle_duration: float = 3.0
 var _downed_seen: Dictionary = {}
@@ -261,6 +266,21 @@ func _build_ui() -> void:
     _anchor(net_chip, 1.0, 0.0, 1.0, 0.0, -396, 106, -36, 136)
     network_label = _label(net_chip, "", 14, MUTED, Vector2(8, 0), Vector2(344, 30), HORIZONTAL_ALIGNMENT_RIGHT)
 
+    # Hex augments -----------------------------------------------------------
+    # Permanent run icons under the network chip. Hidden until the first pick,
+    # so a fresh level does not show an empty plate.
+    hex_chip = _chip_panel(root, Vector2(370, 54), Color(0.42, 0.30, 0.46, 0.9))
+    _anchor(hex_chip, 1.0, 0.0, 1.0, 0.0, -406, 144, -36, 198)
+    hex_chip.visible = false
+    _label(hex_chip, "强化", 13, MUTED, Vector2(10, 15), Vector2(42, 24))
+    hex_bar = HBoxContainer.new()
+    hex_bar.name = "HexBar"
+    hex_bar.position = Vector2(54, 9)
+    hex_bar.size = Vector2(306, 36)
+    hex_bar.add_theme_constant_override("separation", 6)
+    hex_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    hex_chip.add_child(hex_bar)
+
     # Player card -----------------------------------------------------------
     var card := _panel(root, Vector2(430, 176), Color(0.52, 0.42, 0.22, 0.92))
     _anchor(card, 0.0, 1.0, 0.0, 1.0, 36, -212, 466, -36)
@@ -293,7 +313,7 @@ func _build_ui() -> void:
         Vector2(20, 134), Vector2(580, 30), HORIZONTAL_ALIGNMENT_CENTER)
 
     teammate_down_panel = _panel(root, Vector2(360, 132), Color(0.62, 0.18, 0.14, 0.92))
-    _anchor(teammate_down_panel, 1.0, 0.0, 1.0, 0.0, -396, 148, -36, 280)
+    _anchor(teammate_down_panel, 1.0, 0.0, 1.0, 0.0, -396, 204, -36, 336)
     teammate_down_panel.visible = false
     teammate_down_label = _label(teammate_down_panel, "", 15, Color(1.0, 0.86, 0.72),
         Vector2(14, 8), Vector2(332, 116))
@@ -781,7 +801,60 @@ func _process(_delta: float) -> void:
                 "percent": int(point_general_platform.progress / 18.0 * 100.0)
             })
     _tick_subtitle(_delta)
+    _refresh_hex_bar()
     _refresh_downed_overlay(_delta)
+
+## Rebuilds the persistent augment strip only when the owned list changes.
+## Reads `player.hex_ids` so it works for the local hero and for a synced
+## snapshot after reconnect.
+func _refresh_hex_bar() -> void:
+    if hex_chip == null or hex_bar == null:
+        return
+    var source_player := player
+    if source_player == null or not is_instance_valid(source_player):
+        hex_chip.visible = false
+        return
+    var raw_ids = source_player.get("hex_ids")
+    if not (raw_ids is Array):
+        hex_chip.visible = false
+        return
+    var current: Array = (raw_ids as Array).duplicate()
+    if current == _hex_snapshot:
+        hex_chip.visible = not current.is_empty()
+        return
+    _hex_snapshot = current
+    for child in hex_bar.get_children():
+        child.queue_free()
+    _hex_icon_nodes.clear()
+    for raw_id in current:
+        var hex_entry := HexDatabase.get_hex(str(raw_id))
+        if hex_entry.is_empty():
+            continue
+        var frame := PanelContainer.new()
+        frame.custom_minimum_size = Vector2(32, 32)
+        frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        var rarity := str(hex_entry.get("rarity", "silver"))
+        frame.add_theme_stylebox_override(
+            "panel",
+            UIFactory.make_panel_style(
+                Color(0.07, 0.06, 0.055, 0.96), HexDatabase.rarity_color(rarity), 2
+            )
+        )
+        var icon := TextureRect.new()
+        icon.custom_minimum_size = Vector2(24, 24)
+        icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+        icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+        icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        var icon_path := "res://assets/ui/icon/%s.png" % str(hex_entry.get("icon", "icon_scroll"))
+        if ResourceLoader.exists(icon_path):
+            icon.texture = load(icon_path)
+        frame.add_child(icon)
+        frame.tooltip_text = "%s · %s" % [
+            HexDatabase.rarity_name(rarity), HexDatabase.display_name(hex_entry)
+        ]
+        hex_bar.add_child(frame)
+        _hex_icon_nodes.append(frame)
+    hex_chip.visible = not _hex_icon_nodes.is_empty()
 
 func _room_manager_ref() -> Node:
     if _room_manager != null and is_instance_valid(_room_manager):
