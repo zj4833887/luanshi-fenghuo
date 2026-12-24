@@ -4,6 +4,32 @@
 > 范围：当前仓库实现状态对照原设计里程碑
 > 口径：区分“已实现”“已自动化验证”“仅有原型”“未实现”。本机双开不等于真机局域网实测，也不等于 Steam 联机。
 
+## 2026-12-24 海克斯强化与 20 分钟节奏轮（Codex）
+
+- **海克斯强化 30 个**（银 12 / 金 10 / 棱彩 8，权重 60/30/10）：
+  `game/scripts/combat/hex_database.gd` + `hex_runtime.gd` + `hex_ally.gd`。
+  关卡开始与 Boss 击败后各触发一次三选一（主线一局 3–4 次，选完才出结算），
+  HUD 右上常驻已选强化图标条；方向键/手柄可选，30 秒未选自动取第一张。
+- **主机权威与重连**：选择请求走 `BattleAuthority.request_hex_choice`，主机查表校验、
+  去重、最多 8 个并广播；`RunState` 持久化 `hex_ids` / `hex_offer_keys`，
+  迟加入快照与断线重连都会恢复 `hex_ids`。
+- **20 分钟单章节奏**：`game/scripts/campaign/level_pacing.gd` 把一章 1200 秒
+  均摊到 2–4 层（每层 240–460 秒），按每房约 16 敌确定性扩波（1–4 倍，3–16 房），
+  Boss 波保留原样；模型估算主线 5 章 1160–1222 秒、隐藏章 875/942 秒。
+  `level_wave_director.gd` 支持扩波计划，目标计时（焚粮/护送/守城/突围/坚守）
+  同步拉伸；结算显示用时。
+- **开关**：`enable_level_pacing` 默认开，但无头模式自动关闭（除非
+  `force_pacing_for_test`）；强化 UI 同理（`force_hex_choice_for_test`），
+  旧冒烟断言不受影响。
+- **验证**：`tests/hex_augment_smoke.tscn` 105/0、`tests/level_pacing_smoke.tscn` 361/0；
+  回归 `all_levels_smoke` 309/0、`campaign_smoke` 45 关全 PASS、`wave_pacing_smoke` 1340/0、
+  `localization_smoke` 33/0、`localization_flow_smoke` 83/0、`ui_flow_smoke` 167/0、
+  `accessibility_smoke` 65/0、`hud_clarity_smoke` failed=0、`verify_network_surface.ps1` 91/0。
+- **未完成/不冒充**：20 分钟是模型估算而非真人实测；30 个强化的强度与联机下
+  多人各自选强化的真机流程仍需真人验证；色盲模式、正式 App ID、干净机、
+  双 Steam 账号跨机、4 真人整局、实机录屏预告片 v2 仍缺（详见 `PROGRESS.md`）。
+  窗口实拍强化 UI 图归档 `D:\deepseek\game\UI设计图\2026-12-24-hex`。
+
 ## 2026-12-05 手感与表现轮（Codex）
 
 - **2.5D 纵深**：玩家可上下走位并保持站位；普攻按纵深容差判定（差 70 内命中），阴影跟随脚底、远层角色缩小 10%，视觉上不再“漂浮”。
