@@ -5,6 +5,8 @@ menu.subtitle,"群雄逐鹿 · 四人同袍 · 以战养战","Warlords rise · F
 menu.continue,"继续本局","Continue Run"
 menu.continue_with_run,"继续本局 ｜ {chapter} · 已过 {count} 关","Continue ｜ {chapter} · {count} cleared"
 menu.single,"单人出征","Solo Campaign"
+menu.mp,"联机合作","Multiplayer"
+menu.mp_close,"收起联机","Close Multiplayer"
 menu.host,"一键建房（当房主）","Host Game"
 menu.steam_host,"Steam 公开建房","Host Public Steam Room"
 menu.steam_rooms,"Steam 公开房间","Public Steam Rooms"

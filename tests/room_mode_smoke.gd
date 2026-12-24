@@ -110,7 +110,16 @@ func _ready() -> void:
     _check("gates_target_branch_nodes", targets.size() >= 2 and targets.has(int(links[0])))
 
     # --- walking into a gate commits to that branch ---
+    # Prefer the door into a lower room (column > 0). Those rooms sit 900px
+    # below the entry room and used to trip the fixed-world-Y fall rescue on
+    # every physics frame, which the player saw as endless up/down bouncing.
     var chosen: int = int(targets[0])
+    var graph_nodes: Array = rooms.get("nodes")
+    for target_id in targets:
+        var target_node: Dictionary = RoomGraph.get_node(graph_nodes, int(target_id))
+        if int(target_node.get("column", 0)) > 0:
+            chosen = int(target_id)
+            break
     rooms.call("enter_node", chosen)
     _check("transition_started", bool(rooms.get("is_transitioning")))
     await get_tree().create_timer(0.25).timeout
@@ -125,6 +134,19 @@ func _ready() -> void:
         and player.global_position.x <= new_bounds.y)
     _check("visited_records_branch", (rooms.call("visited_nodes") as Array).has(chosen))
     _check("fade_cleared", fade != null and not fade.visible)
+
+    # The hero has to stand on the new room's floor, not get teleported back to
+    # the entry floor's height. Sample Y for a moment so a rescue loop (snap
+    # up, fall, snap up again) cannot pass as a stable stand.
+    var room_floor_y := float(rooms.call("current_room_y")) + 670.0
+    var sampled_y: Array[float] = []
+    for _i in 24:
+        await get_tree().physics_frame
+        sampled_y.append(player.global_position.y)
+    var y_spread: float = sampled_y.max() - sampled_y.min()
+    _check("player_lands_on_room_floor",
+        absf(player.global_position.y - (room_floor_y - 60.0)) < 220.0)
+    _check("no_fall_rescue_bounce", y_spread < 120.0)
 
     # Rooms can sit at different heights: the map is not one flat line.
     _check("rooms_have_vertical_spread", _room_vertical_spread(rooms) > 0.0)

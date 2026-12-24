@@ -24,10 +24,14 @@ const HitStopRestorer := preload("res://game/scripts/combat/hit_stop_restorer.gd
 const SKILL_SLOT_COUNT := 4
 const SKILL_SLOT_ACTIONS := ["skill_1", "skill_2", "skill_3", "skill_4"]
 
-## World Y past which a fall can no longer be recovered by jumping; the ground
-## surface sits at ~670 and the visual strip ends near 900.
-const FALL_RESCUE_Y := 860.0
-const FALL_RESCUE_Y_TARGET := 560.0
+## Fall rescue is measured against the floor the hero is standing in, not a
+## fixed world Y: branch rooms sit on a vertical grid (RoomGraph offsets them by
+## whole 900px bands), so a fixed line treats every room below the entry room as
+## a bottomless pit and teleports the hero upward on every physics frame, which
+## reads as endless bouncing. Numbers keep the legacy room's exact thresholds.
+const FLOOR_WORLD_Y_FALLBACK := 670.0
+const FALL_RESCUE_BELOW_FLOOR := 190.0
+const FALL_RESCUE_LIFT := 110.0
 
 ## How far one unit of depth_offset shifts the sprite/shadow on screen. Shared
 ## by the visual offset, the attack area and hit-depth maths so they never drift.
@@ -184,6 +188,7 @@ var _fall_rescue_cooldown: float = 0.0
 var _active_proc: float = 1.0
 
 func _rescue_from_fall() -> void:
+    var floor_y := _current_floor_world_y()
     var x := global_position.x
     if camera != null:
         var half_view := get_viewport().get_visible_rect().size.x * 0.5 / maxf(camera.zoom.x, 0.01)
@@ -192,12 +197,26 @@ func _rescue_from_fall() -> void:
             camera.get_screen_center_position().x - half_view + 120.0,
             camera.get_screen_center_position().x + half_view - 120.0
         )
-    global_position = Vector2(x, FALL_RESCUE_Y_TARGET)
+    global_position = Vector2(x, floor_y - FALL_RESCUE_LIFT)
     velocity = Vector2.ZERO
     if _fall_rescue_cooldown <= 0.0:
         _fall_rescue_cooldown = 1.0
         invulnerable_time_left = maxf(invulnerable_time_left, 1.0)
         AudioDirector.play_varied("dash")
+
+## World Y of the walkable surface in the room the hero is currently in.
+## RoomManager moves Ground onto each branch room's origin, so the fall line has
+## to come from the floor geometry instead of one fixed world Y.
+func _current_floor_world_y() -> float:
+    var controller := get_parent()
+    if controller != null and is_instance_valid(controller):
+        var ground := controller.get_node_or_null("Ground") as Node2D
+        if ground != null:
+            var shape_node := ground.get_node_or_null("CollisionShape2D") as CollisionShape2D
+            if shape_node != null and shape_node.shape is RectangleShape2D:
+                var half_height := (shape_node.shape as RectangleShape2D).size.y * 0.5
+                return ground.global_position.y - half_height
+    return FLOOR_WORLD_Y_FALLBACK
 var _item_runtime: Node
 var _hex_runtime: Node
 var hex_ids: Array[String] = []
@@ -449,7 +468,7 @@ func _physics_process(delta: float) -> void:
         return
     # Fell out of the arena (past the ground strip): put the player back on
     # the walkable surface with a short grace window instead of soft-locking.
-    if global_position.y > FALL_RESCUE_Y:
+    if global_position.y > _current_floor_world_y() + FALL_RESCUE_BELOW_FLOOR:
         _rescue_from_fall()
         return
     if is_downed:

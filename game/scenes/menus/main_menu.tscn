@@ -64,6 +64,10 @@ text = "继续本局"
 layout_mode = 2
 text = "单人出征"
 
+[node name="MultiplayerButton" type="Button" parent="LeftColumn/MenuBox"]
+layout_mode = 2
+text = "联机合作"
+
 [node name="HostButton" type="Button" parent="LeftColumn/MenuBox"]
 layout_mode = 2
 text = "一键建房（当房主）"

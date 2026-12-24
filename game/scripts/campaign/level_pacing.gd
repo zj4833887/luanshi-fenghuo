@@ -26,8 +26,14 @@ const MAX_STAGE_SECONDS := 460.0
 const SECONDS_PER_ENEMY := 2.1
 const ROOM_OVERHEAD_SECONDS := 3.0
 const BOSS_ESTIMATE_SECONDS := 90.0
-const ENEMIES_PER_ROOM := 16
+## A room used to hold ~16 bodies, which a levelled hero cleared before the
+## crowd ever read as a fight. 20 puts more bodies into each room while
+## staying inside the stage-budget band the pacing tests pin, so early stages
+## stop feeling like a single empty wave.
+const ENEMIES_PER_ROOM := 20
 const MAX_ROOMS_PER_STAGE := 16
+## Tiny authored levels keep the old floor of three rooms; the per-stage
+## budget decides whether a stage stretches to 8-11 rooms.
 const MIN_ROOMS_PER_STAGE := 3
 const TOLERANCE := 1.08
 ## Squad scaling copied from LevelWaveDirector (extra players bring extra
@@ -126,7 +132,7 @@ static func density_for_wave(wave: Dictionary) -> int:
     var base := wave_enemy_count(wave)
     if base <= 0:
         return 1
-    return clampi(int(ceil(float(ENEMIES_PER_ROOM) / float(base))), 1, 4)
+    return clampi(int(ceil(float(ENEMIES_PER_ROOM) / float(base))), 1, 6)
 
 static func _expand_wave(
     wave: Dictionary, density: int, source_index: int, plan_index: int

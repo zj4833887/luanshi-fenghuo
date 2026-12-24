@@ -13,6 +13,7 @@ const Localization := preload("res://game/scripts/meta/localization.gd")
 @onready var steam_rooms_button: Button = $LeftColumn/MenuBox/SteamRoomsButton
 @onready var continue_button: Button = $LeftColumn/MenuBox/ContinueButton
 @onready var single_player_button: Button = $LeftColumn/MenuBox/SinglePlayerButton
+@onready var multiplayer_button: Button = $LeftColumn/MenuBox/MultiplayerButton
 @onready var share_panel: PanelContainer = $LeftColumn/MenuBox/SharePanel
 @onready var share_address: LineEdit = $LeftColumn/MenuBox/SharePanel/ShareBox/ShareAddress
 @onready var share_address_v6: LineEdit = $LeftColumn/MenuBox/SharePanel/ShareBox/ShareAddressV6
@@ -31,6 +32,8 @@ const Localization := preload("res://game/scripts/meta/localization.gd")
 @onready var version_label: Label = $VersionLabel
 
 var last_address: String = "127.0.0.1"
+var _network_controls: Array[Control] = []
+var _network_visible: bool = false
 var _settings_panel: Control = null
 var _soul_panel: Control = null
 var _steam_panel: PanelContainer = null
@@ -51,15 +54,16 @@ func _ready() -> void:
 	UIFactory.prepare_button(soul_button)
 	UIFactory.prepare_button(settings_button)
 	UIFactory.prepare_button(quit_button)
+	UIFactory.prepare_button(multiplayer_button)
+	_network_controls = [
+		host_button, steam_host_button, steam_rooms_button,
+		scan_button, address_input, join_button, share_panel,
+	]
+	for control in _network_controls:
+		control.visible = false
 	_refresh_continue_button()
-	var focus_chain: Array = []
-	if continue_button.visible:
-		focus_chain.append(continue_button)
-	focus_chain.append_array([
-		single_player_button, steam_host_button, steam_rooms_button, host_button, scan_button, address_input,
-		join_button, codex_button, soul_button, settings_button, quit_button,
-	])
-	UIFactory.link_focus_vertical(focus_chain)
+	_rebuild_focus_chain()
+	multiplayer_button.pressed.connect(_toggle_network_panel)
 	continue_button.pressed.connect(_on_continue_pressed)
 	host_button.pressed.connect(_on_host_pressed)
 	steam_host_button.pressed.connect(_on_steam_host_pressed)
@@ -114,6 +118,7 @@ func _apply_language() -> void:
 	soul_button.text = Localization.t("menu.soul")
 	settings_button.text = Localization.t("menu.settings")
 	quit_button.text = Localization.t("menu.quit")
+	_refresh_multiplayer_label()
 	info_title_label.text = Localization.t("menu.info_title")
 	info_text_label.text = Localization.t("menu.info_text")
 	if status_label.text == "" or status_label.text == "未连接" or status_label.text == "Not connected":
@@ -157,6 +162,37 @@ func _refresh_continue_button() -> void:
 		"chapter": chapter_name,
 		"count": layer,
 	})
+
+## 主菜单默认只露最常用的几行，联机相关按钮收进「联机合作」二级列表，避免刚进游戏一屏十几个选项。
+func _refresh_multiplayer_label() -> void:
+	multiplayer_button.text = Localization.t(
+		"menu.mp_close" if _network_visible else "menu.mp"
+	)
+
+func _toggle_network_panel() -> void:
+	_network_visible = not _network_visible
+	for control in _network_controls:
+		control.visible = _network_visible
+	_refresh_multiplayer_label()
+	_rebuild_focus_chain()
+	var focus_owner := get_viewport().gui_get_focus_owner() as Control
+	if focus_owner == null or not focus_owner.is_visible_in_tree():
+		var start := continue_button if continue_button.visible else single_player_button
+		start.grab_focus()
+
+## 焦点链只连当前可见的按钮，收起联机面板后手柄/键盘走链不会经过隐藏控件。
+func _rebuild_focus_chain() -> void:
+	var focus_chain: Array = []
+	if continue_button.visible:
+		focus_chain.append(continue_button)
+	focus_chain.append_array([single_player_button, multiplayer_button])
+	if _network_visible:
+		focus_chain.append_array([
+			host_button, steam_host_button, steam_rooms_button,
+			scan_button, address_input, join_button,
+		])
+	focus_chain.append_array([codex_button, soul_button, settings_button, quit_button])
+	UIFactory.link_focus_vertical(focus_chain)
 
 func _on_continue_pressed() -> void:
 	if RunState == null or not RunState.load_run():
