@@ -1,0 +1,10 @@
+data/
+__pycache__/
+*.pyc
+*.sqlite3
+*.db
+.env
+
+# Local inputs and diagnostics may contain real card secrets.
+sample_cards.*
+tests/inspect_jd.py
