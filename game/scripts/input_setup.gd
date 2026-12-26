@@ -178,6 +178,36 @@ func _setup_gamepad() -> void:
         extra_event.device = -1
         InputMap.action_add_event(action, extra_event)
 
+## Recreate every gamepad-bearing action from its current event list.
+## Godot 4.4 can leave an existing project action's live state stale after a
+## key event is erased and re-added (attack is the visible case because it
+## also owns a mouse button and right trigger). The InputMap data looks
+## correct, but Input.is_action_pressed("attack") stays false for X. Rebuilding
+## the action resets that state without changing any bindings or deadzones.
+func canonicalize_gamepad_actions() -> void:
+    var actions: Array[String] = []
+    for action in PAD_BUTTONS.keys():
+        var name := str(action)
+        if not actions.has(name):
+            actions.append(name)
+    for action in PAD_AXES.keys():
+        var name := str(action)
+        if not actions.has(name):
+            actions.append(name)
+    for action in PAD_EXTRA_AXES.keys():
+        var name := str(action)
+        if not actions.has(name):
+            actions.append(name)
+    for action in actions:
+        if not InputMap.has_action(action):
+            continue
+        var events := InputMap.action_get_events(action)
+        var deadzone := InputMap.action_get_deadzone(action)
+        InputMap.erase_action(action)
+        InputMap.add_action(action, deadzone)
+        for event in events:
+            InputMap.action_add_event(action, event)
+
 func _has_joy_button_event(action: String, button_index: int, device: int) -> bool:
     for event in InputMap.action_get_events(action):
         if event is InputEventJoypadButton \

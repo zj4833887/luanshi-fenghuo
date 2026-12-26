@@ -236,6 +236,12 @@ func apply_bindings() -> void:
         var key := InputEventKey.new()
         key.physical_keycode = int(key_bindings[action_name])
         InputMap.action_add_event(action_name, key)
+    # Rewriting key events while joypad events already exist leaves Godot 4.4's
+    # live action cache stale for the mixed attack action. Re-create those
+    # actions immediately so X / RT work on the first boot, not only after a
+    # manual restart or controller reconnect.
+    if InputSetup != null and InputSetup.has_method("canonicalize_gamepad_actions"):
+        InputSetup.canonicalize_gamepad_actions()
 
 ## Replaces one action's key. Returns false when the key is already taken by
 ## another rebindable action, so the UI can refuse the change instead of creating

@@ -16,9 +16,14 @@
 - **UI 层级与商店**：`PauseMenu` 与 `ShopPanel` 提升到 `CanvasLayer` 100，商店不再被 HUD/对白压住；
   军需铺改为房间清空后生成，跟随房间切换 reposition，面板打开时能看到商品与金币。
 - **手柄热插拔**：连接回调幂等重建 `InputMap` 手柄事件，晚插入的手柄无需重启即可识别。
+- **手柄普攻失效修复（2026-12-26）**：本机飞智 X360 手柄可被 Windows 与 Godot 正常识别，
+  但实际 JoypadButton X 事件无法触发 `attack`（InputMap 中有映射，运行时动作状态却为 false）。
+  `GameSettings.apply_bindings()` 改写键盘事件后现调用
+  `InputSetup.canonicalize_gamepad_actions()` 重建带手柄映射的动作，避免混合键鼠/手柄事件留下失效缓存；
+  新增 `tests/gamepad_input_smoke.tscn`，以真实 `InputEventJoypadButton` / `JoypadMotion` 覆盖 48 项按下/释放断言。
 - **验证**：`ranged_feel_smoke` 15/0、`panels_smoke` 28/0、`feel_smoke` 221/0、
   `room_mode_smoke` 0 FAIL、`level_pacing_smoke` 361/0、`all_levels_smoke` 309/0，
-  其余最小回归集与 `verify_network_surface.ps1` 91/0 全通过。
+  `gamepad_input_smoke` 48/0，其余最小回归集与 `verify_network_surface.ps1` 91/0 全通过。
   `run_state_smoke` 的 7 项存档用例受本机 `AppData` 目录写权限拒绝影响，
   `ConfigFile.save("user://run_save.cfg")` 返回错误 12，与战斗改动无关。
 
