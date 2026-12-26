@@ -1,4 +1,4 @@
-extends Control
+extends CanvasLayer
 
 const ItemDatabase := preload("res://game/scripts/item_database.gd")
 const Localization := preload("res://game/scripts/meta/localization.gd")
@@ -53,10 +53,14 @@ var _status_label: Label
 var _close_button: Button
 
 func _ready() -> void:
-    UIFactory.apply_theme(self)
-    set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     process_mode = Node.PROCESS_MODE_ALWAYS
-    _build_ui()
+    var ui_root := Control.new()
+    ui_root.name = "UIRoot"
+    ui_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    ui_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    add_child(ui_root)
+    UIFactory.apply_theme(ui_root)
+    _build_ui(ui_root)
     refresh()
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -158,19 +162,19 @@ func refresh() -> void:
 func _on_player_gold_changed(_current: int) -> void:
     refresh()
 
-func _build_ui() -> void:
+func _build_ui(ui_root: Control) -> void:
     var backdrop := ColorRect.new()
     backdrop.name = "Backdrop"
     backdrop.color = Color(0.012, 0.015, 0.02, 0.60)
     backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
     backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    add_child(backdrop)
+    ui_root.add_child(backdrop)
 
     var center := Control.new()
     center.name = "Center"
     center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    add_child(center)
+    ui_root.add_child(center)
 
     var frame := Panel.new()
     frame.name = "Frame"

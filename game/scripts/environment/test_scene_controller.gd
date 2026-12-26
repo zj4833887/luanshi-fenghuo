@@ -104,6 +104,7 @@ var _curse_options: Array = []
 var _curse_pending: bool = false
 var _next_coin_id: int = 1
 var _next_prop_id: int = 1
+var _shop_spawned: bool = false
 var _escape_exit: Node2D
 var _defend_gate: Node2D
 var _capture_flag: Node2D
@@ -665,7 +666,17 @@ func _update_parallax_backdrop(delta: float) -> void:
     var art_h := 1080.0
     var world_per_px := maxf(world_w / art_w, world_h / art_h) * 1.06
     var screen_per_px := world_per_px * zoom
-    var ground_screen_y := (PARALLAX_GROUND_WORLD_Y - cam_pos.y) * zoom + viewport_size.y * 0.5
+    # Room mode shifts Ground by whole 900px bands. Reading the collision top
+    # keeps the painted ground row and foreground tufts glued to the walk line
+    # in every branch room; a fixed 670 world Y leaves them a band behind.
+    var ground_world_y := PARALLAX_GROUND_WORLD_Y
+    var ground_body := get_node_or_null("Ground") as StaticBody2D
+    if ground_body != null:
+        var shape_node := ground_body.get_node_or_null("CollisionShape2D") as CollisionShape2D
+        if shape_node != null and shape_node.shape is RectangleShape2D:
+            ground_world_y = ground_body.global_position.y \
+                - (shape_node.shape as RectangleShape2D).size.y * 0.5
+    var ground_screen_y := (ground_world_y - cam_pos.y) * zoom + viewport_size.y * 0.5
     _update_foreground_occluders(cam_pos, zoom, viewport_size, ground_screen_y)
 
     var root := _parallax_layers[0]["node"].get_parent() as Control
@@ -1824,9 +1835,48 @@ func _setup_room_manager() -> void:
     wave_director.call("set_manual_mode", true)
     room_manager.setup(self, graph)
     room_manager.connect_director(wave_director)
-    _start_current_room_wave()
+    if room_manager.has_signal("room_cleared"):
+        room_manager.room_cleared.connect(_on_room_cleared)
     if room_manager.has_signal("room_started"):
         room_manager.room_started.connect(_on_room_started)
+    _start_current_room_wave()
+
+## Spawn the quartermaster only once the room is cleared, so walking into a
+## live fight never gets interrupted by a shop panel. Other props keep the
+## level-start layout so their placement and rewards stay stable.
+func _on_room_cleared(_index: int, _total: int) -> void:
+    if not _can_spawn_authoritative() or _shop_spawned:
+        return
+    _shop_spawned = true
+    var props := get_tree().get_nodes_in_group("world_props")
+    var has_shop := false
+    for prop in props:
+        if is_instance_valid(prop) and str(prop.get_meta("prop_type", "")) == "shop":
+            has_shop = true
+            break
+    if has_shop:
+        return
+    var prop := PropDirector.instantiate_prop("shop")
+    if prop == null:
+        return
+    var prop_id := _next_prop_id
+    _next_prop_id += 1
+    prop.name = "Prop_%d" % prop_id
+    prop.add_to_group("world_props")
+    prop.set_meta("prop_type", "shop")
+    add_child(prop)
+    var bounds: Vector2 = room_manager.call("current_bounds")
+    var origin_y := float(room_manager.call("current_room_y"))
+    prop.global_position = Vector2(
+        bounds.x + RoomManager.ROOM_WIDTH * 0.72,
+        RoomManager.FLOOR_TOP - 30.0 + origin_y
+    )
+    _add_prop_occluder(prop, "shop")
+    if NetworkManager.is_network_active() and multiplayer.is_server():
+        NetworkManager.broadcast_to_ready(self, "_spawn_prop_remote", [
+            "shop", prop_id, prop.global_position, ""
+        ])
+    room_manager.call("_place_world_props")
 
 func _start_current_room_wave() -> void:
     # RoomManager resizes Ground during setup(), before room_started is wired
@@ -1850,6 +1900,10 @@ func _on_room_started(_index: int, _total: int) -> void:
     _retarget_objective_actors()
     if objective_manager != null and is_instance_valid(objective_manager):
         objective_manager.rooms_finale = bool(room_manager.call("is_last_room"))
+    # A shop left over from the previous cleared room belongs to that room's
+    # floor band. Move it with the world props so it is reachable in the new room.
+    if _shop_spawned:
+        room_manager.call("_place_world_props")
     _start_current_room_wave()
 
 ## Room mode moves the world 2000px per layer. Objective actors spawned at
@@ -1900,8 +1954,14 @@ func _setup_chapter_mechanics() -> void:
     chapter_mechanics.setup(chapter_id, level_id, objective_manager, run_seed + cycle_count * 104729)
     if chapter_mechanics.has_mechanic("night"):
         var night: Node = chapter_mechanics.get_mechanic("night")
-        if night != null and player != null and is_instance_valid(player):
-            night.set_vision_target(player)
+        if night != null:
+            # Keep the raid readable: a 360px spotlight hides the whole screen
+            # and the wall/ground geometry, which reads as a blackout bug.
+            night.set("vision_radius", 1400.0)
+            night.set("enemy_fade_radius", 400.0)
+            night.set("darkness_color", Color(0.015, 0.025, 0.055, 0.42))
+            if player != null and is_instance_valid(player):
+                night.set_vision_target(player)
 
 func get_wind_offset(delta: float) -> Vector2:
     if chapter_mechanics == null or not is_instance_valid(chapter_mechanics):
@@ -1913,6 +1973,9 @@ func _generate_props() -> void:
     var layout := PropDirector.generate_layout(total_budget, _run_rng.randi())
     for entry in layout:
         var prop_type: String = str(entry.get("type", ""))
+        if prop_type == "shop" and room_manager != null and is_instance_valid(room_manager):
+            _shop_spawned = true
+            continue
         var blessing_id := ""
         var prop := PropDirector.instantiate_prop(prop_type)
         if prop == null:
@@ -2195,13 +2258,18 @@ func _light_boss_arena() -> void:
         return
     night.set("vision_radius", 1400.0)
     night.set("enemy_fade_radius", 400.0)
+    night.set("darkness_color", Color(0.015, 0.025, 0.055, 0.42))
 
 func _setup_point_general_platform() -> void:
     if _point_general_platform != null and is_instance_valid(_point_general_platform):
         return
     _point_general_platform = POINT_GENERAL_PLATFORM_SCENE.instantiate()
     add_child(_point_general_platform)
-    _point_general_platform.global_position = Vector2(1100, 620)
+    # The Ring is a 110px-radius disc centred on the node. At y=620 the lower
+    # half sat below the 670 walk line and vanished into the ground plate, so
+    # the charge zone looked like a missing circle. Lift it so the bottom edge
+    # rests on the floor while the drum stays within the 110px interact radius.
+    _point_general_platform.global_position = Vector2(1100, 560)
     _point_general_platform.charge_completed.connect(_on_point_general_completed)
     _get_hud().show_point_general(_point_general_platform)
 

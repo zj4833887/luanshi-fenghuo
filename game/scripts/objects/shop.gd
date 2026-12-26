@@ -5,7 +5,7 @@ const PropKitScript := preload("res://game/scripts/environment/prop_kit.gd")
 
 signal shop_requested(player_node: Node)
 
-var _panel: Control = null
+var _panel: CanvasLayer = null
 var _inside: bool = false
 ## 走进去就开面板会把正在进行的战斗直接暂停，这是最刺眼的一处「打断」。
 ## 现在只登记玩家在范围内，等玩家主动按交互键才开；离开范围自动收起。

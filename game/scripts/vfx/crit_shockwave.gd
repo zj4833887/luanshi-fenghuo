@@ -10,6 +10,7 @@ const FADE_DURATION := 0.18
 @export var ring_scale: float = 0.2
 @export var arc_scale: float = 0.12
 @export var ring_color: Color = Color(1.0, 0.76, 0.42, 1.0)
+@export var arc_color: Color = Color(1.0, 0.92, 0.78, 1.0)
 @export var intensity: float = 1.0
 
 func _ready() -> void:
@@ -26,7 +27,7 @@ func _ready() -> void:
         arc.sprite_frames = InkFrames.build("res://assets/vfx/bigburst_", 8, 26.0)
         arc.scale = Vector2(arc_scale * size_boost, arc_scale * size_boost)
         arc.rotation = randf_range(-0.3, 0.3)
-        arc.modulate = Color(1.0, 0.92, 0.78, 1.0)
+        arc.modulate = arc_color
         arc.play("default")
     var start_scale := lerpf(0.42, 0.58, (strength - 0.4) / 1.4)
     var end_scale := lerpf(1.3, 1.72, (strength - 0.4) / 1.4)

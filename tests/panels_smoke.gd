@@ -100,7 +100,7 @@ func _test_shop_prop() -> void:
     var panel := SHOP_SCENE.instantiate()
     add_child(panel)
     await get_tree().process_frame
-    _check("shop_panel_has_close", panel.get_node_or_null("Center/Frame/Margin/Body/CloseButton") != null)
+    _check("shop_panel_has_close", panel.find_child("CloseButton", true, false) != null)
     panel.open()
     _check("shop_panel_opens", panel.visible)
     panel.close()

@@ -137,6 +137,11 @@ func _ready() -> void:
 func _on_joy_connection_changed(device: int, connected: bool) -> void:
     if connected:
         print("手柄已连接：设备 %d（%s）" % [device, Input.get_joy_name(device)])
+        # A pad plugged in after boot still needs the gamepad events present in
+        # InputMap. Rebuild idempotently so a late connect happens on this very
+        # session instead of requiring a restart.
+        _setup_gamepad()
+        _apply_deadzones()
     else:
         print("手柄已断开：设备 %d" % device)
 
@@ -145,6 +150,8 @@ func _setup_gamepad() -> void:
         if not InputMap.has_action(action):
             InputMap.add_action(action)
         for button_index in _button_list(PAD_BUTTONS[action]):
+            if _has_joy_button_event(action, int(button_index), -1):
+                continue
             var button_event := InputEventJoypadButton.new()
             button_event.button_index = int(button_index)
             button_event.device = -1
@@ -153,6 +160,8 @@ func _setup_gamepad() -> void:
     for action in PAD_AXES.keys():
         if not InputMap.has_action(action):
             InputMap.add_action(action)
+        if _has_joy_axis_event(action, int(PAD_AXES[action][0]), float(PAD_AXES[action][1]), -1):
+            continue
         var axis_event := InputEventJoypadMotion.new()
         axis_event.axis = int(PAD_AXES[action][0])
         axis_event.axis_value = float(PAD_AXES[action][1])
@@ -161,11 +170,30 @@ func _setup_gamepad() -> void:
     for action in PAD_EXTRA_AXES.keys():
         if not InputMap.has_action(action):
             InputMap.add_action(action)
+        if _has_joy_axis_event(action, int(PAD_EXTRA_AXES[action][0]), float(PAD_EXTRA_AXES[action][1]), -1):
+            continue
         var extra_event := InputEventJoypadMotion.new()
         extra_event.axis = int(PAD_EXTRA_AXES[action][0])
         extra_event.axis_value = float(PAD_EXTRA_AXES[action][1])
         extra_event.device = -1
         InputMap.action_add_event(action, extra_event)
+
+func _has_joy_button_event(action: String, button_index: int, device: int) -> bool:
+    for event in InputMap.action_get_events(action):
+        if event is InputEventJoypadButton \
+                and (event as InputEventJoypadButton).button_index == button_index \
+                and (event as InputEventJoypadButton).device == device:
+            return true
+    return false
+
+func _has_joy_axis_event(action: String, axis: int, axis_value: float, device: int) -> bool:
+    for event in InputMap.action_get_events(action):
+        if event is InputEventJoypadMotion \
+                and (event as InputEventJoypadMotion).axis == axis \
+                and is_equal_approx((event as InputEventJoypadMotion).axis_value, axis_value) \
+                and (event as InputEventJoypadMotion).device == device:
+            return true
+    return false
 
 ## Normalizes a button entry that may be a single index or an array.
 func _button_list(value) -> Array:

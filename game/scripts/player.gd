@@ -163,6 +163,8 @@ const VfxDirector := preload("res://game/scripts/vfx/vfx_director.gd")
 const SKILL_SLASH_SCENE := preload("res://game/scenes/vfx/skill_slash.tscn")
 const ULTIMATE_SLASH_SCENE := preload("res://game/scenes/vfx/ultimate_slash.tscn")
 const SCREEN_GRADE_SCENE := preload("res://game/scenes/vfx/screen_grade.tscn")
+const HERO_BOLT_SCENE := preload("res://game/scenes/vfx/hero_bolt.tscn")
+const HeroSkillVfx := preload("res://game/scripts/vfx/hero_skill_vfx.gd")
 
 var _shake_trauma: float = 0.0
 var _shake_decay: float = 48.0
@@ -828,6 +830,14 @@ func _attack() -> void:
     if sprite.has_method("play_attack"):
         sprite.play_attack(maxf(attack_interval * 0.9, 0.22))
     var heavy_swing := step == 2 or counter_strike
+    if character_id == "huangzhong" or character_id == "zhugeliang":
+        var profile: Dictionary = HeroSkillVfx.basic_bolt_profile(self)
+        _fire_ranged_basic(profile, step, counter_strike)
+        if step == 2 and _hex_runtime != null and is_instance_valid(_hex_runtime):
+            _hex_runtime.call("notify_combo_finisher", global_position, facing)
+        await get_tree().create_timer(attack_interval, true, false, true).timeout
+        can_attack = true
+        return
     AudioDirector.play_varied("slash_heavy" if heavy_swing else "slash", -2.0 if heavy_swing else 0.0)
     _spawn_attack_slash(step, counter_strike)
     # The lunge is what carries the body into the swing; without it the hero
@@ -839,6 +849,92 @@ func _attack() -> void:
         _hex_runtime.call("notify_combo_finisher", global_position, facing)
     await get_tree().create_timer(attack_interval, true, false, true).timeout
     can_attack = true
+
+func _fire_ranged_basic(profile: Dictionary, combo_index: int, counter_strike: bool) -> void:
+    var face := float(facing)
+    var range_x := float(profile.get("range", 480.0))
+    var depth_tolerance := float(profile.get("depth_tolerance", 95.0))
+    var origin := global_position + Vector2(face * 36.0, -110.0 + depth_offset * DEPTH_Y_SCALE)
+    var target: Node = null
+    var best_score := INF
+    for body in get_tree().get_nodes_in_group("enemies"):
+        if not is_instance_valid(body) or not body.has_method("take_damage"):
+            continue
+        var offset: Vector2 = body.global_position - global_position
+        if offset.x * face < -12.0 or absf(offset.x) > range_x:
+            continue
+        if absf(_body_depth(body) - depth_offset) > depth_tolerance:
+            continue
+        var score := absf(offset.x) + absf(offset.y - depth_offset * DEPTH_Y_SCALE) * 0.6
+        if score < best_score:
+            best_score = score
+            target = body
+    var target_position: Vector2 = target.global_position if target != null \
+        else global_position + Vector2(face * range_x, depth_offset * DEPTH_Y_SCALE)
+    var impact_y: float = target_position.y - 48.0 if target != null else target_position.y - 110.0
+    var impact_position := Vector2(target_position.x, impact_y)
+    var attack_id := _active_attack_id
+    var proc := _active_proc
+    var bolt := HERO_BOLT_SCENE.instantiate()
+    var properties: Dictionary = profile.get("properties", {})
+    for key in properties.keys():
+        bolt.set(key, properties[key])
+    bolt.set("lifetime", 1.0)
+    if counter_strike:
+        bolt.set("size_scale", float(bolt.get("size_scale")) * 1.25)
+        bolt.set("arrival_intensity", float(bolt.get("arrival_intensity")) * 1.35)
+    var host := get_parent()
+    if host == null or not is_instance_valid(host):
+        host = get_tree().root
+    host.add_child(bolt)
+    bolt.on_arrival = Callable()
+    bolt.arrival_target = target
+    bolt.callable_owner = self
+    bolt.callable_method = "_on_ranged_basic_arrival"
+    bolt.callable_args = [
+        target, combo_index, counter_strike, attack_id, proc, str(profile.get("sound", "bow_release"))
+    ]
+    bolt.launch(origin, impact_position)
+    AudioDirector.play_varied(str(profile.get("sound", "bow_release")), -3.0)
+    add_rage(3)
+
+func _on_ranged_basic_arrival(args: Array) -> void:
+    if args.size() < 6:
+        return
+    var target: Node = args[0]
+    var combo_index: int = int(args[1])
+    var counter_strike: bool = bool(args[2])
+    var attack_id: int = int(args[3])
+    var proc: float = float(args[4])
+    var sound: String = str(args[5])
+    if target == null or not is_instance_valid(target) or not target.is_inside_tree():
+        AudioDirector.play_varied(sound, -8.0)
+        return
+    if not target.has_method("take_damage"):
+        return
+    var swing_damage := attack_damage
+    if combo_index == 2:
+        swing_damage = int(round(float(attack_damage) * combo_finisher_multiplier))
+    if counter_strike:
+        swing_damage = int(round(float(swing_damage) * COUNTER_DAMAGE_MULTIPLIER))
+    var dash_empower := 0.0
+    if _hex_runtime != null and is_instance_valid(_hex_runtime):
+        dash_empower = float(_hex_runtime.call("consume_dash_empower"))
+        swing_damage = int(round(float(swing_damage) * float(_hex_runtime.call("damage_multiplier", target))))
+    if dash_empower > 0.0:
+        swing_damage = int(round(float(swing_damage) * (1.0 + dash_empower)))
+    var is_crit := counter_strike or combo_index == 2
+    if _hex_runtime != null and is_instance_valid(_hex_runtime):
+        var crit_chance := float(_hex_runtime.call("bonus_crit_chance"))
+        if crit_chance > 0.0 and randf() < crit_chance:
+            is_crit = true
+            swing_damage = int(round(float(swing_damage) * 1.5))
+    target.take_damage(swing_damage, global_position)
+    VfxDirector.impact(get_parent(), target.global_position, "crit" if is_crit else "hit", 1.25 if is_crit else 1.0, "arrow" if character_id == "huangzhong" else "magic")
+    _spawn_damage_number(target.global_position, swing_damage, is_crit)
+    _emit_hit_event(target, swing_damage, "basic", is_crit, attack_id, proc)
+    AudioDirector.play_varied(sound, -8.0)
+    _hit_feedback("crit" if is_crit else ("heavy" if counter_strike else "hit"))
 
 func _deal_damage(attack_kind: String = "basic", combo_index: int = 0, counter_strike: bool = false) -> void:
     var swing_damage := attack_damage
@@ -959,19 +1055,28 @@ func _spawn_attack_slash(combo_index: int = 0, counter_strike: bool = false) -> 
     get_parent().add_child(slash)
     slash.global_position = global_position + Vector2(facing * 55.0, -100.0)
 
-func _emit_hit_event(target: Node, amount: int, attack_kind: String, crit_override: bool = false) -> void:
+func _emit_hit_event(
+    target: Node,
+    amount: int,
+    attack_kind: String,
+    crit_override: bool = false,
+    attack_id_override: int = -1,
+    proc_override: float = -1.0
+) -> void:
     if CombatEventBus == null:
         return
     var target_id := int(target.get_instance_id())
     var is_crit := crit_override or (attack_kind == "skill" and character_id == "huangzhong")
+    var attack_id := _active_attack_id if attack_id_override < 0 else attack_id_override
+    var proc := _active_proc if proc_override < 0.0 else proc_override
     if BattleAuthority.is_authority:
         CombatEventBus.emit_event("hit", self, {
             "target": target,
             "target_id": target_id,
             "amount": amount,
             "attack_kind": attack_kind,
-            "attack_id": _active_attack_id,
-            "proc": _active_proc,
+            "attack_id": attack_id,
+            "proc": proc,
             "crit": is_crit,
             "position": target.global_position
         })
@@ -981,8 +1086,8 @@ func _emit_hit_event(target: Node, amount: int, attack_kind: String, crit_overri
                 "target_id": target_id,
                 "amount": amount,
                 "attack_kind": attack_kind,
-                "attack_id": _active_attack_id,
-                "proc": _active_proc,
+                "attack_id": attack_id,
+                "proc": proc,
                 "position": target.global_position
             })
     else:
@@ -991,8 +1096,8 @@ func _emit_hit_event(target: Node, amount: int, attack_kind: String, crit_overri
             str(target.get_path()),
             amount,
             attack_kind,
-            _active_attack_id,
-            _active_proc,
+            attack_id,
+            proc,
             is_crit
         )
 
@@ -1179,6 +1284,9 @@ func _spawn_roll_afterimage(direction: int) -> void:
 func _use_skill() -> void:
     _use_skill_slot(1)
 
+func use_skill_slot_public(slot: int) -> void:
+    await _use_skill_slot(slot)
+
 func _use_skill_slot(slot: int) -> bool:
     if slot < 1 or slot > SKILL_SLOT_COUNT:
         return false
@@ -1191,6 +1299,7 @@ func _use_skill_slot(slot: int) -> bool:
     var cast_ok: bool = bool(script.cast(self, slot))
     if not cast_ok:
         return false
+    HeroSkillVfx.play(self, character_id, slot)
     _slot_cooldowns[slot - 1] = _slot_durations[slot - 1] * _hex_cooldown_multiplier()
     _active_attack_id = BattleAuthority.begin_attack()
     _active_proc = 0.8
@@ -1487,6 +1596,7 @@ func hex_double_cast_slot(slot: int, ratio: float = 0.85) -> void:
     _hex_double_cast_mult = 1.0
     if not cast_ok:
         return
+    HeroSkillVfx.play(self, character_id, slot)
     _active_attack_id = BattleAuthority.begin_attack()
     _active_proc = 0.8
     _emit_skill_cast(_skill_cast_key(slot))

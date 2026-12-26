@@ -43,9 +43,12 @@ func _modal_panel_open() -> bool:
     for child in host.get_children():
         if child == self:
             continue
-        if child is CanvasItem and (child as CanvasItem).visible:
-            var script_path := str(child.get_script().resource_path) if child.get_script() != null else ""
-            if script_path.ends_with("shop_panel.gd") or script_path.ends_with("settings_panel.gd"):
+        var script_path := str(child.get_script().resource_path) if child.get_script() != null else ""
+        if script_path.ends_with("shop_panel.gd") or script_path.ends_with("settings_panel.gd"):
+            if (child is CanvasItem and (child as CanvasItem).visible) \
+                    or (child is CanvasLayer and not child.get_children().is_empty()
+                    and (child.get_child(0) as CanvasItem) != null
+                    and (child.get_child(0) as CanvasItem).visible):
                 return true
     return false
 
