@@ -23,6 +23,9 @@ _dbg*
 _cap*.txt
 _rm*.txt
 
+# Standalone card binder app lives outside this game repository
+/card_binder/
+
 # Archives and reference-only material
 *.zip
 ref-zcool/
